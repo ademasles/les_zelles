@@ -75,7 +75,7 @@ _KINDS: tuple[tuple[ItemKind, re.Pattern[str]], ...] = (
 # tender describes no item more precisely.
 _FAMILY = re.compile(r"\bmenuiseries?\b", _I)
 # The item's mark on the plans: "M2", "PE 3", "CH1a", "ME01".
-_MARK = r"(?:M|F|P|PE|PF|PV|CH|VR|BS|ME|EN|MR|SR)\s?\d{1,3}(?:[a-z]{1,2}|')?"
+_MARK = r"(?:M|F|P|PE|PF|PV|CH|VR|BS|ME|EN|MR|SR)\s?\d{1,3}(?:bis|ter|[a-z]{1,2}|')?"
 _CODE = re.compile(rf"\b({_MARK})(?=\W|$)")
 # A mark that opens a line of the item's text: "ME11 - Porte d'entrée".
 _CODE_LINE = re.compile(rf"(?m)^\W*({_MARK})\s*[-–:]")

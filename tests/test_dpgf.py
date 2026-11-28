@@ -93,8 +93,27 @@ def test_article_numbers_lose_leading_zeros_and_commas(text: str, number: str | 
 
 
 def test_marks_are_whole_words_only() -> None:
-    assert marks_in("Châssis ME02, SR01ab") == ("ME02", "SR01ab")
-    assert marks_in("BA-F1-01 fenêtre") == ()
+    assert marks_in("Châssis ME02, SR01ab et ME05bis") == ("ME02", "SR01ab", "ME05bis")
+    assert marks_in("Fenêtre BA-F1-01 au R-1, niveau SS-1") == ("BA-F1-01",)
+    assert marks_in("Châssis EME02 conforme RE-2020") == ()
+
+
+@pytest.mark.parametrize(
+    ("text", "sizes"),
+    [
+        ("Fenêtre 1200 x 1350", ["1200 x 1350"]),
+        ("Châssis 1,34 x 2,54", ["1340 x 2540"]),  # metres
+        ("Porte 2.00 x ht 2.60", ["2000 x 2600"]),
+        ("Baie 130x240ht", ["1300 x 2400"]),  # centimetres
+        ("Fenêtre 102 / 170", ["1020 x 1700"]),
+        ("Fenêtre L 600 x H 900", ["600 x 900"]),
+        ("Double vitrage 4/16/4, tôle 15/10, crémone 2 x 3 points", []),
+    ],
+)
+def test_sizes_are_read_in_millimetres(text: str, sizes: list[str]) -> None:
+    from zelles.ingest.dpgf import dimensions
+
+    assert list(dimensions(text)) == sizes
 
 
 def test_each_line_goes_to_the_item_it_prices() -> None:
@@ -130,3 +149,49 @@ def test_a_recap_without_dpgf_has_no_dpgf_row() -> None:
     ws = load_workbook(io.BytesIO(recap_to_xlsx(draft_recap(book, filename=name))))
     assert "DPGF" not in ws.sheetnames
     assert all(row[0] != "DPGF lines" for row in ws["Recap"].iter_rows(values_only=True))
+
+
+def test_unusual_headers_are_still_found() -> None:
+    short_labels = [["Art.", "Désignation", "U", "Q MOE", "Q ENT"], ["1.1", "Fenêtre", "U", 3, 4]]
+    two_rows = [["N°", "Désignation", "Unité", "Quantités", ""], ["", "", "", "Client", "Entr."]]
+    two_rows.append(["1.1", "Fenêtre", "U", 3, None])
+    no_unit_label = [["N°", "Désignation", "", "Quantité"], ["1.1", "Fenêtre", "u", 3]]
+    no_unit_label.append(["1.2", "Porte", "ens", 1])
+    one_label = [["Désignation", "", "U", "Qté"], ["1.1", "Fenêtre ME01", "U", 3]]
+    one_label.append(["1.2", "Porte d'entrée ME02", "U", 1])
+    for rows in (short_labels, two_rows, no_unit_label, one_label):
+        lines = read_dpgf(_workbook({"DPGF": rows}), "dpgf.xlsx")
+        assert lines, rows
+        first = lines[0]
+        assert (first.number, first.quantity) == ("1.1", 3.0), rows  # the client's quantity
+        assert first.designation.startswith("Fenêtre"), rows
+
+
+def test_totals_lot_heads_and_noted_rows() -> None:
+    rows = [
+        ["N°", "Désignation", "U", "Qté"],
+        ["3", "LOT 3 MENUISERIES EXTERIEURES"],
+        ["A", "Fenêtres"],
+        [None, "Fenêtre type 1", "U", 2],
+        [None, "Variante volet motorisé", "", "PM (variante)"],
+        [None, "Sous-total fenêtres", "", 2],
+    ]
+    lines = read_dpgf(_workbook({"DPGF": rows}), "dpgf.xlsx")
+    assert [(ln.designation, ln.number, ln.for_memory) for ln in lines] == [
+        ("Fenêtre type 1", None, False),
+        ("Variante volet motorisé", None, True),
+    ]
+
+
+def test_a_workbook_with_one_sheet_per_lot_reads_the_joinery_lot() -> None:
+    def lot(title: str) -> list[list[object]]:
+        return [[title], ["N°", "Désignation", "U", "Qté"], ["1.1", "Ouvrage", "U", 1]]
+
+    data = _workbook(
+        {
+            "Lot 02": lot("LOT 02 GROS OEUVRE"),
+            "Lot 05": lot("LOT 05 MENUISERIES EXTERIEURES ALUMINIUM"),
+            "Lot 06": lot("LOT 06 MENUISERIES INTERIEURES"),
+        }
+    )
+    assert [ln.sheet for ln in read_dpgf(data, "dpgf.xlsx")] == ["Lot 05"]

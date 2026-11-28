@@ -105,7 +105,11 @@ def _by_mark(codes: list[set[str]], line: DpgfLine) -> int | None:
     return found[0] if len(found) == 1 else None
 
 
+# a mark in parts, building and floor first: "BA-F1-01" (not a level such as "R-1")
+_HYPHEN_MARK = re.compile(r"[A-Z]{1,3}\d{0,2}(?:-[A-Z]{0,3}\d{1,3}[a-z]?){2,3}")
+
+
 def marks_in(text: str) -> tuple[str, ...]:
-    """Plan marks a DPGF cell names: 'ME02', 'SR01ab'."""
+    """Plan marks a DPGF cell names: 'ME02', 'SR01ab', 'ME05bis', 'BA-F1-01'."""
     words = (w.strip(".:-–") for w in re.split(r"[\s,;/()+]+", text))
-    return tuple(dict.fromkeys(w for w in words if w and is_mark(w)))
+    return tuple(dict.fromkeys(w for w in words if w and (is_mark(w) or _HYPHEN_MARK.fullmatch(w))))
