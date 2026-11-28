@@ -167,10 +167,10 @@ def comparable(text: str) -> str:
     "EI30" = "EI 30"), a European number may be written in two groups ("EN 14 024" =
     "EN 14024"), spelling variants are unified ("limitateur" = "limiteur"), a unit may be glued to its number ("37dB" = "37 dB"), a
     plural "s" and a participle's feminine "e" are dropped ("teintées" = "teinté"),
-    and digit groups compare equal whatever the separator ("NF P 20-501"
-    contains "20.501").
+    digit groups compare equal whatever the separator ("NF P 20-501"
+    contains "20.501"), and a curly apostrophe is a straight one.
     """
-    text = fold(text)
+    text = fold(text).replace("\u2019", "'").replace("\u2018", "'").replace("\u02bc", "'")
     text = _ACRONYM.sub(lambda m: m.group(1).replace(".", "") + " ", text)
     text = _NF_PREFIX.sub("nf ", text)
     text = _NUMERO.sub("", text)

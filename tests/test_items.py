@@ -327,6 +327,17 @@ def test_a_chapter_fire_class_binds_its_doors_only() -> None:
     assert not _fits(ItemKind.WINDOW, req, shutters_apart=False, ud_stated=False)
 
 
+def test_a_shutter_takes_only_the_fitting_clauses_that_name_it() -> None:
+    from zelles.domain.items import _fits
+    from zelles.domain.spec import Requirement
+
+    trim = Requirement(field=F.INSTALLATION, value="couvre-joints intérieurs en aluminium")
+    box = Requirement(field=F.INSTALLATION, value="coffres posés en applique intérieure")
+    assert _fits(ItemKind.WINDOW, trim, shutters_apart=False, ud_stated=False)
+    assert not _fits(ItemKind.SHUTTER, trim, shutters_apart=False, ud_stated=False)
+    assert _fits(ItemKind.SHUTTER, box, shutters_apart=False, ud_stated=False)
+
+
 def test_an_item_class_replaces_its_parent_class() -> None:
     sheet, chunks = _read(
         "# 5 Portes intérieures\n\n"
