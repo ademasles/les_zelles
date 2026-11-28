@@ -42,3 +42,25 @@ def test_a_wrong_extension_fails_before_the_analysis(tmp_path: Path) -> None:
     code, out = _run(tmp_path, "--output", str(tmp_path / "sheet.pdf"))
     assert code != 0
     assert "Frame material" not in out
+
+
+def test_the_dpgf_lines_go_into_the_recap(tmp_path: Path) -> None:
+    from .test_dpgf import DPGF
+
+    dpgf, target = tmp_path / "dpgf.xlsx", tmp_path / "recap.xlsx"
+    dpgf.write_bytes(DPGF)
+    code, out = _run(tmp_path, "--recap", str(target), "--dpgf", str(dpgf))
+    assert code == 0, out
+    assert "Read 5 priced lines" in out
+    assert "DPGF" in load_workbook(target).sheetnames
+
+
+def test_a_dpgf_without_a_recap_fails_before_the_analysis(tmp_path: Path) -> None:
+    from .test_dpgf import DPGF
+
+    dpgf = tmp_path / "dpgf.xlsx"
+    dpgf.write_bytes(DPGF)
+    code, out = _run(tmp_path, "--dpgf", str(dpgf))
+    assert code != 0
+    assert "--recap" in out
+    assert "Frame material" not in out

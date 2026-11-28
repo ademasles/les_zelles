@@ -151,6 +151,14 @@ def kind_of(heading: str) -> ItemKind | None:
     return ItemKind.WINDOW if _CODE.search(heading) else None
 
 
+_WHOLE_MARK = re.compile(rf"(?-i:{_MARK})")
+
+
+def is_mark(word: str) -> bool:
+    """Whether a whole word is a plan mark: 'ME02', 'SR01ab', 'M1'."""
+    return _WHOLE_MARK.fullmatch(word.replace(" ", "")) is not None
+
+
 def code_of(heading: str) -> str | None:
     match = _CODE.search(heading)
     return match.group(1).replace(" ", "") if match else None
