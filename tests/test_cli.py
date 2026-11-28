@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from openpyxl import load_workbook
@@ -21,7 +22,8 @@ def _run(tmp_path: Path, *args: str) -> tuple[int, str]:
     source.write_text(CCTP, encoding="utf-8")
     env = {"ZELLES_LLM_MODEL": "none", "ZELLES_EMBEDDING_MODEL": "none", "COLUMNS": "200"}
     result = CliRunner().invoke(app, ["analyze", str(source), "--no-save", *args], env=env)
-    return result.exit_code, result.output
+    # CI forces colour: the words of a message are split by ANSI codes
+    return result.exit_code, re.sub(r"\x1b\[[0-9;]*m", "", result.output)
 
 
 def test_the_recap_is_written(tmp_path: Path) -> None:
