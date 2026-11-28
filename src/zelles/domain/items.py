@@ -110,9 +110,15 @@ _TENDER_WIDE = frozenset({F.STANDARDS, F.CERTIFICATIONS, F.REGULATION})
 # Classes and materials: an item's own replaces its parent's, like a measured value.
 _CLASSES = frozenset({F.FRAME_MATERIAL, F.AEV, F.ACOUSTIC, F.SECURITY_CLASS, F.FIRE_RATING})
 # What a shutter, blind or roller grille takes from the windows' general clauses: its
-# own clauses, colours, finish and fitting. Glazing, Uw, acoustics or PMR clauses
-# describe the windows, not it.
-_SHUTTER_INHERITS = frozenset({F.SHUTTERS, F.COLOR, F.FINISH, F.INSTALLATION})
+# own clauses, colours and finish, and the fitting clauses that name it. Glazing, Uw,
+# acoustics or PMR clauses, and the frames' trims, sills and pre-frames, describe the
+# windows, not it.
+_SHUTTER_INHERITS = frozenset({F.SHUTTERS, F.COLOR, F.FINISH})
+_SHUTTER_WORDS = re.compile(
+    r"\bvolets?\b|\bstores?\b|\bcoffres?\b|\btabliers?\b|brise[- ]?soleil|\bBSO\b|"
+    r"persiennes?|\bgrilles?\b|\brideaux?\b",
+    _I,
+)
 # Hardware that only a door has, and hardware that only a window has: a chapter clause
 # listing both binds each item with its own kind of parts.
 _DOOR_PARTS = re.compile(
@@ -398,6 +404,8 @@ def _fits(
 ) -> bool:
     """Whether a general clause can describe an item of this kind."""
     if kind is ItemKind.SHUTTER:
+        if req.field == F.INSTALLATION:
+            return bool(_SHUTTER_WORDS.search(req.value))
         return req.field in _SHUTTER_INHERITS
     if solid and (
         req.field in _GLAZING or (req.field == F.ACCESSIBILITY and _GLAZED.search(req.value))
