@@ -97,6 +97,15 @@ _TYPE_X = (
     r"\b(?:type|gamme|modèle|marque)\s+(?:de\s+)?[^.;\n]{2,60}?ou\s+(?:techniquement\s+)?équivalent"
 )
 _GLASS_SUBJECT = re.compile(r"\bvitrages?\b|\bverres?\b|\bglaces?\b", _I)
+# Sash-to-frame weatherstrips are part of the window, not of its installation.
+_WEATHERSTRIP = re.compile(r"\bouvrants?\b|\bvantaux\b|brosses?|de\s+frappe|co-?extrud|clips", _I)
+# Price scope, options and bans say what is paid or forbidden, not how to install.
+_NO_INSTALL_SPEC = re.compile(
+    r"compris\s+dans\s+(?:le|les)\s+prix|inclus\s+dans\s+(?:le|les)\s+prix|prix\s+unitaires?|"
+    r"si\s+nécessaires?|le\s+cas\s+échéant|interdite?s?|proscrite?s?|"
+    r"(?:ne|n['’])\s*(?:sera|seront|est|sont)\s+pas\s+(?:admise?s?|autorisée?s?)",
+    _I,
+)
 _SAFETY_GLASS = re.compile(r"feuillet|stadip|anti-?\s?chute|effraction|sécurit|\bSP\s?\d", _I)
 _SHUTTER_SUBJECT = re.compile(r"\bvolets?\b|\bcoffres?\b|\bstores?\b|\btabliers?\b", _I)
 _HARDWARE_SUBJECT = re.compile(
@@ -702,7 +711,7 @@ RULES: list[Rule] = [
     Rule(
         F.INSTALLATION,
         re.compile(
-            r"\bpos(?:e|ée?s?)\s+en\s+(?:applique|tunnel|rénovation)[^.;,\n]{0,40}|\bdépose\s+(?:des?\s+)?(?:menuiseries|châssis|fenêtres|ouvrages)\s+existant(?:e?s)?\b|\bdépose\s+(?:du\s+ou\s+des|des?|du)\s+(?:vantaux|ouvrants?|dormants?)\b|\b(?:menuiseries?|fenêtres?|châssis)\s+(?:PVC\s+|aluminium\s+|bois\s+)?de\s+rénovation\b|\bdépose\s+totale\b|\bsur\s+dormant\s+existant\b",
+            r"\bpos(?:e|ée?s?)\s+en\s+(?:applique|tunnel|rénovation)[^.;,\n]{0,40}|\bdépose\s+(?:des?\s+)?(?:menuiseries|châssis|fenêtres|ouvrages)\s+existant(?:e?s)?\b|\bdépose\s+(?:du\s+ou\s+des|des?|du)\s+(?:vantaux|ouvrants?|dormants?)\b|\b(?:menuiseries?|fenêtres?|châssis)\s+(?:PVC\s+|aluminium\s+|bois\s+)?de\s+rénovation\b|\bdépose\s+totale\b[^.;,\n]{0,40}|\bsur\s+dormant\s+existant\b",
             _I,
         ),
         0.75,
@@ -726,7 +735,7 @@ RULES: list[Rule] = [
     Rule(  # short, typed installation details; no free-text caulking sentences
         F.INSTALLATION,
         re.compile(
-            r"\bpos(?:e|ée?s?)\s+sur\s+(?:équerres?|cornières?|rejingots?|précadres?)\b[^.;,\n]{0,60}|\btapées?(?:\s+(?:d'isolation|intégrées|rapportées|de\s+doublage|de\s+rattrapage))?\b|\bcompriband\b|\bappui\s+déporté\b|\bILLMOD(?:\s+(?-i:[A-Z0-9][A-Z0-9]+))?\b",
+            r"\bpos(?:e|ée?s?)\s+sur\s+(?:équerres?|cornières?|rejingots?|précadres?)\b[^.;,\n]{0,60}|\btapées?(?:\s+(?:d'isolation|intégrées|rapportées|de\s+doublage|de\s+rattrapage))?\b[^.;,\n]{0,40}|\bcompriband\b|\bappui\s+déporté\b|\bILLMOD(?:\s+(?-i:[A-Z0-9][A-Z0-9]+))?\b",
             _I,
         ),
         0.65,
@@ -735,9 +744,9 @@ RULES: list[Rule] = [
         F.INSTALLATION,
         re.compile(
             r"\b(?:calfeutrements?\s+(?:par|en|entre|au\s+moyen\s+d|à\s+l['’](?:aide|air)\s*d?|"
-            r"périphériques?)|cordons?\s+de\s+mastic|double\s+joint"
-            r"|(?:joints?|mastics?)\s+(?:élastomères?|silicones?|acryliques?|polyuréthanes?|"
-            r"de\s+calfeutrement|périphériques?|souples?|plastiques?))[^.;,\n]{0,80}",
+            r"périphériques?)|cordons?\s+(?:de\s+mastic|d['’]étanchéité)"
+            r"|(?<![-\w])(?:joints?|mastics?)\s+(?:élastomères?|silicones?|acryliques?|"
+            r"polyuréthann?es?|de\s+calfeutrement|plastiques?|butyles?|préformés?))[^.;,\n]{0,80}",
             _I,
         ),
         0.6,
@@ -746,36 +755,46 @@ RULES: list[Rule] = [
             r"linteaux?|support|périph",
             _I,
         ),
-        excludes=re.compile(rf"{_GLASS_SUBJECT.pattern}|parcloses?", _I),
+        excludes=re.compile(
+            rf"{_GLASS_SUBJECT.pattern}|parcloses?|{_WEATHERSTRIP.pattern}|{_NO_INSTALL_SPEC.pattern}",
+            _I,
+        ),
     ),
     Rule(  # expanding tape, impregnated foam, air-tightness membrane
         F.INSTALLATION,
         re.compile(
-            r"\b(?:mousses?\s+(?:imprégnées?|expansives?|polyuréthanes?|PU)\b"
+            r"\b(?:mousses?\s+(?:imprégnées?|expansives?|polyuréthann?es?|PU)\b"
             r"|bandes?\s+(?:expansives?|pré-?comprimées?|d['’]étanchéité|de\s+calfeutrement|butyles?)"
             r"|joints?\s+(?:expansifs?|pré-?comprimés?|imprégnés?)|compribandes?"
             r"|membranes?\s+(?:d['’]étanchéité|pare-?vapeur|pare-?pluie|EPDM))[^.;,\n]{0,80}",
             _I,
         ),
         0.6,
-        excludes=re.compile(rf"{_GLASS_SUBJECT.pattern}|toitures?|terrasses?", _I),
+        excludes=re.compile(
+            rf"{_GLASS_SUBJECT.pattern}|toitures?|terrasses?|{_WEATHERSTRIP.pattern}|"
+            rf"{_NO_INSTALL_SPEC.pattern}",
+            _I,
+        ),
     ),
     Rule(  # sill flashings and sills fitted with the frame
         F.INSTALLATION,
         re.compile(
             r"\b(?:bavettes?|tablettes?\s+d['’]appui|tablettes?\s+(?:en\s+)?(?:tôle|alu\w*|PVC)"
-            r"|appuis?\s+(?:rapportés?|aluminium|alu|en\s+tôle|métalliques?))[^.;,\n]{0,80}",
+            r"|appuis?\s+(?:en\s+)?(?:rapportés?|alu\w*|tôle|métalliques?)|couvre-?joints?)"
+            r"[^.;,\n]{3,80}",
             _I,
         ),
         0.6,
-        excludes=_SHUTTER_SUBJECT,
+        excludes=re.compile(rf"{_SHUTTER_SUBJECT.pattern}|{_NO_INSTALL_SPEC.pattern}", _I),
     ),
     Rule(  # where the frame sits: "posées dans les feuillures existantes", "au nu intérieur"
         F.INSTALLATION,
         re.compile(
             r"\bpos(?:e|ée?s?)\s+(?:dans\s+(?:les\s+)?feuillures?\s+existantes?|en\s+ITE\b"
             r"|adaptée?s?\s+à\s+l['’](?:ITE|isolation)[^.;,\n]{0,30})"
-            r"|\bau\s+nu\s+(?:intérieur|extérieur)\s+(?:du|de\s+la|des)\s+[^.;,\n]{3,30}",
+            r"|\bau\s+nu\s+(?:intérieur|extérieur)\s+(?:du|de\s+la|des)\s+[^.;,\n]{3,30}"
+            r"|\bpos(?:e|ée?s?)\b[^.;,\n]{0,30}?\b(?:ITE|isolation\s+(?:thermique\s+)?"
+            r"(?:par|à)\s+l['’]extérieur)\b[^.;,\n]{0,40}",
             _I,
         ),
         0.6,
@@ -783,13 +802,17 @@ RULES: list[Rule] = [
     Rule(  # fixings and pre-frames
         F.INSTALLATION,
         re.compile(
-            r"\bpattes?\s+(?:à\s+scellement|de\s+(?:fixation|scellement)|en\s+acier|galvanisées?)"
-            r"[^.;,\n]{0,60}|\bfixations?\s+(?:par\s+(?:pattes?|vis|chevilles?|scellement)|mécaniques?|"
-            r"chimiques?)[^.;,\n]{0,60}|\bpré-?cadres?\b[^.;,\n]{0,60}",
+            r"\bpatt?es?\s+(?:à\s+scellement|de\s+(?:fixation|scellement)|en\s+acier|galvanisées?)"
+            r"[^.;,\n]{0,60}|\bfixations?\s+(?:par\s+(?:patt?es?|vis|chevilles?|scellement|clous|"
+            r"pointes)|mécaniques?|chimiques?)[^.;,\n]{0,60}|\bpré-?cadres?\b[^.;,\n]{3,60}",
             _I,
         ),
         0.6,
-        excludes=re.compile(rf"{_GLASS_SUBJECT.pattern}|{_HARDWARE_SUBJECT.pattern}", _I),
+        excludes=re.compile(
+            rf"{_GLASS_SUBJECT.pattern}|{_HARDWARE_SUBJECT.pattern}|charpente|crochets?|"
+            rf"{_NO_INSTALL_SPEC.pattern}",
+            _I,
+        ),
     ),
     Rule(  # full replacement: "dépose de toutes les menuiseries existantes"
         F.INSTALLATION,

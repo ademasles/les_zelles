@@ -756,3 +756,25 @@ def test_installation_skips_glazing_roofing_and_hardware_wording() -> None:
 def test_installation_reads_a_clause_once() -> None:
     reqs = _extract("Les menuiseries seront posées sur précadres bois traités classe 3.")
     assert _values(reqs, F.INSTALLATION) == {"posées sur précadres bois traités classe 3"}
+
+
+def test_installation_skips_weatherstrips_price_scope_and_bans() -> None:
+    reqs = _extract(
+        "Joints EPDM co-extrudés entre ouvrant et dormant, joint de frappe périphérique.\n\n"
+        "Bavettes et tablettes d'appui compris dans le prix des menuiseries.\n\n"
+        "Précadres si nécessaire.\n\n"
+        "L'emploi de mousse polyuréthanne expansive est interdit pour le calfeutrement."
+    )
+    assert not _values(reqs, F.INSTALLATION)
+
+
+def test_installation_reads_spelling_variants_and_trims() -> None:
+    reqs = _extract(
+        "Fixation par pates à scellement dans la maçonnerie.\n\n"
+        "Couvre-joints en aluminium laqué de 40 mm sur la périphérie intérieure.\n\n"
+        "Menuiseries posées en tableau adaptées à l'isolation par l'extérieur de 140 mm."
+    )
+    joined = " | ".join(_values(reqs, F.INSTALLATION))
+    for want in ("pates à scellement", "Couvre-joints en aluminium", "isolation par l'extérieur"):
+        assert want in joined, (want, joined)
+    assert not any(v.startswith("joints") for v in _values(reqs, F.INSTALLATION))
