@@ -102,8 +102,14 @@ _WEATHERSTRIP = re.compile(r"\bouvrants?\b|\bvantaux\b|brosses?|de\s+frappe|co-?
 # Price scope, options and bans say what is paid or forbidden, not how to install.
 _NO_INSTALL_SPEC = re.compile(
     r"compris\s+dans\s+(?:le|les)\s+prix|inclus\s+dans\s+(?:le|les)\s+prix|prix\s+unitaires?|"
-    r"si\s+nécessaires?|le\s+cas\s+échéant|interdite?s?|proscrite?s?|"
+    r"\bnécessaires?\b|le\s+cas\s+échéant|interdite?s?|proscrite?s?|"
     r"(?:ne|n['’])\s*(?:sera|seront|est|sont)\s+pas\s+(?:admise?s?|autorisée?s?)",
+    _I,
+)
+# What makes an installation value specific: a size, a material, a sealant.
+_INSTALL_DETAIL = re.compile(
+    r"\d|\balu|acier|galva|inox|\bpvc\b|\bbois\b|tôle|élastom|silicon|polyur|acryl|epdm|butyl|"
+    r"mastic|mousse|bande|compri",
     _I,
 )
 _SAFETY_GLASS = re.compile(r"feuillet|stadip|anti-?\s?chute|effraction|sécurit|\bSP\s?\d", _I)
@@ -746,7 +752,8 @@ RULES: list[Rule] = [
             r"\b(?:calfeutrements?\s+(?:par|en|entre|au\s+moyen\s+d|à\s+l['’](?:aide|air)\s*d?|"
             r"périphériques?)|cordons?\s+(?:de\s+mastic|d['’]étanchéité)"
             r"|(?<![-\w])(?:joints?|mastics?)\s+(?:élastomères?|silicones?|acryliques?|"
-            r"polyuréthann?es?|de\s+calfeutrement|plastiques?|butyles?|préformés?))[^.;,\n]{0,80}",
+            r"polyuréthann?es?|de\s+calfeutrement|plastiques?|souples?|butyles?|préformés?))"
+            r"[^.;,\n]{0,120}",
             _I,
         ),
         0.6,
@@ -1321,13 +1328,19 @@ def extract_with_rules(chunks: list[Chunk]) -> list[Requirement]:
                     previous = per_slot.get(slot)
                     if previous is not None and previous in found:
                         # Keep the most informative value for this sentence.
-                        if len(req.value) <= len(found[previous].value):
+                        if _informative(req) <= _informative(found[previous]):
                             continue
                         del found[previous]
                     if key not in found:
                         per_slot[slot] = key
                 found.setdefault(key, req)
     return _drop_repeated_standards(_drop_bare_parts(list(found.values())))
+
+
+def _informative(req: Requirement) -> tuple[bool, int]:
+    """How much a value says: an installation value naming a material or size first, then length."""
+    specific = req.field == F.INSTALLATION and bool(_INSTALL_DETAIL.search(req.value))
+    return specific, len(req.value)
 
 
 def _drop_bare_parts(reqs: list[Requirement]) -> list[Requirement]:

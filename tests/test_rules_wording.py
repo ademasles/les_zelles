@@ -778,3 +778,12 @@ def test_installation_reads_spelling_variants_and_trims() -> None:
     for want in ("pates à scellement", "Couvre-joints en aluminium", "isolation par l'extérieur"):
         assert want in joined, (want, joined)
     assert not any(v.startswith("joints") for v in _values(reqs, F.INSTALLATION))
+
+
+def test_installation_keeps_the_value_that_names_a_material() -> None:
+    reqs = _extract(
+        "Bavettes prévues sur toutes les baies du rez-de-chaussée et des étages.\n\n"
+        "Bavettes aluminium 15/10.\n\n"
+        "Tous les couvre-joints et habillages nécessaires."
+    )
+    assert _values(reqs, F.INSTALLATION) == {"Bavettes aluminium 15/10"}
