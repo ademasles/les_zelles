@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 
+import pytest
 from openpyxl import load_workbook
 
 from zelles.domain.items import build_items
@@ -139,9 +140,15 @@ def test_a_company_form_is_read_from_its_toml_file() -> None:
     assert [s.title for s in template.sections] == [
         "Joinery",
         "Glazing and performance",
+        "Installation",
         "Equipment",
     ]
     assert template.rows()[3].fields == (F.COLOR, F.FINISH)
+    assert [r.topics for r in template.sections[2].rows] == [
+        (),
+        ("preframes", "trims"),
+        ("sealing", "fixings"),
+    ]
     assert template.rows()[-1].fields == ()  # left for the estimator
 
 
@@ -200,3 +207,73 @@ def test_the_general_clauses_state_a_field_once_on_its_first_row() -> None:
     )
     recap = draft_recap(book, filename="x", template=template)
     assert [len(cell) for cell in recap.columns[0].cells] == [1, 0]
+
+
+def _installation_book() -> object:
+    from zelles.domain.items import ItemBook
+    from zelles.domain.spec import Requirement
+
+    values = (
+        "pose en applique intérieure",
+        "calfeutrement par mastic élastomère sur fond de joint",
+        "bavettes aluminium laqué",
+    )
+    return ItemBook(
+        general={F.INSTALLATION: [Requirement(field=F.INSTALLATION, value=v) for v in values]}
+    )
+
+
+def test_rows_with_topics_split_a_field_without_repeating_values() -> None:
+    template = RecapTemplate(
+        name="topics",
+        sections=(
+            RecapSection(
+                title="Installation",
+                rows=(
+                    RecapRow(label="Fitting", fields=(F.INSTALLATION,)),
+                    RecapRow(label="Sealing", fields=(F.INSTALLATION,), topics=("sealing",)),
+                    RecapRow(label="Sills", fields=(F.INSTALLATION,), topics=("trims",)),
+                ),
+            ),
+        ),
+    )
+    recap = draft_recap(_installation_book(), filename="x", template=template)
+    assert _cell(recap, 0, "Fitting") == ["pose en applique intérieure"]
+    assert _cell(recap, 0, "Sealing") == ["calfeutrement par mastic élastomère sur fond de joint"]
+    assert _cell(recap, 0, "Sills") == ["bavettes aluminium laqué"]
+
+
+def test_values_on_a_topic_no_row_takes_are_listed_at_the_end() -> None:
+    from zelles.recap import OTHER_VALUES
+
+    row = RecapRow(label="Sealing", fields=(F.INSTALLATION,), topics=("sealing",))
+    template = RecapTemplate(name="t", sections=(RecapSection(title="Pose", rows=(row,)),))
+    recap = draft_recap(_installation_book(), filename="x", template=template)
+    assert recap.template.sections[-1].title == OTHER_VALUES
+    assert len(recap.columns[0].cells[0]) == 1
+    assert len(recap.columns[0].cells[1]) == 2  # the fitting mode and the sills
+
+
+def test_a_form_row_names_only_topics_its_fields_have() -> None:
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError, match="no topic"):
+        RecapRow(label="Uw", fields=(F.UW,), topics=("sealing",))
+
+
+@pytest.mark.parametrize(
+    ("value", "topic"),
+    [
+        ("Calfeutrement entre précadre et dormant par mousse imprégnée", "sealing"),
+        ("posées sur précadres bois traités", "preframes"),
+        ("Couvre-joints en aluminium laqué", "trims"),
+        ("Fixation par pattes galvanisées", "fixings"),
+        ("Dépose de toutes les menuiseries existantes", "removal"),
+        ("Pose en applique intérieure", "fitting"),
+        ("Mise en œuvre selon les prescriptions du fabricant", None),
+    ],
+)
+def test_an_installation_value_is_about_its_first_topic_word(value: str, topic: str | None) -> None:
+    from zelles.domain.topics import topic_of
+
+    assert topic_of(F.INSTALLATION, value) == topic

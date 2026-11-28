@@ -15,11 +15,12 @@ import tomllib
 from collections.abc import Sequence
 from pathlib import Path
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from zelles.domain.documents import Chunk
 from zelles.domain.items import ItemBook, ItemKind, JoineryItem, build_items
 from zelles.domain.spec import FIELD_CATALOG, Category, Requirement, SpecField, SpecSheet
+from zelles.domain.topics import known_topics, topic_of
 from zelles.retrieval.text import comparable
 
 _ILLEGAL_XML = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f￾￿]")
@@ -31,6 +32,18 @@ class RecapRow(BaseModel, frozen=True):
     kinds: tuple[ItemKind, ...] = Field(
         default=(), description="Only items of these kinds fill the row ('door' hardware)."
     )
+    topics: tuple[str, ...] = Field(
+        default=(),
+        description="Only values on these topics fill the row ('sealing' installation clauses);"
+        " a row without topics takes the values no other row's topics claim.",
+    )
+
+    @model_validator(mode="after")
+    def _known_topics(self) -> RecapRow:
+        unknown = set(self.topics) - known_topics(self.fields)
+        if unknown:
+            raise ValueError(f"row {self.label!r}: no topic {sorted(unknown)} for its fields")
+        return self
 
 
 class RecapSection(BaseModel, frozen=True):
@@ -49,9 +62,6 @@ class RecapTemplate(BaseModel, frozen=True):
 
     def rows(self) -> list[RecapRow]:
         return [row for section in self.sections for row in section.rows]
-
-    def fields(self) -> set[SpecField]:
-        return {f for row in self.rows() for f in row.fields}
 
 
 _SECTION_TITLES = {
@@ -197,17 +207,31 @@ def _column(
     template: RecapTemplate,
     kind: ItemKind | None = None,
 ) -> RecapColumn:
-    shown: set[SpecField] = set()
+    def fits(row: RecapRow) -> bool:  # a door's hardware goes on the door rows only
+        return kind is None or not row.kinds or kind in row.kinds
+
+    # topics some row of this column takes: the rows without topics leave those values
+    claimed: dict[SpecField, set[str]] = {}
+    for row in template.rows():
+        if fits(row):
+            for f in row.fields:
+                claimed.setdefault(f, set()).update(row.topics)
+    placed: set[int] = set()
+
+    def takes(row: RecapRow, field: SpecField, value: RecapValue) -> bool:
+        topic = topic_of(field, value.value)
+        if row.topics:
+            return topic in row.topics
+        return topic is None or topic not in claimed.get(field, set())
 
     def cell(row: RecapRow) -> list[RecapValue]:
-        if kind is not None and row.kinds and kind not in row.kinds:
-            return []  # a door's hardware goes on the door rows, not the window rows
-        if kind is None:  # the general clauses state a field once, on its first row
-            fields = [f for f in row.fields if f not in shown]
-            shown.update(row.fields)
-        else:
-            fields = list(row.fields)
-        return _distinct([v for f in fields for v in values.get(f, [])])
+        if not fits(row):
+            return []
+        out = [v for f in row.fields for v in values.get(f, []) if takes(row, f, v)]
+        if kind is None:  # the general clauses state a value once, on its first row
+            out = [v for v in out if id(v) not in placed]
+            placed.update(id(v) for v in out)
+        return _distinct(out)
 
     return RecapColumn(title=title, cells=[cell(row) for row in template.rows()])
 
@@ -225,7 +249,8 @@ def draft_recap(
     """
     general = {f: [_value(r) for r in reqs] for f, reqs in book.general.items()}
     item_values = [_item_values(item) for item in book.items]
-    taken = template.fields()
+    # a field only on rows with topics still gets a row for the values on other topics
+    taken = {f for row in template.rows() if not row.topics for f in row.fields}
     left = {f for values in [general, *item_values] for f in values if f not in taken}
     if left:
         rows = tuple(
