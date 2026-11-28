@@ -34,12 +34,14 @@ _UNIT_VALUE = re.compile(r"^(?:u|un|unite|ens|ensemble|ml|m|m2|m²|m3|pm|p\.m\.?
 _FOR_MEMORY = re.compile(r"(?:^|\s|\()p\.?\s?m\.?(?:$|\s|\))|pour\s+memoire")
 _TOTAL = re.compile(r"^(?:sous[-\s]?total|s/total|total|montant|tva|report)\b")
 _LOT_HEAD = re.compile(r"^lot\b")
+_CODE_CELL = re.compile(r"^\S{1,8}$")
 # the joinery lot's sheet in a workbook with one sheet per lot
 _JOINERY_SHEET = re.compile(
-    r"menuiseries?\s+(?:exterieures?|ext\b|alu|pvc|metalliques?|bois\s+ext)|"
+    r"menuiseries?\s+(?:ext|alu|pvc|metal|bois\s+ext)|"
     r"facades?\s+(?:vitrees?|rideaux?)|murs?\s+rideaux?|\bmext\b"
 )
-_NUM = r"\d{1,4}(?:[.,]\d{1,3})?"
+# a size, or two leaves added up: "93+73"
+_NUM = r"\d{1,4}(?:[.,]\d{1,3})?(?:\s?\+\s?\d{1,4}(?:[.,]\d{1,3})?)*"
 _DIMENSIONS = re.compile(
     rf"(?<![\d.,])({_NUM})\s*(?:mm|cm|m)?\s*(?:l\b|larg\w*)?\s*[x×*]\s*(?:h\b|ht\b|haut\w*)?\s*"
     rf"({_NUM})(?![\d.,]*\d)"
@@ -129,6 +131,8 @@ def _sheet_lines(sheet: str, rows: list[list[str]]) -> list[DpgfLine]:
         # one label over the number and the text: the label sat on the number column
         cols.number = cols.number if cols.number is not None else cols.designation
         cols.designation = None
+    if cols.designation is not None and _codes_only(body, cols.designation):
+        cols.designation += 1  # the label sits over short codes; the text is on its right
     if cols.designation is None:  # the widest text column below the header
         cols.designation = _widest(body, exclude={cols.unit, cols.number, *cols.quantities})
     if cols.number is None and cols.designation is not None:  # an unnamed number column
@@ -144,7 +148,7 @@ def _sheet_lines(sheet: str, rows: list[list[str]]) -> list[DpgfLine]:
         if _TOTAL.match(fold(designation)):
             continue
         if not unit and not for_memory:
-            if own_number and not _LOT_HEAD.match(fold(designation)):
+            if own_number and not any(_LOT_HEAD.match(fold(c)) for c in row if c):
                 section = own_number  # a section head: its lines take its number
             continue
         if not designation and not own_number:
@@ -188,8 +192,9 @@ def _quantity(text: str) -> float | None:
 def dimensions(text: str) -> Iterator[str]:
     """Sizes a designation gives, in mm: '1,34 x 2,54' -> '1340 x 2540'.
 
-    A size with a decimal part under 10 is in metres; a whole number under 400 is in
-    centimetres (no window is 130 mm wide), anything else in millimetres.
+    A size with a decimal part under 30 is in metres; a whole number under 400 is in
+    centimetres (no window is 130 mm wide), anything else in millimetres. Two leaves
+    written "93+73" add up.
     """
     for match in _DIMENSIONS.finditer(text):
         width, height = (g for g in match.groups() if g)
@@ -199,15 +204,31 @@ def dimensions(text: str) -> Iterator[str]:
 
 
 def _millimetres(text: str) -> int | None:
+    parts = [p.strip() for p in text.split("+")]
     try:
-        value = float(text.replace(",", "."))
+        values = [float(p.replace(",", ".")) for p in parts]
     except ValueError:
         return None
-    if re.search(r"[.,]", text) and value < 10:
+    sizes = [_one_size(p, v) for p, v in zip(parts, values, strict=True)]
+    return sum(sizes)
+
+
+def _one_size(text: str, value: float) -> int:
+    if re.search(r"[.,]", text) and value < 30:
         return round(value * 1000)
     if value < 400:
         return round(value * 10)
     return round(value)
+
+
+def _codes_only(rows: list[list[str]], column: int) -> bool:
+    """Short one-word cells under the label, and longer text in the next column."""
+    here = [row[column] for row in rows if column < len(row) and row[column]]
+    right = [row[column + 1] for row in rows if column + 1 < len(row) and row[column + 1]]
+    if not here or not right:
+        return False
+    short = sum(bool(_CODE_CELL.match(c)) for c in here) / len(here)
+    return short >= 0.8 and sum(map(len, right)) / len(right) > 3 * sum(map(len, here)) / len(here)
 
 
 def _mostly_numbers(rows: list[list[str]], column: int) -> bool:

@@ -15,7 +15,8 @@ from pydantic import BaseModel, Field
 
 from zelles.domain.items import ItemBook, is_mark
 
-_ARTICLE = re.compile(r"^\s*(\d{1,3}(?:\s?[.,]\s?\d{1,3})*)(?=\D|$)")
+# parts of one to three digits: "1.0016" is no article number
+_ARTICLE = re.compile(r"^\s*(\d{1,3}(?:\s?[.,]\s?\d{1,3})*)(?![.,]?\d)")
 
 
 def article_number(text: str) -> str | None:
@@ -68,8 +69,9 @@ def link_lines(book: ItemBook, lines: list[DpgfLine]) -> DpgfLinks:
     """Give each DPGF line to the item it prices.
 
     By number first: the item whose article number is the line's, or the longest one
-    the line's number starts with (a sub-line per opening). Then by mark, for a DPGF
-    numbered its own way. A chapter line ("7.4") prices no single item.
+    the line's number starts with (a sub-line per opening), unless that item is a
+    whole chapter ("3"). Then by mark, for a DPGF numbered its own way. A chapter
+    line ("7.4") prices no single item.
     """
     numbers = [article_number(item.name) for item in book.items]
     codes = [{c.replace(" ", "").upper() for c in item.codes} for item in book.items]
@@ -94,7 +96,12 @@ def _by_number(numbers: list[str | None], number: str | None) -> int | None:
         if item_number is None:
             continue
         depth = item_number.count(".") + 1
-        if parts[:depth] == item_number.split(".") and (best is None or depth > best[0]):
+        exact = depth == len(parts)
+        if (
+            (exact or depth > 1)
+            and parts[:depth] == item_number.split(".")
+            and (best is None or depth > best[0])
+        ):
             best = (depth, index)
     return best[1] if best else None
 
