@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from openpyxl import load_workbook
@@ -21,7 +22,8 @@ def _run(tmp_path: Path, *args: str) -> tuple[int, str]:
     source.write_text(CCTP, encoding="utf-8")
     env = {"ZELLES_LLM_MODEL": "none", "ZELLES_EMBEDDING_MODEL": "none", "COLUMNS": "200"}
     result = CliRunner().invoke(app, ["analyze", str(source), "--no-save", *args], env=env)
-    return result.exit_code, result.output
+    # CI forces colour: the words of a message are split by ANSI codes
+    return result.exit_code, re.sub(r"\x1b\[[0-9;]*m", "", result.output)
 
 
 def test_the_recap_is_written(tmp_path: Path) -> None:
@@ -41,4 +43,26 @@ def test_a_missing_folder_fails_before_the_analysis(tmp_path: Path) -> None:
 def test_a_wrong_extension_fails_before_the_analysis(tmp_path: Path) -> None:
     code, out = _run(tmp_path, "--output", str(tmp_path / "sheet.pdf"))
     assert code != 0
+    assert "Frame material" not in out
+
+
+def test_the_dpgf_lines_go_into_the_recap(tmp_path: Path) -> None:
+    from .test_dpgf import DPGF
+
+    dpgf, target = tmp_path / "dpgf.xlsx", tmp_path / "recap.xlsx"
+    dpgf.write_bytes(DPGF)
+    code, out = _run(tmp_path, "--recap", str(target), "--dpgf", str(dpgf))
+    assert code == 0, out
+    assert "Read 5 priced lines" in out
+    assert "DPGF" in load_workbook(target).sheetnames
+
+
+def test_a_dpgf_without_a_recap_fails_before_the_analysis(tmp_path: Path) -> None:
+    from .test_dpgf import DPGF
+
+    dpgf = tmp_path / "dpgf.xlsx"
+    dpgf.write_bytes(DPGF)
+    code, out = _run(tmp_path, "--dpgf", str(dpgf))
+    assert code != 0
+    assert "--recap" in out
     assert "Frame material" not in out

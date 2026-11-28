@@ -13,6 +13,7 @@ from rich.table import Table
 
 from zelles import __version__
 from zelles.config import Settings, get_settings
+from zelles.domain.dpgf import DpgfLine
 from zelles.domain.spec import FIELD_CATALOG, RequirementStatus, SpecSheet
 from zelles.exports import to_csv, to_xlsx
 from zelles.llm.registry import create_embedder, create_llm
@@ -93,6 +94,15 @@ def analyze(
         Path | None,
         typer.Option("--recap", help="Also write the drafted technical recap (.xlsx)"),
     ] = None,
+    dpgf: Annotated[
+        Path | None,
+        typer.Option(
+            "--dpgf",
+            exists=True,
+            dir_okay=False,
+            help="The tender's DPGF (.xlsx): the recap lists each item's priced lines",
+        ),
+    ] = None,
 ) -> None:
     """Analyse a CCTP and print its spec sheet."""
     settings = _settings(model, embeddings)
@@ -104,6 +114,7 @@ def analyze(
 
         _check_target(recap, (".xlsx",), "--recap")
         templates = load_templates(settings.recap_template) if settings.recap_template else []
+    lines = _read_dpgf(dpgf, recap=recap) if dpgf else None
 
     async def run() -> Analysis:
         from zelles.pipeline import analyze as run_pipeline  # noqa: PLC0415
@@ -146,7 +157,7 @@ def analyze(
     if recap:
         from zelles.recap import recap_workbook  # noqa: PLC0415
 
-        recap.write_bytes(recap_workbook(sheet, analysis.chunks, templates))
+        recap.write_bytes(recap_workbook(sheet, analysis.chunks, templates, dpgf=lines))
         console.print(f"Wrote {recap}")
     if output:
         suffix = output.suffix.lower()
@@ -157,6 +168,19 @@ def analyze(
         else:
             output.write_bytes(to_xlsx(sheet))
         console.print(f"Wrote {output}")
+
+
+def _read_dpgf(path: Path, *, recap: Path | None) -> list[DpgfLine]:
+    from zelles.ingest.dpgf import read_dpgf  # noqa: PLC0415
+
+    if not recap:
+        raise typer.BadParameter("the DPGF goes into the recap: add --recap", param_hint="--dpgf")
+    try:
+        lines = read_dpgf(path.read_bytes(), path.name)
+    except ValueError as error:
+        raise typer.BadParameter(str(error), param_hint="--dpgf") from error
+    console.print(f"Read {len(lines)} priced lines from {path.name}")
+    return lines
 
 
 def _check_target(path: Path, suffixes: tuple[str, ...], option: str) -> None:

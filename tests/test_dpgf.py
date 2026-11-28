@@ -1,0 +1,266 @@
+"""DPGF intake: priced lines read from a workbook and given to the items they price."""
+
+from __future__ import annotations
+
+import io
+
+import pytest
+from openpyxl import Workbook, load_workbook
+
+from zelles.domain.dpgf import DpgfLine, article_number, link_lines, marks_in
+from zelles.ingest.dpgf import read_dpgf
+from zelles.recap import draft_recap, recap_to_xlsx
+
+from .test_recap import _book
+
+
+def _workbook(sheets: dict[str, list[list[object]]]) -> bytes:
+    wb = Workbook()
+    wb.remove(wb.active)
+    for title, rows in sheets.items():
+        ws = wb.create_sheet(title)
+        for row in rows:
+            ws.append(row)
+    buffer = io.BytesIO()
+    wb.save(buffer)
+    return buffer.getvalue()
+
+
+DPGF = _workbook(
+    {
+        "Garde": [["Opération de construction"], ["Lot 02"]],
+        "Lot 02": [
+            ["LOT 02 MENUISERIES EXTERIEURES"],
+            [],
+            ["N°", "Désignation", "U", "Qté client", "Qté entreprise", "P.U. HT", "Montant HT"],
+            ["02", "MENUISERIES EXTERIEURES"],
+            ["02.2", "Fenêtres PVC"],
+            [None, "Fenêtre 2 vantaux M1 - 1200 x 1350", "U", 4],
+            [None, "Fenêtre 1 vantail M2 L 600 x H 900", "U", "3"],
+            ["02.3", "Porte d'entrée P1", "U", 1],
+            ["2,3,1", "Ferme-porte", "U", "PM"],
+            ["02.9", "Habillages", "ml", None],
+        ],
+    }
+)
+
+
+def test_lines_are_read_below_the_header_and_take_their_section_number() -> None:
+    lines = read_dpgf(DPGF, "dpgf.xlsx")
+    assert [(ln.row, ln.number, ln.quantity) for ln in lines] == [
+        (6, "2.2", 4.0),
+        (7, "2.2", 3.0),
+        (8, "2.3", 1.0),
+        (9, "2.3.1", None),
+        (10, "2.9", None),
+    ]
+    window = lines[0]
+    assert window.sheet == "Lot 02" and window.unit == "U"
+    assert window.marks == ("M1",) and window.dimensions == ("1200 x 1350",)
+    assert lines[1].dimensions == ("600 x 900",)
+    assert lines[3].for_memory and lines[3].unit is None
+    assert lines[4].line() == "? ml · Habillages (row 10)"  # left for the bidder
+
+
+def test_a_header_without_names_still_finds_numbers_and_designations() -> None:
+    data = _workbook(
+        {
+            "DPGF": [
+                ["", "", "U", "Qté indicative", "PU", "Total"],
+                ["07.4.1", "Châssis fixe pentagonal ME02", "U", 2],
+                ["07.4.2 1", "Fenêtre oscillo-battante ME01", "U", 6],
+            ]
+        }
+    )
+    lines = read_dpgf(data, "dpgf.xlsx")
+    assert [(ln.number, ln.marks, ln.quantity) for ln in lines] == [
+        ("7.4.1", ("ME02",), 2.0),
+        ("7.4.2", ("ME01",), 6.0),
+    ]
+
+
+def test_an_old_excel_file_is_refused_with_a_hint() -> None:
+    with pytest.raises(ValueError, match=r"\.xlsx"):
+        read_dpgf(b"", "dpgf.xls")
+
+
+@pytest.mark.parametrize(
+    ("text", "number"),
+    [
+        ("07.4.1", "7.4.1"),
+        ("5,1,1,1", "5.1.1.1"),
+        ("07.4.2 1", "7.4.2"),
+        ("C.1.1", None),
+        ("1.0016", None),  # a reference, not article 1
+        ("3-01", None),  # the DPGF's own section code
+    ],
+)
+def test_article_numbers_lose_leading_zeros_and_commas(text: str, number: str | None) -> None:
+    assert article_number(text) == number
+
+
+def test_marks_are_whole_words_only() -> None:
+    assert marks_in("Châssis ME02, SR01ab et ME05bis") == ("ME02", "SR01ab", "ME05bis")
+    assert marks_in("Fenêtre BA-F1-01 au R-1, niveau SS-1") == ("BA-F1-01",)
+    assert marks_in("Châssis EME02 conforme RE-2020") == ()
+
+
+@pytest.mark.parametrize(
+    ("text", "sizes"),
+    [
+        ("Fenêtre 1200 x 1350", ["1200 x 1350"]),
+        ("Châssis 1,34 x 2,54", ["1340 x 2540"]),  # metres
+        ("Porte 2.00 x ht 2.60", ["2000 x 2600"]),
+        ("Baie 130x240ht", ["1300 x 2400"]),  # centimetres
+        ("Fenêtre 102 / 170", ["1020 x 1700"]),
+        ("Fenêtre L 600 x H 900", ["600 x 900"]),
+        ("Porte 2 vantaux 93+73 x 206", ["1660 x 2060"]),  # two leaves
+        ("Façade 12,40 x 3,10", ["12400 x 3100"]),
+        ("Châssis 102 / 170+130", ["1020 x 3000"]),
+        ("Double vitrage 4/16/4, tôle 15/10, crémone 2 x 3 points", []),
+    ],
+)
+def test_sizes_are_read_in_millimetres(text: str, sizes: list[str]) -> None:
+    from zelles.ingest.dpgf import dimensions
+
+    assert list(dimensions(text)) == sizes
+
+
+def test_each_line_goes_to_the_item_it_prices() -> None:
+    book, _ = _book()  # 2.2 Fenêtres PVC M1, 2.3 Porte d'entrée P1
+    links = link_lines(book, read_dpgf(DPGF, "dpgf.xlsx"))
+    assert [[ln.row for ln in lines] for lines in links.by_item] == [[6, 7], [8, 9]]
+    assert [ln.row for ln in links.unlinked] == [10]
+
+
+def test_a_dpgf_numbered_its_own_way_links_by_mark() -> None:
+    book, _ = _book()
+    line = DpgfLine(sheet="s", row=4, number=None, designation="Porte P1", marks=("P1",))
+    chapter = DpgfLine(sheet="s", row=5, number="2", designation="Menuiseries")
+    links = link_lines(book, [line, chapter])
+    assert links.by_item[1] == [line]
+    assert links.unlinked == [chapter]
+
+
+def test_the_recap_lists_each_item_s_lines_and_the_rest() -> None:
+    book, name = _book()
+    recap = draft_recap(book, filename=name, dpgf=read_dpgf(DPGF, "dpgf.xlsx"))
+    window = recap.columns[1]
+    assert window.codes == ["M1", "M2"]  # the DPGF adds the M2 mark
+    ws = load_workbook(io.BytesIO(recap_to_xlsx(recap)))
+    rows = {row[0]: row for row in ws["Recap"].iter_rows(values_only=True)}
+    assert rows["DPGF lines"][2].splitlines()[0].startswith("4 U · M1 · 1200 x 1350")
+    items = [row[0] for row in ws["DPGF"].iter_rows(min_row=2, values_only=True)]
+    assert items.count("Not on an item") == 1
+
+
+def test_a_recap_without_dpgf_has_no_dpgf_row() -> None:
+    book, name = _book()
+    ws = load_workbook(io.BytesIO(recap_to_xlsx(draft_recap(book, filename=name))))
+    assert "DPGF" not in ws.sheetnames
+    assert all(row[0] != "DPGF lines" for row in ws["Recap"].iter_rows(values_only=True))
+
+
+def test_unusual_headers_are_still_found() -> None:
+    short_labels = [["Art.", "Désignation", "U", "Q MOE", "Q ENT"], ["1.1", "Fenêtre", "U", 3, 4]]
+    two_rows = [["N°", "Désignation", "Unité", "Quantités", ""], ["", "", "", "Client", "Entr."]]
+    two_rows.append(["1.1", "Fenêtre", "U", 3, None])
+    no_unit_label = [["N°", "Désignation", "", "Quantité"], ["1.1", "Fenêtre", "u", 3]]
+    no_unit_label.append(["1.2", "Porte", "ens", 1])
+    one_label = [["Désignation", "", "U", "Qté"], ["1.1", "Fenêtre ME01", "U", 3]]
+    one_label.append(["1.2", "Porte d'entrée ME02", "U", 1])
+    for rows in (short_labels, two_rows, no_unit_label, one_label):
+        lines = read_dpgf(_workbook({"DPGF": rows}), "dpgf.xlsx")
+        assert lines, rows
+        first = lines[0]
+        assert (first.number, first.quantity) == ("1.1", 3.0), rows  # the client's quantity
+        assert first.designation.startswith("Fenêtre"), rows
+
+
+def test_totals_lot_heads_and_noted_rows() -> None:
+    rows = [
+        ["N°", "Désignation", "U", "Qté"],
+        ["3", "LOT 3 MENUISERIES EXTERIEURES"],
+        ["A", "Fenêtres"],
+        [None, "Fenêtre type 1", "U", 2],
+        [None, "Variante volet motorisé", "", "PM (variante)"],
+        [None, "Sous-total fenêtres", "", 2],
+    ]
+    lines = read_dpgf(_workbook({"DPGF": rows}), "dpgf.xlsx")
+    assert [(ln.designation, ln.number, ln.for_memory) for ln in lines] == [
+        ("Fenêtre type 1", None, False),
+        ("Variante volet motorisé", None, True),
+    ]
+
+
+def test_a_workbook_with_one_sheet_per_lot_reads_the_joinery_lot() -> None:
+    def lot(title: str) -> list[list[object]]:
+        return [[title], ["N°", "Désignation", "U", "Qté"], ["1.1", "Ouvrage", "U", 1]]
+
+    data = _workbook(
+        {
+            "Lot 02": lot("LOT 02 GROS OEUVRE"),
+            "Lot 05": lot("LOT 05 MENUISERIES EXTERIEURES ALUMINIUM"),
+            "Lot 06": lot("LOT 06 MENUISERIES INTERIEURES"),
+        }
+    )
+    assert [ln.sheet for ln in read_dpgf(data, "dpgf.xlsx")] == ["Lot 05"]
+
+
+def test_a_whole_chapter_item_prices_no_deeper_line() -> None:
+    from zelles.domain.items import ItemBook, ItemKind, JoineryItem
+
+    book = ItemBook(
+        items=[
+            JoineryItem(name="1 Menuiseries", kind=ItemKind.WINDOW),
+            JoineryItem(name="1.5 Porte d'entrée", kind=ItemKind.DOOR),
+        ]
+    )
+    lines = [
+        DpgfLine(sheet="s", row=2, number="1.2", designation="Fenêtre"),
+        DpgfLine(sheet="s", row=3, number="1.5", designation="Porte"),
+    ]
+    links = link_lines(book, lines)
+    assert links.by_item == [[], [lines[1]]]
+    assert links.unlinked == [lines[0]]
+
+
+def test_text_beside_a_column_of_codes_is_the_designation() -> None:
+    rows = [
+        ["N°", "Désignation", "", "U", "Qté"],
+        ["1.0", "Installation de chantier", "", "ft", 1],
+        ["1.1", "PSE1a", "Fenêtre oscillo-battante 1200 x 1350", "U", 2],
+        ["1.2", "PSE1b", "Porte-fenêtre 900 x 2150", "U", 1],
+    ]
+    lines = read_dpgf(_workbook({"DPGF": rows}), "dpgf.xlsx")
+    assert [ln.designation.split()[0] for ln in lines] == ["Installation", "PSE1a", "PSE1b"]
+    assert [ln.dimensions for ln in lines] == [(), ("1200 x 1350",), ("900 x 2150",)]
+
+
+def test_a_lot_number_in_the_number_column_is_no_section() -> None:
+    rows = [["Réf.", "Désignation", "U", "Qté"], ["LOT 03", "Menuiseries"], ["", "Fenêtre", "U", 2]]
+    rows.insert(2, ["03", "LOT 03 MENUISERIES"])
+    (line,) = read_dpgf(_workbook({"DPGF": rows}), "dpgf.xlsx")
+    assert line.number is None
+
+
+def test_a_cut_sheet_title_still_names_the_joinery_lot() -> None:
+    def lot(rows_title: str) -> list[list[object]]:
+        return [[rows_title], ["N°", "Désignation", "U", "Qté"], ["1.1", "Ouvrage", "U", 1]]
+
+    data = _workbook(
+        {"LOT 03 MENUISERIES EXTERIE": lot("Lot 03"), "LOT 02 GROS OEUVRE": lot("Lot 02")}
+    )
+    assert {ln.sheet for ln in read_dpgf(data, "dpgf.xlsx")} == {"LOT 03 MENUISERIES EXTERIE"}
+
+
+def test_the_lot_is_named_above_the_header_not_in_its_lines() -> None:
+    def lot(name: str) -> list[list[object]]:
+        return [
+            [name],
+            ["N°", "Désignation", "U", "Qté"],
+            ["1.1", "Raccord aux menuiseries extérieures", "U", 1],
+        ]
+
+    data = _workbook({"A": lot("LOT 02 GROS OEUVRE"), "B": lot("LOT 03 MENUISERIES EXTERIEURES")})
+    assert {ln.sheet for ln in read_dpgf(data, "dpgf.xlsx")} == {"B"}

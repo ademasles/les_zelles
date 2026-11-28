@@ -18,6 +18,7 @@ from pathlib import Path
 from pydantic import BaseModel, Field, model_validator
 
 from zelles.domain.documents import Chunk
+from zelles.domain.dpgf import DpgfLine, link_lines
 from zelles.domain.items import ItemBook, ItemKind, JoineryItem, build_items
 from zelles.domain.spec import FIELD_CATALOG, Category, Requirement, SpecField, SpecSheet
 from zelles.domain.topics import known_topics, topic_of
@@ -160,6 +161,9 @@ class RecapColumn(BaseModel):
     cells: list[list[RecapValue]] = Field(
         default_factory=list, description="One cell per template row, in row order."
     )
+    lines: list[DpgfLine] = Field(
+        default_factory=list, description="The DPGF lines that price the item."
+    )
 
 
 class Recap(BaseModel):
@@ -168,6 +172,10 @@ class Recap(BaseModel):
     columns: list[RecapColumn]
     accessories: dict[str, list[tuple[SpecField, RecapValue]]] = Field(default_factory=dict)
     outside: dict[str, list[tuple[SpecField, RecapValue]]] = Field(default_factory=dict)
+    unlinked: list[DpgfLine] = Field(
+        default_factory=list, description="DPGF lines that price no item of the book."
+    )
+    has_dpgf: bool = False
 
 
 def _value(req: Requirement, *, inherited: bool = False) -> RecapValue:
@@ -240,12 +248,17 @@ OTHER_VALUES = "Other values (no row of this form takes them)"
 
 
 def draft_recap(
-    book: ItemBook, *, filename: str, template: RecapTemplate = DEFAULT_TEMPLATE
+    book: ItemBook,
+    *,
+    filename: str,
+    template: RecapTemplate = DEFAULT_TEMPLATE,
+    dpgf: Sequence[DpgfLine] | None = None,
 ) -> Recap:
     """Lay an item book out on a recap form: general clauses first, then one column per item.
 
     Fields that no row of the form takes get rows of their own in a last section, so each
-    value stays in its item's column.
+    value stays in its item's column. With the tender's DPGF, each item also lists the
+    lines that price it, and its marks gain theirs.
     """
     general = {f: [_value(r) for r in reqs] for f, reqs in book.general.items()}
     item_values = [_item_values(item) for item in book.items]
@@ -261,10 +274,12 @@ def draft_recap(
         template = template.model_copy(
             update={"sections": (*template.sections, RecapSection(title=OTHER_VALUES, rows=rows))}
         )
+    links = link_lines(book, list(dpgf or ()))
     columns = [_column("General clauses", general, template)]
-    for item, values in zip(book.items, item_values, strict=True):
+    for item, values, lines in zip(book.items, item_values, links.by_item, strict=True):
         column = _column(item.name, values, template, item.kind)
-        column.group, column.codes, column.kind = item.group, item.codes, item.kind
+        column.group, column.kind, column.lines = item.group, item.kind, lines
+        column.codes = list(dict.fromkeys([*item.codes, *(m for ln in lines for m in ln.marks)]))
         columns.append(column)
     return Recap(
         filename=filename,
@@ -277,16 +292,21 @@ def draft_recap(
         outside={
             heading: [(r.field, _value(r)) for r in reqs] for heading, reqs in book.outside.items()
         },
+        unlinked=links.unlinked,
+        has_dpgf=dpgf is not None,
     )
 
 
 def recap_workbook(
-    sheet: SpecSheet, chunks: Sequence[Chunk], templates: Sequence[RecapTemplate] = ()
+    sheet: SpecSheet,
+    chunks: Sequence[Chunk],
+    templates: Sequence[RecapTemplate] = (),
+    dpgf: Sequence[DpgfLine] | None = None,
 ) -> bytes:
     """The recap workbook of an analysed document, on the form that fits its items."""
     book = build_items(sheet, chunks)
     template = choose_template(templates, book)
-    return recap_to_xlsx(draft_recap(book, filename=sheet.filename, template=template))
+    return recap_to_xlsx(draft_recap(book, filename=sheet.filename, template=template, dpgf=dpgf))
 
 
 def _safe(value: object) -> object:
@@ -314,7 +334,12 @@ def recap_to_xlsx(recap: Recap) -> bytes:
     ws.append(["Type", *(KIND_LABELS[c.kind] if c.kind else "" for c in recap.columns)])
     ws.append(["Marks", *(", ".join(c.codes) for c in recap.columns)])
     ws.append(["Chapter", *(_safe(c.group or "") for c in recap.columns)])
-    for row in ws.iter_rows(min_row=3, max_row=6):
+    if recap.has_dpgf:
+        ws.append(
+            ["DPGF lines", *(_safe("\n".join(ln.line() for ln in c.lines)) for c in recap.columns)]
+        )
+    body = ws.max_row + 1
+    for row in ws.iter_rows(min_row=3, max_row=body - 1):
         for cell in row:
             cell.font, cell.fill, cell.alignment = head_font, head_fill, top
     index = 0
@@ -326,13 +351,13 @@ def recap_to_xlsx(recap: Recap) -> bytes:
             lines = ["\n".join(v.line() for v in c.cells[index]) for c in recap.columns]
             ws.append([_safe(row.label), *(_safe(t) for t in lines)])
             index += 1
-    for row in ws.iter_rows(min_row=7):
+    for row in ws.iter_rows(min_row=body):
         for cell in row:
             cell.alignment = top
     ws.column_dimensions["A"].width = 30
     for col in range(2, len(recap.columns) + 2):
         ws.column_dimensions[ws.cell(3, col).column_letter].width = 36
-    ws.freeze_panes = "B7"
+    ws.freeze_panes = f"B{body}"
 
     sources = wb.create_sheet("Sources")
     sources.append(["Column", "Row", "Value", "Page", "Inherited", "Quote"])
@@ -356,6 +381,20 @@ def recap_to_xlsx(recap: Recap) -> bytes:
                      value.page, _safe(value.quote)]
                 )  # fmt: skip
     _header(other, head_font, head_fill, {"B": 36, "C": 24, "D": 40, "F": 90})
+
+    if recap.has_dpgf:
+        priced = wb.create_sheet("DPGF")
+        priced.append(
+            ["Item", "Sheet", "Row", "Article", "Designation", "Unit", "Quantity", "Marks", "Sizes"]
+        )
+        placed = [(c.title, ln) for c in recap.columns for ln in c.lines]
+        for title, ln in [*placed, *(("Not on an item", ln) for ln in recap.unlinked)]:
+            priced.append(
+                [_safe(title), _safe(ln.sheet), ln.row, ln.number, _safe(ln.designation),
+                 "PM" if ln.for_memory else _safe(ln.unit or ""), ln.quantity,
+                 ", ".join(ln.marks), ", ".join(ln.dimensions)]
+            )  # fmt: skip
+        _header(priced, head_font, head_fill, {"A": 30, "E": 70})
 
     buffer = io.BytesIO()
     wb.save(buffer)

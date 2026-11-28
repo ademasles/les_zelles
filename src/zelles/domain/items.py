@@ -75,7 +75,7 @@ _KINDS: tuple[tuple[ItemKind, re.Pattern[str]], ...] = (
 # tender describes no item more precisely.
 _FAMILY = re.compile(r"\bmenuiseries?\b", _I)
 # The item's mark on the plans: "M2", "PE 3", "CH1a", "ME01".
-_MARK = r"(?:M|F|P|PE|PF|PV|CH|VR|BS|ME|EN|MR|SR)\s?\d{1,3}(?:[a-z]{1,2}|')?"
+_MARK = r"(?:M|F|P|PE|PF|PV|CH|VR|BS|ME|EN|MR|SR)\s?\d{1,3}(?:bis|ter|[a-z]{1,2}|')?"
 _CODE = re.compile(rf"\b({_MARK})(?=\W|$)")
 # A mark that opens a line of the item's text: "ME11 - Porte d'entrée".
 _CODE_LINE = re.compile(rf"(?m)^\W*({_MARK})\s*[-–:]")
@@ -149,6 +149,14 @@ def kind_of(heading: str) -> ItemKind | None:
         if pattern.search(heading):
             return kind
     return ItemKind.WINDOW if _CODE.search(heading) else None
+
+
+_WHOLE_MARK = re.compile(rf"(?-i:{_MARK})")
+
+
+def is_mark(word: str) -> bool:
+    """Whether a whole word is a plan mark: 'ME02', 'SR01ab', 'M1'."""
+    return _WHOLE_MARK.fullmatch(word.replace(" ", "")) is not None
 
 
 def code_of(heading: str) -> str | None:

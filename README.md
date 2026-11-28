@@ -95,6 +95,8 @@ uv run zelles analyze path/to/cctp.pdf -o sheet.xlsx
 # Draft the technical recap: one column per joinery item, each value with its page.
 # ZELLES_RECAP_TEMPLATE points at your own form(s); see docs/recap-template.example.toml
 uv run zelles analyze path/to/cctp.pdf --recap recap.xlsx
+# With the tender's DPGF, each item also lists its priced lines: quantity, marks, sizes
+uv run zelles analyze path/to/cctp.pdf --recap recap.xlsx --dpgf path/to/dpgf.xlsx
 
 # 2. With a local model (https://ollama.com)
 ollama pull qwen3:8b && ollama pull bge-m3
