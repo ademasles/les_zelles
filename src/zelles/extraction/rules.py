@@ -726,10 +726,79 @@ RULES: list[Rule] = [
     Rule(  # short, typed installation details; no free-text caulking sentences
         F.INSTALLATION,
         re.compile(
-            r"\bpos(?:e|ée?s?)\s+sur\s+(?:équerres?|cornières?|rejingots?|précadres?)\b|\btapées?(?:\s+(?:d'isolation|intégrées|rapportées|de\s+doublage|de\s+rattrapage))?\b|\bcompriband\b|\bappui\s+déporté\b|\bILLMOD(?:\s+(?-i:[A-Z0-9][A-Z0-9]+))?\b",
+            r"\bpos(?:e|ée?s?)\s+sur\s+(?:équerres?|cornières?|rejingots?|précadres?)\b[^.;,\n]{0,60}|\btapées?(?:\s+(?:d'isolation|intégrées|rapportées|de\s+doublage|de\s+rattrapage))?\b|\bcompriband\b|\bappui\s+déporté\b|\bILLMOD(?:\s+(?-i:[A-Z0-9][A-Z0-9]+))?\b",
             _I,
         ),
         0.65,
+    ),
+    Rule(  # sealing between frame and structure: "joint élastomère sur fond de joint"
+        F.INSTALLATION,
+        re.compile(
+            r"\b(?:calfeutrements?\s+(?:par|en|entre|au\s+moyen\s+d|à\s+l['’](?:aide|air)\s*d?|"
+            r"périphériques?)|cordons?\s+de\s+mastic|double\s+joint"
+            r"|(?:joints?|mastics?)\s+(?:élastomères?|silicones?|acryliques?|polyuréthanes?|"
+            r"de\s+calfeutrement|périphériques?|souples?|plastiques?))[^.;,\n]{0,80}",
+            _I,
+        ),
+        0.6,
+        requires=re.compile(
+            r"calfeutr|dormants?|maçonnerie|gros[\s-]+œuvre|\bbaies?\b|\bappuis?\b|tableaux?|"
+            r"linteaux?|support|périph",
+            _I,
+        ),
+        excludes=re.compile(rf"{_GLASS_SUBJECT.pattern}|parcloses?", _I),
+    ),
+    Rule(  # expanding tape, impregnated foam, air-tightness membrane
+        F.INSTALLATION,
+        re.compile(
+            r"\b(?:mousses?\s+(?:imprégnées?|expansives?|polyuréthanes?|PU)\b"
+            r"|bandes?\s+(?:expansives?|pré-?comprimées?|d['’]étanchéité|de\s+calfeutrement|butyles?)"
+            r"|joints?\s+(?:expansifs?|pré-?comprimés?|imprégnés?)|compribandes?"
+            r"|membranes?\s+(?:d['’]étanchéité|pare-?vapeur|pare-?pluie|EPDM))[^.;,\n]{0,80}",
+            _I,
+        ),
+        0.6,
+        excludes=re.compile(rf"{_GLASS_SUBJECT.pattern}|toitures?|terrasses?", _I),
+    ),
+    Rule(  # sill flashings and sills fitted with the frame
+        F.INSTALLATION,
+        re.compile(
+            r"\b(?:bavettes?|tablettes?\s+d['’]appui|tablettes?\s+(?:en\s+)?(?:tôle|alu\w*|PVC)"
+            r"|appuis?\s+(?:rapportés?|aluminium|alu|en\s+tôle|métalliques?))[^.;,\n]{0,80}",
+            _I,
+        ),
+        0.6,
+        excludes=_SHUTTER_SUBJECT,
+    ),
+    Rule(  # where the frame sits: "posées dans les feuillures existantes", "au nu intérieur"
+        F.INSTALLATION,
+        re.compile(
+            r"\bpos(?:e|ée?s?)\s+(?:dans\s+(?:les\s+)?feuillures?\s+existantes?|en\s+ITE\b"
+            r"|adaptée?s?\s+à\s+l['’](?:ITE|isolation)[^.;,\n]{0,30})"
+            r"|\bau\s+nu\s+(?:intérieur|extérieur)\s+(?:du|de\s+la|des)\s+[^.;,\n]{3,30}",
+            _I,
+        ),
+        0.6,
+    ),
+    Rule(  # fixings and pre-frames
+        F.INSTALLATION,
+        re.compile(
+            r"\bpattes?\s+(?:à\s+scellement|de\s+(?:fixation|scellement)|en\s+acier|galvanisées?)"
+            r"[^.;,\n]{0,60}|\bfixations?\s+(?:par\s+(?:pattes?|vis|chevilles?|scellement)|mécaniques?|"
+            r"chimiques?)[^.;,\n]{0,60}|\bpré-?cadres?\b[^.;,\n]{0,60}",
+            _I,
+        ),
+        0.6,
+        excludes=re.compile(rf"{_GLASS_SUBJECT.pattern}|{_HARDWARE_SUBJECT.pattern}", _I),
+    ),
+    Rule(  # full replacement: "dépose de toutes les menuiseries existantes"
+        F.INSTALLATION,
+        re.compile(
+            r"\bdépose\s+de\s+(?:toutes\s+)?(?:les\s+)?(?:menuiseries|fenêtres|châssis|portes)"
+            r"[^.;,\n]{0,15}existant\w*|\bremplacement\s+(?:complet|total|intégral)\b[^.;,\n]{0,40}",
+            _I,
+        ),
+        0.6,
     ),
     Rule(
         F.STANDARDS,
@@ -936,6 +1005,10 @@ _WORKS = re.compile(r"\bdépose|démolition|remplacement|travaux|reprise|adaptat
 
 # Descriptive fields: one value per article and trigger word is enough
 # ("persienne", "persienne)", "Persienne offrant..." are the same requirement).
+# Free-text fields where a match inside a longer match of the same field is the same
+# requirement read twice by two rules.
+_NESTED_ONCE = frozenset({F.INSTALLATION})
+
 _ONE_PER_ARTICLE = frozenset(
     {
         F.SHUTTERS,
@@ -1158,6 +1231,8 @@ def extract_with_rules(chunks: list[Chunk]) -> list[Requirement]:
     found: dict[tuple[str, str, str], Requirement] = {}
     per_slot: dict[tuple[SpecField, str], tuple[str, str, str]] = {}
     for chunk in chunks:
+        # free-text spans kept in this chunk, so a value inside a longer one is not repeated
+        spans: list[tuple[int, int, tuple[str, str, str]]] = []
         # A chapter on the existing building describes what is there, so its values are
         # not requirements; the standards and rules it cites still bind the works.
         rules = _BINDING_ANYWHERE_RULES if describes_existing(chunk) else RULES
@@ -1208,6 +1283,16 @@ def extract_with_rules(chunks: list[Chunk]) -> list[Requirement]:
                     confidence=rule.confidence,
                 )
                 key = req.dedupe_key()
+                if rule.field in _NESTED_ONCE:
+                    start, end = match.span()
+                    if any(a <= start and end <= b for a, b, _ in spans):
+                        continue  # "compribande" inside "calfeutrement par compribande"
+                    for a, b, inner in spans:
+                        mine = found.get(inner)
+                        cited = mine.citation if mine else None
+                        if start <= a and b <= end and cited and cited.chunk_id == chunk.id:
+                            del found[inner]
+                    spans.append((start, end, key))
                 if rule.field in _ONE_PER_ARTICLE:
                     slot = (rule.field, f"{chunk.id}:{_slot_word(value)}")
                     previous = per_slot.get(slot)

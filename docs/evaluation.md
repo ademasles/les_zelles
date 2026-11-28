@@ -17,7 +17,7 @@ evals/golden/<case>/
   expected.json                     {"requirements": [{"field": "uw", "numeric": 1.3}, {"field": "frame_material", "value": "PVC"}, ...]}
 ```
 
-A prediction matches an expected requirement when the field is the same and either the number is equal (`numeric`) or the expected text appears, after folding wording variants (accents, case, plurals, "D.T.U. n°39" = "DTU 39"), in the predicted value (`value`).
+A prediction matches an expected requirement when the field is the same and either the number is equal (`numeric`) or the expected text appears, after folding wording variants (accents, case, plurals, "D.T.U. n°39" = "DTU 39"), in the predicted value (`value`). Since scorer v5 a curly apostrophe (’) folds to a straight one, so "bande d’étanchéité" matches "bande d'étanchéité".
 
 Matching is **one to one** (scorer v2, November 2026):
 

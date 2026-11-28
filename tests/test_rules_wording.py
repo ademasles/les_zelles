@@ -28,6 +28,7 @@ F = SpecField
         ("1.30 m", "commandes situées entre 0,90 et 1,30 m"),
         ("37 dB", "entrées d'air 37dB(A)"),
         ("thermolaqués", "profilés aluminium thermolaqué"),
+        ("bande d'étanchéité", "pose d\u2019une bande d\u2019étanchéité à l\u2019air"),
     ],
 )
 def test_comparable_folds_wording_variants(want: str, have: str) -> None:
@@ -719,3 +720,39 @@ def test_part_descriptions_keep_counts_and_whole_names() -> None:
         assert want in joined, (want, joined)
     assert not any(v.startswith(("serrure à verrouillage", "cylindre")) for v in hardware)
     assert "serrures" not in hardware  # a bare name beside described parts
+
+
+def test_installation_reads_how_the_frame_is_sealed_and_fixed() -> None:
+    reqs = _extract(
+        "Le calfeutrement entre dormant et maçonnerie sera réalisé par mastic élastomère "
+        "sur fond de joint.\n\n"
+        "Étanchéité à l\u2019air assurée par une bande pré-comprimée en périphérie du dormant.\n\n"
+        "Bavette aluminium laquée en partie basse des fenêtres.\n\n"
+        "Les châssis seront posés dans les feuillures existantes.\n\n"
+        "Fixation par pattes galvanisées et chevilles inox dans la maçonnerie.\n\n"
+        "Dépose de toutes les menuiseries extérieures existantes et évacuation en décharge."
+    )
+    joined = " | ".join(_values(reqs, F.INSTALLATION))
+    for want in (
+        "mastic élastomère sur fond de joint",
+        "bande pré-comprimée",
+        "Bavette aluminium",
+        "feuillures existantes",
+        "pattes galvanisées",
+        "Dépose de toutes les menuiseries extérieures existantes",
+    ):
+        assert want in joined, (want, joined)
+
+
+def test_installation_skips_glazing_roofing_and_hardware_wording() -> None:
+    reqs = _extract(
+        "Les vitrages seront posés sur joint silicone en périphérie des parcloses.\n\n"
+        "La membrane d'étanchéité de la toiture terrasse sera relevée en acrotère.\n\n"
+        "Fixation par vis des paumelles sur le dormant."
+    )
+    assert not _values(reqs, F.INSTALLATION)
+
+
+def test_installation_reads_a_clause_once() -> None:
+    reqs = _extract("Les menuiseries seront posées sur précadres bois traités classe 3.")
+    assert _values(reqs, F.INSTALLATION) == {"posées sur précadres bois traités classe 3"}

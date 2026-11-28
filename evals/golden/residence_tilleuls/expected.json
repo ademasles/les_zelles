@@ -35,6 +35,7 @@
     {"field": "air_inlets", "value": "hygroréglable"},
     {"field": "accessibility", "value": "PMR"},
     {"field": "installation", "value": "applique"},
+    {"field": "installation", "value": "compribande"},
     {"field": "standards", "value": "NF DTU 36.5"},
     {"field": "standards", "value": "NF EN 14351-1"},
     {"field": "standards", "value": "NF DTU 39"},

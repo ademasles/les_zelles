@@ -185,7 +185,7 @@ def matches(pred: Requirement, exp: Expected, *, strict: bool = False) -> bool:
 _comparable = comparable  # kept for older imports
 
 
-SCORER_VERSION = "4"
+SCORER_VERSION = "5"
 """Bump when matching changes: scores from two scorer versions are not comparable."""
 
 
