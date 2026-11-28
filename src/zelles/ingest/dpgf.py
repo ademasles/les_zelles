@@ -46,7 +46,7 @@ _DIMENSIONS = re.compile(
     rf"(?<![\d.,])({_NUM})\s*(?:mm|cm|m)?\s*(?:l\b|larg\w*)?\s*[x×*]\s*(?:h\b|ht\b|haut\w*)?\s*"
     rf"({_NUM})(?![\d.,]*\d)"
     rf"|\bL\s*[=:]?\s*({_NUM})\s*(?:mm|cm|m)?\s*[x×*/,]?\s*H\s*[=:]?\s*({_NUM})"
-    r"|(?<![\d/])(\d{3,4})\s*/\s*(\d{3,4})(?![\d/])",
+    r"|(?<![\d/])(\d{3,4}(?:\s?\+\s?\d{2,4})*)\s*/\s*(\d{3,4}(?:\s?\+\s?\d{2,4})*)(?![\d/])",
     re.IGNORECASE,
 )
 _DOTTED = re.compile(r"^\s*\d{1,3}\s?[.,]\s?\d")
@@ -66,17 +66,21 @@ def read_dpgf(data: bytes, filename: str) -> list[DpgfLine]:
     finally:
         workbook.close()
     read = [(title, rows, lines) for title, rows in sheets if (lines := _sheet_lines(title, rows))]
-    joinery = [r for r in read if len(read) > 1 and _names_joinery(r[0], r[1])]
-    return [line for _, _, lines in joinery or read for line in lines]
+    if len(read) > 1:  # one sheet per lot: the joinery lot's, by title, else by its top rows
+        named = [r for r in read if _JOINERY_SHEET.search(fold(r[0]))]
+        read = named or [r for r in read if _names_joinery(r[1])] or read
+    return [line for _, _, lines in read for line in lines]
 
 
 def _rows(rows: Iterator[tuple[object, ...]]) -> list[list[str]]:
     return [["" if v is None else str(v).strip() for v in row] for row in rows]
 
 
-def _names_joinery(title: str, rows: list[list[str]]) -> bool:
-    top = " ".join(" ".join(row) for row in rows[:_HEADER_ROWS])
-    return bool(_JOINERY_SHEET.search(fold(f"{title} {top}")))
+def _names_joinery(rows: list[list[str]]) -> bool:
+    """Whether the rows above the header name the joinery lot."""
+    found = _header(rows)
+    top = rows[: found[0]] if found else []
+    return bool(_JOINERY_SHEET.search(fold(" ".join(" ".join(row) for row in top))))
 
 
 class _Columns:
@@ -131,8 +135,6 @@ def _sheet_lines(sheet: str, rows: list[list[str]]) -> list[DpgfLine]:
         # one label over the number and the text: the label sat on the number column
         cols.number = cols.number if cols.number is not None else cols.designation
         cols.designation = None
-    if cols.designation is not None and _codes_only(body, cols.designation):
-        cols.designation += 1  # the label sits over short codes; the text is on its right
     if cols.designation is None:  # the widest text column below the header
         cols.designation = _widest(body, exclude={cols.unit, cols.number, *cols.quantities})
     if cols.number is None and cols.designation is not None:  # an unnamed number column
@@ -140,7 +142,7 @@ def _sheet_lines(sheet: str, rows: list[list[str]]) -> list[DpgfLine]:
     lines: list[DpgfLine] = []
     section: str | None = None
     for offset, row in enumerate(body, start=start + 2):
-        designation = " ".join(_at(row, cols.designation).split())
+        designation = _designation(row, cols)
         own_number = _number(_at(row, cols.number), designation)
         unit = _at(row, cols.unit)
         values = [_at(row, i) for i in cols.quantities]
@@ -221,14 +223,15 @@ def _one_size(text: str, value: float) -> int:
     return round(value)
 
 
-def _codes_only(rows: list[list[str]], column: int) -> bool:
-    """Short one-word cells under the label, and longer text in the next column."""
-    here = [row[column] for row in rows if column < len(row) and row[column]]
-    right = [row[column + 1] for row in rows if column + 1 < len(row) and row[column + 1]]
-    if not here or not right:
-        return False
-    short = sum(bool(_CODE_CELL.match(c)) for c in here) / len(here)
-    return short >= 0.8 and sum(map(len, right)) / len(right) > 3 * sum(map(len, here)) / len(here)
+def _designation(row: list[str], cols: _Columns) -> str:
+    """The row's text; a short code under the label with the text on its right gives both."""
+    text = " ".join(_at(row, cols.designation).split())
+    if cols.designation is None or cols.designation + 1 in {cols.unit, *cols.quantities}:
+        return text
+    right = " ".join(_at(row, cols.designation + 1).split())
+    if _CODE_CELL.match(text) and len(right) > 3 * len(text):
+        return f"{text} {right}"  # "PSE1a Fenêtre oscillo-battante ..."
+    return text
 
 
 def _mostly_numbers(rows: list[list[str]], column: int) -> bool:

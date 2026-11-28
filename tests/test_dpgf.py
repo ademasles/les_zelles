@@ -115,6 +115,7 @@ def test_marks_are_whole_words_only() -> None:
         ("Fenêtre L 600 x H 900", ["600 x 900"]),
         ("Porte 2 vantaux 93+73 x 206", ["1660 x 2060"]),  # two leaves
         ("Façade 12,40 x 3,10", ["12400 x 3100"]),
+        ("Châssis 102 / 170+130", ["1020 x 3000"]),
         ("Double vitrage 4/16/4, tôle 15/10, crémone 2 x 3 points", []),
     ],
 )
@@ -226,11 +227,13 @@ def test_a_whole_chapter_item_prices_no_deeper_line() -> None:
 def test_text_beside_a_column_of_codes_is_the_designation() -> None:
     rows = [
         ["N°", "Désignation", "", "U", "Qté"],
+        ["1.0", "Installation de chantier", "", "ft", 1],
         ["1.1", "PSE1a", "Fenêtre oscillo-battante 1200 x 1350", "U", 2],
         ["1.2", "PSE1b", "Porte-fenêtre 900 x 2150", "U", 1],
     ]
     lines = read_dpgf(_workbook({"DPGF": rows}), "dpgf.xlsx")
-    assert [ln.dimensions for ln in lines] == [("1200 x 1350",), ("900 x 2150",)]
+    assert [ln.designation.split()[0] for ln in lines] == ["Installation", "PSE1a", "PSE1b"]
+    assert [ln.dimensions for ln in lines] == [(), ("1200 x 1350",), ("900 x 2150",)]
 
 
 def test_a_lot_number_in_the_number_column_is_no_section() -> None:
@@ -248,3 +251,15 @@ def test_a_cut_sheet_title_still_names_the_joinery_lot() -> None:
         {"LOT 03 MENUISERIES EXTERIE": lot("Lot 03"), "LOT 02 GROS OEUVRE": lot("Lot 02")}
     )
     assert {ln.sheet for ln in read_dpgf(data, "dpgf.xlsx")} == {"LOT 03 MENUISERIES EXTERIE"}
+
+
+def test_the_lot_is_named_above_the_header_not_in_its_lines() -> None:
+    def lot(name: str) -> list[list[object]]:
+        return [
+            [name],
+            ["N°", "Désignation", "U", "Qté"],
+            ["1.1", "Raccord aux menuiseries extérieures", "U", 1],
+        ]
+
+    data = _workbook({"A": lot("LOT 02 GROS OEUVRE"), "B": lot("LOT 03 MENUISERIES EXTERIEURES")})
+    assert {ln.sheet for ln in read_dpgf(data, "dpgf.xlsx")} == {"B"}
