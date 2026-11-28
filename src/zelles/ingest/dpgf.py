@@ -141,6 +141,7 @@ def _sheet_lines(sheet: str, rows: list[list[str]]) -> list[DpgfLine]:
         cols.number = _number_column(body, before=cols.designation)
     lines: list[DpgfLine] = []
     section: str | None = None
+    heading: str | None = None
     for offset, row in enumerate(body, start=start + 2):
         designation = _designation(row, cols)
         own_number = _number(_at(row, cols.number), designation)
@@ -150,8 +151,9 @@ def _sheet_lines(sheet: str, rows: list[list[str]]) -> list[DpgfLine]:
         if _TOTAL.match(fold(designation)):
             continue
         if not unit and not for_memory:
-            if own_number and not any(_LOT_HEAD.match(fold(c)) for c in row if c):
-                section = own_number  # a section head: its lines take its number
+            if not any(_LOT_HEAD.match(fold(c)) for c in row if c):
+                section = own_number or section  # a section head: its lines take its number
+                heading = designation or heading
             continue
         if not designation and not own_number:
             continue
@@ -162,6 +164,7 @@ def _sheet_lines(sheet: str, rows: list[list[str]]) -> list[DpgfLine]:
                 row=offset,
                 number=own_number or section,
                 designation=designation,
+                heading=heading,
                 unit=None if for_memory else unit,
                 quantity=None if for_memory else quantity,
                 for_memory=for_memory,

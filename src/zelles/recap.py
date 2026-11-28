@@ -385,16 +385,18 @@ def recap_to_xlsx(recap: Recap) -> bytes:
     if recap.has_dpgf:
         priced = wb.create_sheet("DPGF")
         priced.append(
-            ["Item", "Sheet", "Row", "Article", "Designation", "Unit", "Quantity", "Marks", "Sizes"]
-        )
+            ["Item", "Linked by", "Sheet", "Row", "Article", "Designation", "Unit", "Quantity",
+             "Marks", "Sizes"]
+        )  # fmt: skip
         placed = [(c.title, ln) for c in recap.columns for ln in c.lines]
         for title, ln in [*placed, *(("Not on an item", ln) for ln in recap.unlinked)]:
             priced.append(
-                [_safe(title), _safe(ln.sheet), ln.row, ln.number, _safe(ln.designation),
+                [_safe(title), ln.linked_by or "", _safe(ln.sheet), ln.row, ln.number,
+                 _safe(ln.designation),
                  "PM" if ln.for_memory else _safe(ln.unit or ""), ln.quantity,
                  ", ".join(ln.marks), ", ".join(ln.dimensions)]
             )  # fmt: skip
-        _header(priced, head_font, head_fill, {"A": 30, "E": 70})
+        _header(priced, head_font, head_fill, {"A": 30, "F": 70})
 
     buffer = io.BytesIO()
     wb.save(buffer)

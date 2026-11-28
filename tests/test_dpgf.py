@@ -138,7 +138,7 @@ def test_a_dpgf_numbered_its_own_way_links_by_mark() -> None:
     line = DpgfLine(sheet="s", row=4, number=None, designation="Porte P1", marks=("P1",))
     chapter = DpgfLine(sheet="s", row=5, number="2", designation="Menuiseries")
     links = link_lines(book, [line, chapter])
-    assert links.by_item[1] == [line]
+    assert links.by_item[1] == [line.model_copy(update={"linked_by": "mark"})]
     assert links.unlinked == [chapter]
 
 
@@ -221,7 +221,8 @@ def test_a_whole_chapter_item_prices_no_deeper_line() -> None:
         DpgfLine(sheet="s", row=3, number="1.5", designation="Porte"),
     ]
     links = link_lines(book, lines)
-    assert links.by_item == [[], [lines[1]]]
+    assert [[ln.row for ln in item] for item in links.by_item] == [[], [3]]
+    assert links.by_item[1][0].linked_by == "number"
     assert links.unlinked == [lines[0]]
 
 
@@ -264,3 +265,53 @@ def test_the_lot_is_named_above_the_header_not_in_its_lines() -> None:
 
     data = _workbook({"A": lot("LOT 02 GROS OEUVRE"), "B": lot("LOT 03 MENUISERIES EXTERIEURES")})
     assert {ln.sheet for ln in read_dpgf(data, "dpgf.xlsx")} == {"B"}
+
+
+def _three_items() -> object:
+    from zelles.domain.items import ItemBook, ItemKind, JoineryItem
+
+    return ItemBook(
+        items=[
+            JoineryItem(name="4.3.4 Châssis fixes aluminium", kind=ItemKind.WINDOW),
+            JoineryItem(name="4.3.5 Baies coulissantes aluminium", kind=ItemKind.WINDOW),
+            JoineryItem(name="4.3.6 Porte d'entrée", kind=ItemKind.DOOR),
+        ]
+    )
+
+
+def test_a_dpgf_numbered_its_own_way_links_by_heading_words() -> None:
+    def line(row: int, text: str, heading: str | None = None) -> DpgfLine:
+        return DpgfLine(sheet="s", row=row, number=None, designation=text, heading=heading)
+
+    lines = [
+        line(2, "Ensemble 1200 x 2000", heading="Châssis fixe"),
+        line(3, "Baie coulissante 2 vantaux"),
+        line(4, "Porte aluminium vitrée d'entrée"),
+        line(5, "Habillages intérieurs"),
+        line(6, "Fenêtre aluminium"),  # names no item's own words
+    ]
+    links = link_lines(_three_items(), lines)
+    assert [[ln.row for ln in item] for item in links.by_item] == [[2], [3], [4]]
+    assert [ln.row for ln in links.unlinked] == [5, 6]
+    assert links.by_item[0][0].line().startswith("≈ ")  # a guess the estimator checks
+
+
+def test_a_dpgf_that_repeats_the_numbers_links_no_line_by_words() -> None:
+    lines = [
+        DpgfLine(sheet="s", row=2, number="4.3.4", designation="Châssis fixe"),
+        DpgfLine(sheet="s", row=3, number="4.3.5", designation="Baie coulissante"),
+        # an article the item book lacks: its words must not pull it onto 4.3.4
+        DpgfLine(sheet="s", row=4, number="4.3.9", designation="Châssis fixe d'imposte"),
+    ]
+    links = link_lines(_three_items(), lines)
+    assert [ln.row for ln in links.unlinked] == [4]
+
+
+def test_section_heads_give_their_lines_a_heading() -> None:
+    rows = [
+        ["Réf.", "Désignation", "U", "Qté"],
+        ["A", "Châssis fixes"],
+        ["A.1", "Ensemble 1200 x 2000", "U", 2],
+    ]
+    (line,) = read_dpgf(_workbook({"DPGF": rows}), "dpgf.xlsx")
+    assert line.heading == "Châssis fixes"
