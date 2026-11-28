@@ -92,7 +92,7 @@ def link_lines(book: ItemBook, lines: list[DpgfLine]) -> DpgfLinks:
         index, how = numbered, "number"
         if index is None:
             index, how = _by_mark(codes, line), "mark"
-        if index is None and own_numbering:
+        if index is None and own_numbering and not _cctp_numbered(line.number, numbers):
             index, how = _by_words(book.items, heads, line), "words"
         if index is None:
             links.unlinked.append(line)
@@ -110,8 +110,18 @@ _GENERIC = frozenset(
         "pose", "mise", "oeuvre", "ensemble", "type", "types", "compris", "ouvrage", "ouvrages",
         "lot", "travaux", "prestation", "aluminium", "alu", "pvc", "bois", "acier", "mixte",
         "metallique", "metalliques", "neuf", "neuve", "existant", "batiment", "niveau",
+        # bare type nouns: "châssis" alone tells a fixed light from a smoke vent no better
+        "chassis", "fenetre", "fenetres", "porte", "portes", "baie", "baies", "imposte",
+        "vantail", "vantaux", "ouvrant", "ouvrants", "bloc", "element", "elements",
     )
 )  # fmt: skip
+# lines that price the site, not a joinery item
+_SITE = re.compile(
+    r"d[ée]chets|nettoyage|installations?\s+de\s+chantier|gravats|[ée]chafaudage|\bDOE\b|"
+    r"plans?\s+d.ex[ée]cution|[ée]tudes|repli|amen[ée]e",
+    re.IGNORECASE,
+)
+_OPTION = re.compile(r"\bPSE\s?(\d+)", re.IGNORECASE)
 
 
 def _words(text: str) -> set[str]:
@@ -123,14 +133,31 @@ def _heading_words(item: JoineryItem) -> set[str]:
     return _words(heading) - {c.lower() for c in item.codes}
 
 
+def _cctp_numbered(number: str | None, numbers: list[str | None]) -> bool:
+    """A line numbered like the CCTP's articles ("5.2.7" beside "5.2.1"): the book lacks it."""
+    if number is None or "." not in number:
+        return False
+    chapter = number.split(".")[:2]
+    return any(n is not None and n.split(".")[:2] == chapter for n in numbers)
+
+
 def _by_words(items: list[JoineryItem], heads: list[set[str]], line: DpgfLine) -> int | None:
-    """The one item most of whose heading words the line or its section names."""
+    """The one item most of whose distinctive heading words the line or its section names."""
     text = f"{line.heading or ''} {line.designation}"
+    if _SITE.search(line.designation):
+        return None
     words, kind = _words(text), kind_of(text)
-    scores = [
-        len(head & words) / len(head) if head and (kind is None or kind is item.kind) else 0.0
-        for item, head in zip(items, heads, strict=True)
-    ]
+    option = _OPTION.search(text)
+
+    def score(item: JoineryItem, head: set[str]) -> float:
+        if not head or (kind is not None and kind is not item.kind):
+            return 0.0
+        theirs = _OPTION.search(item.name)
+        if option and theirs and option.group(1) != theirs.group(1):
+            return 0.0  # another option
+        return len(head & words) / len(head)
+
+    scores = [score(item, head) for item, head in zip(items, heads, strict=True)]
     best = max(scores, default=0.0)
     if best < 0.5 or scores.count(best) > 1:
         return None

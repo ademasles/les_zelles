@@ -315,3 +315,35 @@ def test_section_heads_give_their_lines_a_heading() -> None:
     ]
     (line,) = read_dpgf(_workbook({"DPGF": rows}), "dpgf.xlsx")
     assert line.heading == "Châssis fixes"
+
+
+def test_word_links_need_a_distinctive_word_and_skip_site_lines() -> None:
+    from zelles.domain.items import ItemBook, ItemKind, JoineryItem
+
+    book = ItemBook(
+        items=[
+            JoineryItem(name="2.1 Châssis de désenfumage", kind=ItemKind.WINDOW),
+            JoineryItem(name="2.2 Imposte", kind=ItemKind.WINDOW),
+            JoineryItem(name="2.3 Volets roulants PSE 2", kind=ItemKind.SHUTTER),
+        ]
+    )
+
+    def line(row: int, text: str) -> DpgfLine:
+        return DpgfLine(sheet="s", row=row, number=f"A.{row}", designation=text)
+
+    lines = [
+        line(1, "Châssis fixe trapézoïdal"),  # shares only the bare noun "châssis"
+        line(2, "Fenêtre 2 vantaux avec imposte fixe"),  # "imposte" alone names nothing
+        line(3, "Châssis de désenfumage motorisé"),
+        line(4, "Évacuation des déchets de chantier du désenfumage"),
+        line(5, "PSE 3 Volets roulants motorisés"),  # another option
+    ]
+    links = link_lines(book, lines)
+    assert [[ln.row for ln in item] for item in links.by_item] == [[3], [], []]
+
+
+def test_a_line_numbered_like_the_cctp_is_a_book_gap_not_a_guess() -> None:
+    lines = [DpgfLine(sheet="s", row=2, number="4.3.9", designation="Châssis fixes aluminium")]
+    lines += [DpgfLine(sheet="s", row=r, number=f"Z.{r}", designation="Divers") for r in (3, 4, 5)]
+    links = link_lines(_three_items(), lines)  # own numbering, yet 4.3.9 sits in 4.3
+    assert links.by_item[0] == []
