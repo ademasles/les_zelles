@@ -15,8 +15,8 @@ from pydantic import BaseModel, Field
 
 from zelles.domain.items import ItemBook, is_mark
 
-# parts of one to three digits: "1.0016" is no article number
-_ARTICLE = re.compile(r"^\s*(\d{1,3}(?:\s?[.,]\s?\d{1,3})*)(?![.,]?\d)")
+# parts of one to three digits: "1.0016" is no article number, nor a DPGF's own "3-01"
+_ARTICLE = re.compile(r"^\s*(\d{1,3}(?:\s?[.,]\s?\d{1,3})*)(?![.,]?\d|\s?[-–/]\s?\d)")
 
 
 def article_number(text: str) -> str | None:

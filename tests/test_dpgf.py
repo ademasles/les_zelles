@@ -92,6 +92,7 @@ def test_an_old_excel_file_is_refused_with_a_hint() -> None:
         ("07.4.2 1", "7.4.2"),
         ("C.1.1", None),
         ("1.0016", None),  # a reference, not article 1
+        ("3-01", None),  # the DPGF's own section code
     ],
 )
 def test_article_numbers_lose_leading_zeros_and_commas(text: str, number: str | None) -> None:
