@@ -391,3 +391,13 @@ def test_every_heading_with_a_parent_number_is_a_parent() -> None:
     contents, article = "5.2 Menuiseries extérieures 12", "5.2 Menuiseries extérieures"
     scopes = {contents, article, "5.2.1 Fenêtres PVC", "5.3 Porte d'entrée"}
     assert _parents(scopes) == {contents, article}
+
+
+def test_a_heading_heads_none_of_another_lots_headings() -> None:
+    from zelles.domain.items import _parents
+
+    window, demolition = "2.0040 Fenêtres oscillo-battantes", "2.0040.01 Dépose des cloisons"
+    contents, article, child = "3.5 Verrières 14", "3.5 Verrières", "3.5.1 Verrière nord"
+    lots = {window: "LOT 05", demolition: "LOT 01", article: "LOT 05", child: "LOT 05"}
+    # the contents line sits in no lot: it heads its article's children
+    assert _parents({window, demolition, contents, article, child}, lots) == {contents, article}
