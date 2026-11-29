@@ -376,3 +376,18 @@ def test_a_solid_door_takes_no_glazing_clause() -> None:
     assert _fits(ItemKind.DOOR, marking, shutters_apart=False, ud_stated=False)
     assert F.GLAZING_COMPOSITION not in solid.values and F.COLOR in solid.values
     assert F.GLAZING_COMPOSITION in glazed.values
+
+
+def test_a_standards_reference_is_no_plan_mark() -> None:
+    assert code_of("NF P 01-012 Dimensions des garde-corps") is None
+    assert kind_of("XP P 20-650 Fixation des menuiseries") is None
+    assert code_of("Fenêtre P1 en applique") == "P1"
+
+
+def test_every_heading_with_a_parent_number_is_a_parent() -> None:
+    from zelles.domain.items import _parents
+
+    # one of the two used to be picked by set order, so the book changed between runs
+    contents, article = "5.2 Menuiseries extérieures 12", "5.2 Menuiseries extérieures"
+    scopes = {contents, article, "5.2.1 Fenêtres PVC", "5.3 Porte d'entrée"}
+    assert _parents(scopes) == {contents, article}

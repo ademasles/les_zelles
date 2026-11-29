@@ -76,7 +76,8 @@ _KINDS: tuple[tuple[ItemKind, re.Pattern[str]], ...] = (
 _FAMILY = re.compile(r"\bmenuiseries?\b", _I)
 # The item's mark on the plans: "M2", "PE 3", "CH1a", "ME01".
 _MARK = r"(?:M|F|P|PE|PF|PV|CH|VR|BS|ME|EN|MR|SR)\s?\d{1,3}(?:bis|ter|[a-z]{1,2}|')?"
-_CODE = re.compile(rf"\b({_MARK})(?=\W|$)")
+# not a standard's reference: "NF P 01-012", "XP P 20-650"
+_CODE = re.compile(rf"(?<!\bNF\s)(?<!\bXP\s)\b({_MARK})(?=\W|$)")
 # A mark that opens a line of the item's text: "ME11 - Porte d'entrée".
 _CODE_LINE = re.compile(rf"(?m)^\W*({_MARK})\s*[-–:]")
 # A mark that introduces a described item inside a paragraph: "… ME12 - Châssis vitré".
@@ -213,12 +214,17 @@ def _parents(scopes: set[str]) -> set[str]:
 
     A value lands on the parent heading when it sits under a general sub-heading
     ("2.1 Généralités"), so the parent holds the chapter's common clauses, not an item.
+    Every heading with that number is a parent: a contents line and its article share it.
     """
-    numbers = {m.group(1): scope for scope in scopes if (m := _NUMBER.match(scope))}
+    numbers: dict[str, list[str]] = {}
+    for scope in scopes:
+        if m := _NUMBER.match(scope):
+            numbers.setdefault(m.group(1), []).append(scope)
     return {
         scope
-        for number, scope in numbers.items()
+        for number, same in numbers.items()
         if any(other.startswith(f"{number}.") for other in numbers)
+        for scope in same
     }
 
 
