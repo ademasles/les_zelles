@@ -9,8 +9,8 @@ that the words of the item's heading ("Châssis fixes" for "Châssis fixe 1200 x
 
 A number is not taken on trust: a DPGF may number its own way with figures that look
 like the CCTP's, or skip one and shift the lines after it. A line whose words say it is
-something else than the article it repeats (a door under a blind, a fixed light under a
-tilt-and-turn window, a provision sum) goes to no item and says why.
+something else than the article it repeats (a fixed light under a tilt-and-turn
+window's number, a provision sum) goes to no item and says why.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ import re
 
 from pydantic import BaseModel, Field
 
-from zelles.domain.items import ItemBook, ItemKind, JoineryItem, is_mark, kind_of
+from zelles.domain.items import ItemBook, JoineryItem, is_mark, kind_of
 from zelles.retrieval.text import stem, tokenize
 
 # parts of one to three digits: "1.0016" is no article number, nor a DPGF's own "3-01"
@@ -134,7 +134,7 @@ _SITE = re.compile(
     re.IGNORECASE,
 )
 _OPTION = re.compile(r"\bPSE\s?(\d+)", re.IGNORECASE)
-_PROVISION = re.compile(r"^\W*(?:provisions?|sommes?\s+[àa]\s+valoir)\b", re.IGNORECASE)
+_PROVISION = re.compile(r"\bprovisions?\b|\bsommes?\s+[àa]\s+valoir", re.IGNORECASE)
 
 
 def _words(text: str) -> set[str]:
@@ -186,14 +186,12 @@ def _doubt(
     items: list[JoineryItem], heads: list[set[str]], index: int, line: DpgfLine
 ) -> str | None:
     """Why a line is not the article whose number it repeats, or None when nothing says so."""
-    item, text = items[index], line.designation
-    named = kind_of(text)
-    if named is None and (_SITE.search(text) or _PROVISION.match(text)):
+    text = line.designation
+    if kind_of(text) is None and (_SITE.search(text) or _PROVISION.search(text)):
         return "prices the site or a provision, not a joinery item"
-    kind = named or kind_of(line.heading or "")
-    if item.kind is ItemKind.SHUTTER and kind in {ItemKind.DOOR, ItemKind.WINDOW}:
-        return f"names a {kind}, article {line.number} is a {item.kind}"
-    # the line names another item in full and none of its own article's words
+    # The kind a line names proves nothing: a blind's line names the door or window it
+    # goes on. But a line that names another item in full and none of its own
+    # article's words is that other item, under a shifted number.
     words = _words(f"{line.heading or ''} {text}")
     scores = _word_scores(items, heads, line)
     others = [i for i, score in enumerate(scores) if score == 1.0 and i != index]

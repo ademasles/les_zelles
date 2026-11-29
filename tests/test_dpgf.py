@@ -370,17 +370,16 @@ def test_a_number_is_refused_when_the_line_says_it_is_something_else() -> None:
     lines = [
         line(1, "3.1", "Fenêtre oscillo-battante 1200 x 1350"),
         line(2, "3.1", "Châssis fixe 600 x 2000"),  # a shifted number: it names 3.2 only
-        line(3, "3.3.1", "Porte vitrée 2 vantaux"),  # a door under a blind's number
+        line(3, "3.3.1", "Store occultant pour porte vitrée"),  # a blind names its door
         line(4, "3.3.2", "Store à lames 1200 x 1350"),
-        line(5, "3.4", "Provision pour adaptations"),
+        line(5, "3.4", "- Sur une provision pour adaptations"),
         line(6, "3.4", "Porte de service 900 x 2150"),
         line(7, "3.2", "Fourniture et pose"),  # says nothing against its number
         line(8, "3.1", "Volet roulant intégré"),  # a window's accessory, priced with it
     ]
     links = link_lines(book, lines)
-    assert [[ln.row for ln in item] for item in links.by_item] == [[1, 8], [7], [4], [6]]
+    assert [[ln.row for ln in item] for item in links.by_item] == [[1, 8], [7], [3, 4], [6]]
     assert [(ln.row, ln.doubt) for ln in links.unlinked] == [
         (2, "its words name 3.2 Châssis fixes"),
-        (3, "names a door, article 3.3.1 is a shutter"),
         (5, "prices the site or a provision, not a joinery item"),
     ]
