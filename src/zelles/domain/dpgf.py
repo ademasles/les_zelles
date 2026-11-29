@@ -6,6 +6,11 @@ plans and their sizes. A line belongs to the CCTP article whose number it repeat
 "07.4.1" or "7,4,1" for article 7.4.1, or to a sub-line of one ("7.4.1.2"). When the
 DPGF numbers its own way, a mark the item also has ("ME02") links them, or failing
 that the words of the item's heading ("Châssis fixes" for "Châssis fixe 1200 x 2000").
+
+A number is not taken on trust: a DPGF may number its own way with figures that look
+like the CCTP's, or skip one and shift the lines after it. A line whose words say it is
+something else than the article it repeats (a door under a blind, a fixed light under a
+tilt-and-turn window, a provision sum) goes to no item and says why.
 """
 
 from __future__ import annotations
@@ -14,7 +19,7 @@ import re
 
 from pydantic import BaseModel, Field
 
-from zelles.domain.items import ItemBook, JoineryItem, is_mark, kind_of
+from zelles.domain.items import ItemBook, ItemKind, JoineryItem, is_mark, kind_of
 from zelles.retrieval.text import stem, tokenize
 
 # parts of one to three digits: "1.0016" is no article number, nor a DPGF's own "3-01"
@@ -47,6 +52,9 @@ class DpgfLine(BaseModel, frozen=True):
     dimensions: tuple[str, ...] = Field(default=(), description="Sizes as written: '1200 x 1350'.")
     linked_by: str | None = Field(
         default=None, description="How it was given to its item: 'number', 'mark' or 'words'."
+    )
+    doubt: str | None = Field(
+        default=None, description="Why the item its number points to was not given it."
     )
 
     def line(self, width: int = 60) -> str:
@@ -90,12 +98,16 @@ def link_lines(book: ItemBook, lines: list[DpgfLine]) -> DpgfLinks:
     links = DpgfLinks(by_item=[[] for _ in book.items])
     for line, numbered in zip(lines, by_number, strict=True):
         index, how = numbered, "number"
+        doubt = None if index is None else _doubt(book.items, heads, index, line)
+        if doubt:
+            index = None
         if index is None:
             index, how = _by_mark(codes, line), "mark"
-        if index is None and own_numbering and not _cctp_numbered(line.number, numbers):
+        by_words = own_numbering and not doubt and not _cctp_numbered(line.number, numbers)
+        if index is None and by_words:
             index, how = _by_words(book.items, heads, line), "words"
         if index is None:
-            links.unlinked.append(line)
+            links.unlinked.append(line.model_copy(update={"doubt": doubt}))
         else:
             links.by_item[index].append(line.model_copy(update={"linked_by": how}))
     return links
@@ -122,6 +134,7 @@ _SITE = re.compile(
     re.IGNORECASE,
 )
 _OPTION = re.compile(r"\bPSE\s?(\d+)", re.IGNORECASE)
+_PROVISION = re.compile(r"^\W*(?:provisions?|sommes?\s+[àa]\s+valoir)\b", re.IGNORECASE)
 
 
 def _words(text: str) -> set[str]:
@@ -143,9 +156,18 @@ def _cctp_numbered(number: str | None, numbers: list[str | None]) -> bool:
 
 def _by_words(items: list[JoineryItem], heads: list[set[str]], line: DpgfLine) -> int | None:
     """The one item most of whose distinctive heading words the line or its section names."""
-    text = f"{line.heading or ''} {line.designation}"
     if _SITE.search(line.designation):
         return None
+    scores = _word_scores(items, heads, line)
+    best = max(scores, default=0.0)
+    if best < 0.5 or scores.count(best) > 1:
+        return None
+    return scores.index(best)
+
+
+def _word_scores(items: list[JoineryItem], heads: list[set[str]], line: DpgfLine) -> list[float]:
+    """For each item, the share of its heading words the line or its section names."""
+    text = f"{line.heading or ''} {line.designation}"
     words, kind = _words(text), kind_of(text)
     option = _OPTION.search(text)
 
@@ -157,11 +179,27 @@ def _by_words(items: list[JoineryItem], heads: list[set[str]], line: DpgfLine) -
             return 0.0  # another option
         return len(head & words) / len(head)
 
-    scores = [score(item, head) for item, head in zip(items, heads, strict=True)]
-    best = max(scores, default=0.0)
-    if best < 0.5 or scores.count(best) > 1:
-        return None
-    return scores.index(best)
+    return [score(item, head) for item, head in zip(items, heads, strict=True)]
+
+
+def _doubt(
+    items: list[JoineryItem], heads: list[set[str]], index: int, line: DpgfLine
+) -> str | None:
+    """Why a line is not the article whose number it repeats, or None when nothing says so."""
+    item, text = items[index], line.designation
+    named = kind_of(text)
+    if named is None and (_SITE.search(text) or _PROVISION.match(text)):
+        return "prices the site or a provision, not a joinery item"
+    kind = named or kind_of(line.heading or "")
+    if item.kind is ItemKind.SHUTTER and kind in {ItemKind.DOOR, ItemKind.WINDOW}:
+        return f"names a {kind}, article {line.number} is a {item.kind}"
+    # the line names another item in full and none of its own article's words
+    words = _words(f"{line.heading or ''} {text}")
+    scores = _word_scores(items, heads, line)
+    others = [i for i, score in enumerate(scores) if score == 1.0 and i != index]
+    if heads[index] and not heads[index] & words and len(others) == 1:
+        return f"its words name {items[others[0]].name}"
+    return None
 
 
 def _by_number(numbers: list[str | None], number: str | None) -> int | None:
