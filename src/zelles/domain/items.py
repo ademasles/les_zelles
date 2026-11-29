@@ -76,7 +76,8 @@ _KINDS: tuple[tuple[ItemKind, re.Pattern[str]], ...] = (
 _FAMILY = re.compile(r"\bmenuiseries?\b", _I)
 # The item's mark on the plans: "M2", "PE 3", "CH1a", "ME01".
 _MARK = r"(?:M|F|P|PE|PF|PV|CH|VR|BS|ME|EN|MR|SR)\s?\d{1,3}(?:bis|ter|[a-z]{1,2}|')?"
-_CODE = re.compile(rf"\b({_MARK})(?=\W|$)")
+# not a standard's reference: "NF P 01-012", "XP P 20-650"
+_CODE = re.compile(rf"(?<!\bNF\s)(?<!\bXP\s)\b({_MARK})(?=\W|$)")
 # A mark that opens a line of the item's text: "ME11 - Porte d'entrée".
 _CODE_LINE = re.compile(rf"(?m)^\W*({_MARK})\s*[-–:]")
 # A mark that introduces a described item inside a paragraph: "… ME12 - Châssis vitré".
@@ -208,18 +209,38 @@ class ItemBook(BaseModel):
 _NUMBER = re.compile(r"^\s*(\d+(?:\.\d+)*)\.?\s")
 
 
-def _parents(scopes: set[str]) -> set[str]:
+def _parents(scopes: set[str], lots: dict[str, str | None] | None = None) -> set[str]:
     """Scopes whose number heads other scopes: "2 Menuiseries" above "2.2 Fenêtres M1".
 
     A value lands on the parent heading when it sits under a general sub-heading
     ("2.1 Généralités"), so the parent holds the chapter's common clauses, not an item.
+    Every heading with that number is a parent (a contents line and its article share
+    it), unless all the headings below it sit in another lot: lots reuse numbers.
     """
-    numbers = {m.group(1): scope for scope in scopes if (m := _NUMBER.match(scope))}
-    return {
-        scope
-        for number, scope in numbers.items()
-        if any(other.startswith(f"{number}.") for other in numbers)
-    }
+    lots = lots or {}
+    numbers: dict[str, list[str]] = {}
+    for scope in scopes:
+        if m := _NUMBER.match(scope):
+            numbers.setdefault(m.group(1), []).append(scope)
+
+    def heads_one(scope: str, number: str) -> bool:
+        lot = lots.get(scope)
+        return any(
+            lot is None or lots.get(child) in (None, lot)
+            for other, children in numbers.items()
+            if other.startswith(f"{number}.")
+            for child in children
+        )
+
+    return {scope for number, same in numbers.items() for scope in same if heads_one(scope, number)}
+
+
+def _lot_key(label: str | None) -> str | None:
+    """A lot by its number: "Lot 5 - Menuiserie page 14/17" and "LOT 05" are one lot."""
+    if label is None:
+        return None
+    m = re.search(r"\blot\s*n?°?\s*0*(\d+)", label, re.IGNORECASE)
+    return m.group(1) if m else re.sub(r"\s*page\s*\d+\s*/\s*\d+", "", label).strip().casefold()
 
 
 class _Place:
@@ -269,9 +290,11 @@ def build_items(sheet: SpecSheet, chunks: Sequence[Chunk] | None = None) -> Item
     reqs = sorted(sheet.requirements, key=place.position)
     # every heading of the outline, with its path, in reading order
     outline: dict[str, list[str]] = {}
+    lots: dict[str, str | None] = {}
     for chunk in sorted(chunks or (), key=lambda c: c.index):
         if chunk.scope:
             outline.setdefault(chunk.scope, list(chunk.section_path))
+            lots.setdefault(chunk.scope, _lot_key(chunk.lot))
     for req in reqs:
         if req.scope:
             outline.setdefault(req.scope, place.path(req))
@@ -279,7 +302,7 @@ def build_items(sheet: SpecSheet, chunks: Sequence[Chunk] | None = None) -> Item
     candidates = {s for s in scopes if kind_of(s) is not None and not _OTHER_TRADE.search(s)}
     if not candidates:  # "3 Menuiseries PVC" is the item when nothing names one more precisely
         candidates = {s for s in scopes if _FAMILY.search(s) and not _GENERAL.search(s)}
-    parents = _parents(scopes) | _outline_parents(candidates, outline)
+    parents = _parents(scopes, lots) | _outline_parents(candidates, outline)
     items: dict[str, JoineryItem] = {}
     for scope, path in outline.items():
         if scope in candidates and scope not in parents:

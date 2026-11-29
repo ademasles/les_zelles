@@ -376,3 +376,39 @@ def test_a_solid_door_takes_no_glazing_clause() -> None:
     assert _fits(ItemKind.DOOR, marking, shutters_apart=False, ud_stated=False)
     assert F.GLAZING_COMPOSITION not in solid.values and F.COLOR in solid.values
     assert F.GLAZING_COMPOSITION in glazed.values
+
+
+def test_a_standards_reference_is_no_plan_mark() -> None:
+    assert code_of("NF P 01-012 Dimensions des garde-corps") is None
+    assert kind_of("XP P 20-650 Fixation des menuiseries") is None
+    assert code_of("Fenêtre P1 en applique") == "P1"
+
+
+def test_every_heading_with_a_parent_number_is_a_parent() -> None:
+    from zelles.domain.items import _parents
+
+    # one of the two used to be picked by set order, so the book changed between runs
+    contents, article = "5.2 Menuiseries extérieures 12", "5.2 Menuiseries extérieures"
+    scopes = {contents, article, "5.2.1 Fenêtres PVC", "5.3 Porte d'entrée"}
+    assert _parents(scopes) == {contents, article}
+
+
+def test_a_heading_heads_none_of_another_lots_headings() -> None:
+    from zelles.domain.items import _parents
+
+    window, demolition = "2.0040 Fenêtres oscillo-battantes", "2.0040.01 Dépose des cloisons"
+    contents, article, child = "3.5 Verrières 14", "3.5 Verrières", "3.5.1 Verrière nord"
+    lots = {window: "LOT 05", demolition: "LOT 01", article: "LOT 05", child: "LOT 05"}
+    # the contents line sits in no lot: it heads its article's children
+    assert _parents({window, demolition, contents, article, child}, lots) == {contents, article}
+
+
+def test_a_lot_is_known_by_its_number() -> None:
+    from zelles.domain.items import _lot_key
+
+    assert (
+        _lot_key("Lot 5 - Menuiserie extérieure page 14/17")
+        == _lot_key("LOT 05 MENUISERIES")
+        == "5"
+    )
+    assert _lot_key(None) is None
