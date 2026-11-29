@@ -125,9 +125,9 @@ docker compose exec ollama ollama pull qwen3:8b
 
 | Interface | Entry point |
 |---|---|
-| Web UI | `zelles serve`, then open `/`. Upload, follow progress live, browse the sheet with page highlights, ask questions, check a product, view the graph. |
+| Web UI | `zelles serve`, then open `/`. Upload, follow progress live, browse the sheet with page highlights, ask questions, check a product, view the graph, download the recap (with the DPGF if you pick one). |
 | CLI | `zelles analyze`, `ask`, `agent --trace`, `eval`, `serve`, `mcp`. Run `zelles --help`. |
-| REST API | `/api/v1`, OpenAPI docs at `/docs`. Optional `X-API-Key` header. |
+| REST API | `/api/v1`, OpenAPI docs at `/docs`. Optional `X-API-Key` header. `GET .../recap.xlsx` drafts the recap; `POST` it a `dpgf` file to add the priced lines. |
 | MCP | `zelles mcp` (stdio). See [docs/agent-and-graph.md](docs/agent-and-graph.md) for the Claude Desktop config. |
 | Python | `from zelles.pipeline import analyze` |
 

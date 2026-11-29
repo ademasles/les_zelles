@@ -16,6 +16,19 @@ async function api(path, options = {}) {
 }
 
 // ------------------------------------------------------------------ documents
+async function recapWithDpgf(file) {
+  if (!current || !file) return;
+  const form = new FormData();
+  form.append("dpgf", file);
+  const id = current.sheet.document_id;
+  const res = await fetch(`${API}/documents/${id}/recap.xlsx`, { method: "POST", body: form, headers });
+  if (!res.ok) return alert((await res.json().catch(() => ({}))).detail || "Could not read the DPGF");
+  const name = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") || "")?.[1] || "recap.xlsx";
+  const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(await res.blob()), download: name });
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+
 async function refreshDocs() {
   const docs = await api("/documents");
   $("docs").innerHTML = docs.map((d) => `
@@ -276,3 +289,8 @@ drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove
 
 api("/info").then((i) => { $("engine").textContent = `model: ${i.llm} · embeddings: ${i.embeddings} · v${i.version}`; }).catch(() => {});
 refreshDocs().catch(() => {});
+
+$("dpgf-file").addEventListener("change", async (e) => {
+  await recapWithDpgf(e.target.files[0]);
+  e.target.value = "";  // the same file can be chosen again
+});

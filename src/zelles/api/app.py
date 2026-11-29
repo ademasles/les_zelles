@@ -19,7 +19,9 @@ from zelles import __version__
 from zelles.agent.loop import Agent, AgentResult
 from zelles.agent.tools import ToolContext, ToolError, ToolRegistry
 from zelles.config import Settings, get_settings
+from zelles.domain.dpgf import DpgfLine
 from zelles.exports import to_csv, to_xlsx
+from zelles.ingest.dpgf import read_dpgf
 from zelles.ingest.parsers import UnsupportedDocumentError, sniff_media_type
 from zelles.insights import ProductSpec, clarification_questions, compare_product
 from zelles.jobs.runner import JobManager
@@ -236,17 +238,39 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     templates = load_templates(settings.recap_template) if settings.recap_template else []
 
-    @app.get("/api/v1/documents/{document_id}/recap.xlsx", tags=["documents"], dependencies=[api])
-    async def recap(state: StateDep, document_id: str) -> Response:
-        """The drafted technical recap: one column per joinery item, each value with its page."""
+    async def recap_response(
+        state: State, document_id: str, dpgf: list[DpgfLine] | None = None
+    ) -> Response:
         doc = await load(state, document_id)
-        body = await asyncio.to_thread(recap_workbook, doc.sheet, doc.chunks, templates)
+        body = await asyncio.to_thread(recap_workbook, doc.sheet, doc.chunks, templates, dpgf)
         stem = Path(doc.sheet.filename).stem
         return Response(
             body,
             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             headers={"Content-Disposition": f'attachment; filename="{stem}_recap.xlsx"'},
         )
+
+    @app.get("/api/v1/documents/{document_id}/recap.xlsx", tags=["documents"], dependencies=[api])
+    async def recap(state: StateDep, document_id: str) -> Response:
+        """The drafted technical recap: one column per joinery item, each value with its page."""
+        return await recap_response(state, document_id)
+
+    @app.post("/api/v1/documents/{document_id}/recap.xlsx", tags=["documents"], dependencies=[api])
+    async def recap_with_dpgf(
+        state: StateDep, document_id: str, dpgf: Annotated[UploadFile, File()]
+    ) -> Response:
+        """The recap with the tender's DPGF (.xlsx): each item also lists its priced lines."""
+        limit = settings.max_upload_mb * 1024 * 1024
+        data = await dpgf.read(limit + 1)
+        if len(data) > limit:
+            raise HTTPException(413, f"file larger than {settings.max_upload_mb} MB")
+        try:
+            lines = await asyncio.to_thread(read_dpgf, data, Path(dpgf.filename or "dpgf").name)
+        except ValueError as exc:
+            raise HTTPException(415, str(exc)) from exc
+        except Exception as exc:  # a corrupt or password-protected workbook
+            raise HTTPException(422, f"could not read the DPGF: {exc}") from exc
+        return await recap_response(state, document_id, lines)
 
     # ------------------------------------------------------------------ analysis
     class AskBody(BaseModel):

@@ -33,7 +33,8 @@ body { margin: 0; background: var(--bg); }
 .empty { max-width: 640px; margin-top: 8vh; }
 .doc-head { display: flex; justify-content: space-between; gap: 16px; align-items: start; }
 .doc-head h2 { margin: 0 0 4px; }
-.exports { display: flex; gap: 6px; }
+.exports { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.exports .button { white-space: nowrap; }
 .button, button { font: inherit; font-size: 13px; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--line);
   background: var(--panel); color: var(--ink); cursor: pointer; text-decoration: none; }
 button[type=submit], .button:hover { border-color: var(--accent); }
