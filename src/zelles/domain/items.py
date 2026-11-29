@@ -235,6 +235,14 @@ def _parents(scopes: set[str], lots: dict[str, str | None] | None = None) -> set
     return {scope for number, same in numbers.items() for scope in same if heads_one(scope, number)}
 
 
+def _lot_key(label: str | None) -> str | None:
+    """A lot by its number: "Lot 5 - Menuiserie page 14/17" and "LOT 05" are one lot."""
+    if label is None:
+        return None
+    m = re.search(r"\blot\s*n?°?\s*0*(\d+)", label, re.IGNORECASE)
+    return m.group(1) if m else re.sub(r"\s*page\s*\d+\s*/\s*\d+", "", label).strip().casefold()
+
+
 class _Place:
     """Where a value sits in the outline, when the chunks are known."""
 
@@ -286,7 +294,7 @@ def build_items(sheet: SpecSheet, chunks: Sequence[Chunk] | None = None) -> Item
     for chunk in sorted(chunks or (), key=lambda c: c.index):
         if chunk.scope:
             outline.setdefault(chunk.scope, list(chunk.section_path))
-            lots.setdefault(chunk.scope, chunk.lot)
+            lots.setdefault(chunk.scope, _lot_key(chunk.lot))
     for req in reqs:
         if req.scope:
             outline.setdefault(req.scope, place.path(req))

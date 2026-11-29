@@ -401,3 +401,14 @@ def test_a_heading_heads_none_of_another_lots_headings() -> None:
     lots = {window: "LOT 05", demolition: "LOT 01", article: "LOT 05", child: "LOT 05"}
     # the contents line sits in no lot: it heads its article's children
     assert _parents({window, demolition, contents, article, child}, lots) == {contents, article}
+
+
+def test_a_lot_is_known_by_its_number() -> None:
+    from zelles.domain.items import _lot_key
+
+    assert (
+        _lot_key("Lot 5 - Menuiserie extérieure page 14/17")
+        == _lot_key("LOT 05 MENUISERIES")
+        == "5"
+    )
+    assert _lot_key(None) is None
