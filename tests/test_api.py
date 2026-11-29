@@ -1,7 +1,9 @@
+import io
 import time
 
 import pytest
 from fastapi.testclient import TestClient
+from openpyxl import load_workbook
 
 from zelles.api.app import create_app
 from zelles.config import Settings
@@ -59,6 +61,17 @@ def test_full_flow(client: TestClient, sample_bytes: bytes, sample_pdf: bytes) -
     assert recap.status_code == 200
     assert recap.content[:2] == b"PK"
     assert "_recap.xlsx" in recap.headers["content-disposition"]
+    from .test_dpgf import DPGF
+
+    priced = client.post(
+        f"/api/v1/documents/{doc_id}/recap.xlsx", files={"dpgf": ("dpgf.xlsx", DPGF)}
+    )
+    assert priced.status_code == 200
+    assert "DPGF" in load_workbook(io.BytesIO(priced.content)).sheetnames
+    old_excel = client.post(
+        f"/api/v1/documents/{doc_id}/recap.xlsx", files={"dpgf": ("dpgf.xls", b"\xd0\xcf")}
+    )
+    assert old_excel.status_code == 415 and ".xlsx" in old_excel.json()["detail"]
     assert xlsx.status_code == 200 and xlsx.content[:2] == b"PK"
     assert "field,label" in client.get(f"/api/v1/documents/{doc_id}/export.csv").text.replace(
         "category,", ""
