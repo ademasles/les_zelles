@@ -46,7 +46,8 @@ _DIMENSIONS = re.compile(
     rf"(?<![\d.,])({_NUM})\s*(?:mm|cm|m)?\s*(?:l\b|larg\w*)?\s*[x×*]\s*(?:h\b|ht\b|haut\w*)?\s*"
     rf"({_NUM})(?![\d.,]*\d)"
     rf"|\bL\s*[=:]?\s*({_NUM})\s*(?:mm|cm|m)?\s*[x×*/,]?\s*H\s*[=:]?\s*({_NUM})"
-    r"|(?<![\d/])(\d{3,4}(?:\s?\+\s?\d{2,4})*)\s*/\s*(\d{3,4}(?:\s?\+\s?\d{2,4})*)(?![\d/])",
+    # "102 / 170+130" is one bay with its transom; "240/174 + 188/174" two bays side by side
+    r"|(?<![\d/])(\d{3,4}(?:\s?\+\s?\d{2,4})*)\s*/\s*(\d{3,4}(?:\s?\+\s?\d{2,4}(?!\s*/))*)(?![\d/])",
     re.IGNORECASE,
 )
 _DOTTED = re.compile(r"^\s*\d{1,3}\s?[.,]\s?\d")
@@ -141,6 +142,7 @@ def _sheet_lines(sheet: str, rows: list[list[str]]) -> list[DpgfLine]:
         cols.number = _number_column(body, before=cols.designation)
     lines: list[DpgfLine] = []
     section: str | None = None
+    heading: str | None = None
     for offset, row in enumerate(body, start=start + 2):
         designation = _designation(row, cols)
         own_number = _number(_at(row, cols.number), designation)
@@ -150,8 +152,9 @@ def _sheet_lines(sheet: str, rows: list[list[str]]) -> list[DpgfLine]:
         if _TOTAL.match(fold(designation)):
             continue
         if not unit and not for_memory:
-            if own_number and not any(_LOT_HEAD.match(fold(c)) for c in row if c):
-                section = own_number  # a section head: its lines take its number
+            if not any(_LOT_HEAD.match(fold(c)) for c in row if c):
+                section = own_number or section  # a section head: its lines take its number
+                heading = designation or heading
             continue
         if not designation and not own_number:
             continue
@@ -162,6 +165,7 @@ def _sheet_lines(sheet: str, rows: list[list[str]]) -> list[DpgfLine]:
                 row=offset,
                 number=own_number or section,
                 designation=designation,
+                heading=heading,
                 unit=None if for_memory else unit,
                 quantity=None if for_memory else quantity,
                 for_memory=for_memory,
@@ -194,33 +198,38 @@ def _quantity(text: str) -> float | None:
 def dimensions(text: str) -> Iterator[str]:
     """Sizes a designation gives, in mm: '1,34 x 2,54' -> '1340 x 2540'.
 
-    A size with a decimal part under 30 is in metres; a whole number under 400 is in
-    centimetres (no window is 130 mm wide), anything else in millimetres. Two leaves
-    written "93+73" add up.
+    A size with a decimal part under 30 is in metres. A size in whole numbers is in
+    centimetres when one side is under 400 and none reaches 1000 (no window is 130 mm
+    wide, and "436 / 174" is a 4.36 m bay), otherwise in millimetres ("1200 x 350" is a
+    transom). Two leaves written "93+73" add up.
     """
     for match in _DIMENSIONS.finditer(text):
-        width, height = (g for g in match.groups() if g)
-        sizes = [_millimetres(width), _millimetres(height)]
-        if all(s is not None and s >= 100 for s in sizes):  # "2 x 3 points" is no size
+        sides = [_parts(g) for g in match.groups() if g]
+        if any(side is None for side in sides):
+            continue
+        whole = [v for side in sides for t, v in side or () if not _metres(t, v)]
+        cm = bool(whole) and min(whole) < 400 and max(whole) < 1000
+        sizes = [sum(_one_size(t, v, cm=cm) for t, v in side or ()) for side in sides]
+        if all(s >= 100 for s in sizes):  # "2 x 3 points" is no size
             yield f"{sizes[0]} x {sizes[1]}"
 
 
-def _millimetres(text: str) -> int | None:
+def _parts(text: str) -> list[tuple[str, float]] | None:
     parts = [p.strip() for p in text.split("+")]
     try:
-        values = [float(p.replace(",", ".")) for p in parts]
+        return [(p, float(p.replace(",", "."))) for p in parts]
     except ValueError:
         return None
-    sizes = [_one_size(p, v) for p, v in zip(parts, values, strict=True)]
-    return sum(sizes)
 
 
-def _one_size(text: str, value: float) -> int:
-    if re.search(r"[.,]", text) and value < 30:
+def _metres(text: str, value: float) -> bool:
+    return bool(re.search(r"[.,]", text)) and value < 30
+
+
+def _one_size(text: str, value: float, *, cm: bool) -> int:
+    if _metres(text, value):
         return round(value * 1000)
-    if value < 400:
-        return round(value * 10)
-    return round(value)
+    return round(value * 10) if cm else round(value)
 
 
 def _designation(row: list[str], cols: _Columns) -> str:

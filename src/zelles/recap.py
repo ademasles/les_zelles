@@ -22,6 +22,7 @@ from zelles.domain.dpgf import DpgfLine, link_lines
 from zelles.domain.items import ItemBook, ItemKind, JoineryItem, build_items
 from zelles.domain.spec import FIELD_CATALOG, Category, Requirement, SpecField, SpecSheet
 from zelles.domain.topics import known_topics, topic_of
+from zelles.extraction.scope import focus_on_joinery
 from zelles.retrieval.text import comparable
 
 _ILLEGAL_XML = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f￾￿]")
@@ -304,9 +305,24 @@ def recap_workbook(
     dpgf: Sequence[DpgfLine] | None = None,
 ) -> bytes:
     """The recap workbook of an analysed document, on the form that fits its items."""
-    book = build_items(sheet, chunks)
+    book = build_items(sheet, _read_chunks(sheet, chunks))
     template = choose_template(templates, book)
     return recap_to_xlsx(draft_recap(book, filename=sheet.filename, template=template, dpgf=dpgf))
+
+
+def _read_chunks(sheet: SpecSheet, chunks: Sequence[Chunk]) -> Sequence[Chunk]:
+    """The chunks the extraction read: the joinery lots, when it skipped the other lots.
+
+    A CCTP for every trade has door and window headings in other lots too (interior
+    doors, a demolition lot); they are not the joinery lot's items.
+    """
+    focus = focus_on_joinery(chunks)
+    if not focus.lots:
+        return chunks
+    dropped = {c.id for c in chunks} - {c.id for c in focus.chunks}
+    if any(r.citation and r.citation.chunk_id in dropped for r in sheet.requirements):
+        return chunks  # read whole: every lot's items stay
+    return focus.chunks
 
 
 def _safe(value: object) -> object:
@@ -385,16 +401,19 @@ def recap_to_xlsx(recap: Recap) -> bytes:
     if recap.has_dpgf:
         priced = wb.create_sheet("DPGF")
         priced.append(
-            ["Item", "Sheet", "Row", "Article", "Designation", "Unit", "Quantity", "Marks", "Sizes"]
-        )
+            ["Item", "Linked by", "Check", "Sheet", "Row", "Article", "Designation", "Unit",
+             "Quantity", "Marks", "Sizes"]
+        )  # fmt: skip
         placed = [(c.title, ln) for c in recap.columns for ln in c.lines]
         for title, ln in [*placed, *(("Not on an item", ln) for ln in recap.unlinked)]:
             priced.append(
-                [_safe(title), _safe(ln.sheet), ln.row, ln.number, _safe(ln.designation),
+                [_safe(title), ln.linked_by or "", _safe(ln.doubt or ""), _safe(ln.sheet), ln.row,
+                 ln.number,
+                 _safe(ln.designation),
                  "PM" if ln.for_memory else _safe(ln.unit or ""), ln.quantity,
                  ", ".join(ln.marks), ", ".join(ln.dimensions)]
             )  # fmt: skip
-        _header(priced, head_font, head_fill, {"A": 30, "E": 70})
+        _header(priced, head_font, head_fill, {"A": 30, "C": 36, "G": 70})
 
     buffer = io.BytesIO()
     wb.save(buffer)

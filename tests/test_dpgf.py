@@ -117,6 +117,9 @@ def test_marks_are_whole_words_only() -> None:
         ("Porte 2 vantaux 93+73 x 206", ["1660 x 2060"]),  # two leaves
         ("Façade 12,40 x 3,10", ["12400 x 3100"]),
         ("Châssis 102 / 170+130", ["1020 x 3000"]),
+        ("Deux baies 250/180 + 160 / 180", ["2500 x 1800", "1600 x 1800"]),
+        ("Baie 420 / 215", ["4200 x 2150"]),  # centimetres, one side over 400
+        ("Imposte 1200 x 350", ["1200 x 350"]),  # millimetres, one side under 400
         ("Double vitrage 4/16/4, tôle 15/10, crémone 2 x 3 points", []),
     ],
 )
@@ -138,7 +141,7 @@ def test_a_dpgf_numbered_its_own_way_links_by_mark() -> None:
     line = DpgfLine(sheet="s", row=4, number=None, designation="Porte P1", marks=("P1",))
     chapter = DpgfLine(sheet="s", row=5, number="2", designation="Menuiseries")
     links = link_lines(book, [line, chapter])
-    assert links.by_item[1] == [line]
+    assert links.by_item[1] == [line.model_copy(update={"linked_by": "mark"})]
     assert links.unlinked == [chapter]
 
 
@@ -221,7 +224,8 @@ def test_a_whole_chapter_item_prices_no_deeper_line() -> None:
         DpgfLine(sheet="s", row=3, number="1.5", designation="Porte"),
     ]
     links = link_lines(book, lines)
-    assert links.by_item == [[], [lines[1]]]
+    assert [[ln.row for ln in item] for item in links.by_item] == [[], [3]]
+    assert links.by_item[1][0].linked_by == "number"
     assert links.unlinked == [lines[0]]
 
 
@@ -264,3 +268,118 @@ def test_the_lot_is_named_above_the_header_not_in_its_lines() -> None:
 
     data = _workbook({"A": lot("LOT 02 GROS OEUVRE"), "B": lot("LOT 03 MENUISERIES EXTERIEURES")})
     assert {ln.sheet for ln in read_dpgf(data, "dpgf.xlsx")} == {"B"}
+
+
+def _three_items() -> object:
+    from zelles.domain.items import ItemBook, ItemKind, JoineryItem
+
+    return ItemBook(
+        items=[
+            JoineryItem(name="4.3.4 Châssis fixes aluminium", kind=ItemKind.WINDOW),
+            JoineryItem(name="4.3.5 Baies coulissantes aluminium", kind=ItemKind.WINDOW),
+            JoineryItem(name="4.3.6 Porte d'entrée", kind=ItemKind.DOOR),
+        ]
+    )
+
+
+def test_a_dpgf_numbered_its_own_way_links_by_heading_words() -> None:
+    def line(row: int, text: str, heading: str | None = None) -> DpgfLine:
+        return DpgfLine(sheet="s", row=row, number=None, designation=text, heading=heading)
+
+    lines = [
+        line(2, "Ensemble 1200 x 2000", heading="Châssis fixe"),
+        line(3, "Baie coulissante 2 vantaux"),
+        line(4, "Porte aluminium vitrée d'entrée"),
+        line(5, "Habillages intérieurs"),
+        line(6, "Fenêtre aluminium"),  # names no item's own words
+    ]
+    links = link_lines(_three_items(), lines)
+    assert [[ln.row for ln in item] for item in links.by_item] == [[2], [3], [4]]
+    assert [ln.row for ln in links.unlinked] == [5, 6]
+    assert links.by_item[0][0].line().startswith("≈ ")  # a guess the estimator checks
+
+
+def test_a_dpgf_that_repeats_the_numbers_links_no_line_by_words() -> None:
+    lines = [
+        DpgfLine(sheet="s", row=2, number="4.3.4", designation="Châssis fixe"),
+        DpgfLine(sheet="s", row=3, number="4.3.5", designation="Baie coulissante"),
+        # an article the item book lacks: its words must not pull it onto 4.3.4
+        DpgfLine(sheet="s", row=4, number="4.3.9", designation="Châssis fixe d'imposte"),
+    ]
+    links = link_lines(_three_items(), lines)
+    assert [ln.row for ln in links.unlinked] == [4]
+
+
+def test_section_heads_give_their_lines_a_heading() -> None:
+    rows = [
+        ["Réf.", "Désignation", "U", "Qté"],
+        ["A", "Châssis fixes"],
+        ["A.1", "Ensemble 1200 x 2000", "U", 2],
+    ]
+    (line,) = read_dpgf(_workbook({"DPGF": rows}), "dpgf.xlsx")
+    assert line.heading == "Châssis fixes"
+
+
+def test_word_links_need_a_distinctive_word_and_skip_site_lines() -> None:
+    from zelles.domain.items import ItemBook, ItemKind, JoineryItem
+
+    book = ItemBook(
+        items=[
+            JoineryItem(name="2.1 Châssis de désenfumage", kind=ItemKind.WINDOW),
+            JoineryItem(name="2.2 Imposte", kind=ItemKind.WINDOW),
+            JoineryItem(name="2.3 Volets roulants PSE 2", kind=ItemKind.SHUTTER),
+        ]
+    )
+
+    def line(row: int, text: str) -> DpgfLine:
+        return DpgfLine(sheet="s", row=row, number=f"A.{row}", designation=text)
+
+    lines = [
+        line(1, "Châssis fixe trapézoïdal"),  # shares only the bare noun "châssis"
+        line(2, "Fenêtre 2 vantaux avec imposte fixe"),  # "imposte" alone names nothing
+        line(3, "Châssis de désenfumage motorisé"),
+        line(4, "Évacuation des déchets de chantier du désenfumage"),
+        line(5, "PSE 3 Volets roulants motorisés"),  # another option
+    ]
+    links = link_lines(book, lines)
+    assert [[ln.row for ln in item] for item in links.by_item] == [[3], [], []]
+
+
+def test_a_line_numbered_like_the_cctp_is_a_book_gap_not_a_guess() -> None:
+    lines = [DpgfLine(sheet="s", row=2, number="4.3.9", designation="Châssis fixes aluminium")]
+    lines += [DpgfLine(sheet="s", row=r, number=f"Z.{r}", designation="Divers") for r in (3, 4, 5)]
+    links = link_lines(_three_items(), lines)  # own numbering, yet 4.3.9 sits in 4.3
+    assert links.by_item[0] == []
+
+
+def test_a_number_is_refused_when_the_line_says_it_is_something_else() -> None:
+    from zelles.domain.items import ItemBook, ItemKind, JoineryItem
+
+    book = ItemBook(
+        items=[
+            JoineryItem(name="3.1 Fenêtres oscillo-battantes", kind=ItemKind.WINDOW),
+            JoineryItem(name="3.2 Châssis fixes", kind=ItemKind.WINDOW),
+            JoineryItem(name="3.3 Stores intérieurs", kind=ItemKind.SHUTTER),
+            JoineryItem(name="3.4 Porte de service", kind=ItemKind.DOOR),
+        ]
+    )
+
+    def line(row: int, number: str, text: str) -> DpgfLine:
+        return DpgfLine(sheet="s", row=row, number=number, designation=text)
+
+    lines = [
+        line(1, "3.1", "Fenêtre oscillo-battante 1200 x 1350"),
+        line(2, "3.1", "Châssis fixe 600 x 2000"),  # a shifted number: it names 3.2 only
+        line(3, "3.3.1", "Store occultant pour porte vitrée"),  # a blind names its door
+        line(4, "3.3.2", "Store à lames 1200 x 1350"),
+        line(5, "3.4", "- Sur une provision pour adaptations"),
+        line(6, "3.4", "Porte de service 900 x 2150"),
+        line(7, "3.2", "Fourniture et pose"),  # says nothing against its number
+        line(8, "3.1", "Volet roulant intégré"),  # a window's accessory, priced with it
+    ]
+    links = link_lines(book, lines)
+    assert [[ln.row for ln in item] for item in links.by_item] == [[1, 8], [7], [3, 4], [6]]
+    assert [(ln.row, ln.doubt) for ln in links.unlinked] == [
+        (2, "its words name 3.2 Châssis fixes"),
+        (5, "prices the site or a provision, not a joinery item"),
+    ]

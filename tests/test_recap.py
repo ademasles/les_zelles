@@ -277,3 +277,35 @@ def test_an_installation_value_is_about_its_first_topic_word(value: str, topic: 
     from zelles.domain.topics import topic_of
 
     assert topic_of(F.INSTALLATION, value) == topic
+
+
+def test_a_cctp_for_every_trade_keeps_the_joinery_lots_items() -> None:
+    from zelles.extraction.scope import focus_on_joinery
+    from zelles.recap import _read_chunks
+
+    text = (
+        "# LOT 01 DÉMOLITION - MENUISERIES INTÉRIEURES\n\n"
+        "## 1.4 Portes intérieures\n\n"
+        "Dépose des portes existantes et évacuation en décharge.\n\n"
+        + "Travaux de démolition des cloisons et des faux plafonds. "
+        * 20
+        + "\n\n# LOT 05 MENUISERIES EXTÉRIEURES\n\n"
+        "## 5.2 Fenêtres PVC\n\n"
+        "Fenêtres en PVC blanc, ouvrant à la française, Uw ≤ 1,3 W/m².K.\n"
+    )
+    document, _ = parse_document(text.encode(), "cctp.md")
+    chunks = chunk_document(document)
+    focus = focus_on_joinery(chunks)
+    assert focus.lots  # the test needs a CCTP the extraction reads in part
+
+    def items(read: list) -> list[str]:
+        sheet = SpecSheet(
+            document_id="d",
+            filename="cctp.md",
+            model="rules",
+            requirements=extract_with_rules(read),
+        )
+        return [i.name for i in build_items(sheet, _read_chunks(sheet, chunks)).items]
+
+    assert items(focus.chunks) == ["5.2 Fenêtres PVC"]
+    assert "1.4 Portes intérieures" in items(chunks)  # read whole, every lot's items stay
