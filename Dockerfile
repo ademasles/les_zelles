@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 
 # ---- build: resolve and install dependencies with uv into /app/.venv
-FROM python:3.12-slim AS build
+FROM python:3.15-slim AS build
 COPY --from=ghcr.io/astral-sh/uv:0.11.32 /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
@@ -16,7 +16,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-editable ${EXTRAS}
 
 # ---- runtime: slim image, OCR for scanned CCTPs, optional LibreOffice for DOCX pages
-FROM python:3.12-slim AS runtime
+FROM python:3.15-slim AS runtime
 ARG WITH_LIBREOFFICE=false
 RUN apt-get update \
     && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-fra curl \
