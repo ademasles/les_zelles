@@ -20,7 +20,7 @@ from zelles.llm.registry import create_embedder, create_llm
 from zelles.observability import configure_logging
 
 if TYPE_CHECKING:
-    from zelles.evaluation.harness import EvalReport
+    from zelles.evaluation.harness import EvalReport, ItemCounts
     from zelles.pipeline import Analysis
 
 app = typer.Typer(
@@ -320,6 +320,23 @@ def compare(
     )
 
 
+def _print_items(it: ItemCounts) -> None:
+    from zelles.evaluation.items import EXTRA_CAUSES, MISS_CAUSES  # noqa: PLC0415
+
+    console.print(
+        f"items            {it.found} of {it.expected} found, {it.predicted} in the recap · "
+        f"values on their own item: {it.coverage:.0%} of the key's, "
+        f"{it.pasteable:.0%} of those shown"
+    )
+    for title, causes, labels in (
+        ("key values missed", it.missed, MISS_CAUSES),
+        ("values shown extra", it.extra, EXTRA_CAUSES),
+    ):
+        if causes:
+            ranked = sorted(causes.items(), key=lambda kv: -kv[1])
+            console.print(f"  {title}: " + " · ".join(f"{n} {labels[c]}" for c, n in ranked))
+
+
 @app.command("eval")
 def evaluate(
     golden_dir: Annotated[Path, typer.Argument(file_okay=False)] = Path("evals/golden"),
@@ -429,12 +446,7 @@ def evaluate(
         f"P {report.overlap_precision:.3f} · R {report.overlap_recall:.3f}"
     )
     if report.items is not None:
-        it = report.items
-        console.print(
-            f"items            {it.found} of {it.expected} found, {it.predicted} in the recap · "
-            f"values on their own item: {it.coverage:.0%} of the key's, "
-            f"{it.pasteable:.0%} of those shown"
-        )
+        _print_items(report.items)
     failed = [c.failed_groups for c in report.cases if c.failed_groups]
     if failed:
         console.print(
