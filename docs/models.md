@@ -39,6 +39,28 @@ A miss audit then showed why: of 53 held-out misses, 35 sat in a passage the rul
 
 Worth re-measuring when the rules plateau on new, unseen tenders, with a stronger model (14B local, or a cloud model where the documents may leave the machine), restricted to the fields that still miss. The gap-fill code was about 30 lines (`llm_mode = "gaps"`, commit `d0b0e4c`).
 
+## Reading article by article with a small extraction model
+
+`ZELLES_LLM_READER=articles` changes how the model reads. A small extraction model reads each joinery article that uses the vocabulary of a free-text field (hardware, shutters, installation, finish, profile system, regulation, glazing type, safety glazing, accessibility, opening type, air inlets) and copies the values it states. The rules still give every other field. `ZELLES_READER_FIELDS=hardware,shutters` narrows the fields read.
+
+- The model is [NuExtract3](https://huggingface.co/numind/NuExtract3) (4B, Apache 2.0), trained to fill a JSON template from a document. Each article goes with a template of the fields, the [annotation guide](annotation.md)'s convention for each field as instructions, and a few worked examples, written in the model's own prompt format with reasoning off.
+- Every value must be a span of its article: one the article does not contain is dropped, so the reader can miss a value but not invent one. A span must also name a value of its field: a standard's code (the `standards` field's), the field's bare name (`entrées d'air`) and a value the guide files elsewhere (an opening type under `profile_system`, safety glass under `glazing_type`, PMR under `regulation`) are dropped. A rule value that a span restates gives way to the span; the other rule values stay. With `ZELLES_READER_KEEPS_RULES=false` the reader alone answers for its fields.
+- The prompt goes to the server as written, with no chat template around it: Ollama's `/api/generate` with `raw`, or the `/v1/completions` endpoint of llama.cpp, vLLM or LM Studio. A chat-only provider such as Anthropic is refused. Temperature is 0 so that a run can be repeated (NuMind suggests 0.2).
+- Examples are dropped from the end when the prompt would not fit the context window (`ZELLES_OLLAMA_NUM_CTX`): a local server cuts an overlong prompt from the start, which would lose the template.
+- An extraction model writes no prose, so this mode writes no estimator brief.
+
+```bash
+ollama pull hf.co/numind/NuExtract3-GGUF:Q4_K_M        # 2.8 GB; or llama-server -m NuExtract3-Q4_K_M.gguf
+zelles corpus examples corpus/train -o reader_examples.json
+export ZELLES_LLM_READER=articles ZELLES_READER_EXAMPLES=reader_examples.json
+export ZELLES_OLLAMA_NUM_CTX=8192 ZELLES_LLM_CONCURRENCY=1
+zelles eval corpus/train -m ollama:hf.co/numind/NuExtract3-GGUF:Q4_K_M --json reader_train.json
+```
+
+`zelles corpus examples` picks the examples from keyed train tenders: articles of at most `--max-chars` characters (1200) that state values of their key, covering the most fields from as many tenders as possible (`--count`, 4). It refuses a validation or test folder, since an example puts its key into the prompt, and when the reader reads the tender an example comes from, that example is left out. The file holds tender text: keep it out of any repository. The eval report's manifest names the reader and the hash of its examples file.
+
+Not measured yet. It is kept only if, on blind validation, it beats the rules by a paired interval above zero (`zelles compare`), reaches a strict F1 of 0.50 with a precision no lower than the rules', and reads a tender in under ten minutes.
+
 ## Cost per document
 
 The extractor makes 5 calls (one per field group) plus one for the summary. A short document (up to about 24k characters, roughly 6k tokens) goes whole into the system prompt, which is cached, so calls 2 to 5 read it at the cache rate. A longer CCTP is not sent whole: each group gets only its retrieved passages, capped at about 14k characters (roughly 4k tokens). So the cost per document stays nearly flat whatever the CCTP length, at about 30k input and 8k output tokens in total.
@@ -56,7 +78,7 @@ These are estimates; every analysis records the real token counts and cost in th
 
 ## How a provider is called
 
-- **Ollama adapter:** uses the native `/api/chat` endpoint so it can set the context window (`ZELLES_OLLAMA_NUM_CTX`, default 6144, which keeps an 8B model fully on an 8 GB GPU; Ollama's own default is often 4096 and silently cuts the start of long prompts) and turn reasoning off (`ZELLES_OLLAMA_THINK=false`). Thinking models such as granite4 or qwen3 otherwise spend the whole output budget reasoning and return no JSON. Passages sent to the model are sized to fit the window.
+- **Ollama adapter:** uses the native `/api/chat` endpoint so it can set the context window (`ZELLES_OLLAMA_NUM_CTX`, default 6144, which keeps an 8B model fully on an 8 GB GPU; Ollama's own default is often 4096 and silently cuts the start of long prompts) and turn reasoning off (`ZELLES_OLLAMA_THINK=false`). Thinking models such as granite4 or qwen3 otherwise spend the whole output budget reasoning and return no JSON. Passages sent to the model are sized to fit the window. A prompt already in the model's own format goes to `/api/generate` with `raw` set.
 - **Timeouts:** 600 s per reply for local servers, 180 s for cloud APIs (`ZELLES_LLM_TIMEOUT_S`). A timeout is reported as such and not retried.
-- **OpenAI-compatible adapter:** sends a JSON schema in `response_format`; falls back to `json_object` if the server rejects it (older llama.cpp or Ollama builds), then validates with Pydantic and asks once for a repair if needed. Retries with exponential backoff on 429 and 5xx.
+- **OpenAI-compatible adapter:** sends a JSON schema in `response_format`; falls back to `json_object` if the server rejects it (older llama.cpp or Ollama builds), then validates with Pydantic and asks once for a repair if needed. Retries with exponential backoff on 429 and 5xx. A prompt already in the model's own format goes to `/completions`.
 - **Anthropic adapter:** uses `messages.parse` with the Pydantic schema, marks the system prompt (instructions plus the document) with `cache_control`, enables server-side model fallbacks for the models that support them, and treats a `refusal` stop reason as an error instead of parsing it.

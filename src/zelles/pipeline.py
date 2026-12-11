@@ -20,8 +20,17 @@ from zelles.domain.spec import (
     FIELD_CATALOG,
     Requirement,
     RequirementStatus,
+    SpecField,
     SpecSheet,
     Usage,
+)
+from zelles.extraction.article_reader import (
+    ArticleReader,
+    PromptModel,
+    ReaderOutcome,
+    combine_with_rules,
+    load_examples,
+    reader_fields,
 )
 from zelles.extraction.llm_extractor import LLMExtractor
 from zelles.extraction.merge import merge_requirements
@@ -112,16 +121,20 @@ async def analyze(
         )
     llm_reqs: list[Requirement] = []
     if llm is not None:
-        await progress("llm", 0.5, f"Reading the specification with {llm.name}")
-        t = time.perf_counter()
-        extractor = LLMExtractor(
-            llm, top_k=settings.retrieval_top_k, concurrency=settings.llm_concurrency
+        reading = (
+            "the joinery articles" if settings.llm_reader == "articles" else "the specification"
         )
-        for outcome in await extractor.extract(index, rule_reqs):
-            usage.add(outcome.usage)
-            llm_reqs.extend(outcome.requirements)
-            if outcome.error:
-                warnings.append(f"LLM group '{outcome.group}' failed: {outcome.error}")
+        await progress("llm", 0.5, f"Reading {reading} with {llm.name}")
+        t = time.perf_counter()
+        llm_reqs, rule_reqs = await _read_with_model(
+            llm,
+            index=index,
+            chunks=focus.chunks if focus else chunks,
+            rule_reqs=rule_reqs,
+            settings=settings,
+            usage=usage,
+            warnings=warnings,
+        )
         timings["llm"] = time.perf_counter() - t
 
     await progress("verify", 0.85, "Checking every value against the source")
@@ -140,7 +153,8 @@ async def analyze(
         warnings=warnings,
     )
 
-    if llm is not None and summarize and requirements:
+    # An extraction model cannot write prose: the brief needs the chat reader's model.
+    if llm is not None and settings.llm_reader == "groups" and summarize and requirements:
         await progress("summary", 0.92, "Writing the estimator brief")
         sheet.summary = await _summarize(llm, sheet, usage)
 
@@ -149,6 +163,57 @@ async def analyze(
     sheet.usage.seconds = timings["total"]
     await progress("done", 1.0, f"{len(requirements)} requirements extracted")
     return Analysis(doc_id, document, chunks, index, sheet, graph, rendition, timings)
+
+
+async def _read_with_model(
+    llm: LLM,
+    *,
+    index: DocumentIndex,
+    chunks: list[Chunk],
+    rule_reqs: list[Requirement],
+    settings: Settings,
+    usage: Usage,
+    warnings: list[str],
+) -> tuple[list[Requirement], list[Requirement]]:
+    """The model's requirements, and the rules' once the model has answered for its fields."""
+    if settings.llm_reader == "articles":
+        fields = reader_fields(settings.reader_fields)
+        read = await _read_articles(llm, chunks, fields, settings)
+        usage.add(read.usage)
+        if read.errors:  # worded like a failed group, so a resumed eval reads it again
+            warnings.append(
+                f"LLM group 'articles' failed: {len(read.errors)} of {read.articles_read} "
+                f"articles could not be read ({read.errors[0]})"
+            )
+        kept = combine_with_rules(
+            rule_reqs, read.requirements, fields, keep_rules=settings.reader_keeps_rules
+        )
+        return read.requirements, kept
+    extractor = LLMExtractor(
+        llm, top_k=settings.retrieval_top_k, concurrency=settings.llm_concurrency
+    )
+    llm_reqs: list[Requirement] = []
+    for outcome in await extractor.extract(index, rule_reqs):
+        usage.add(outcome.usage)
+        llm_reqs.extend(outcome.requirements)
+        if outcome.error:
+            warnings.append(f"LLM group '{outcome.group}' failed: {outcome.error}")
+    return llm_reqs, rule_reqs
+
+
+async def _read_articles(
+    llm: LLM, chunks: list[Chunk], fields: tuple[SpecField, ...], settings: Settings
+) -> ReaderOutcome:
+    if not isinstance(llm, PromptModel):
+        raise LLMError(
+            f"{llm.name} takes chat messages only; the article reader needs a server that "
+            "takes raw prompts (ollama, llamacpp, vllm, lmstudio, openai-compatible)"
+        )
+    examples = load_examples(settings.reader_examples) if settings.reader_examples else []
+    reader = ArticleReader(
+        llm, fields=fields, examples=examples, concurrency=settings.llm_concurrency
+    )
+    return await reader.read(chunks)
 
 
 async def _summarize(llm: LLM, sheet: SpecSheet, usage: Usage) -> str | None:
