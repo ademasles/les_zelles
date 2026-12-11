@@ -20,6 +20,7 @@ from zelles.llm.registry import create_embedder, create_llm
 from zelles.observability import configure_logging
 
 if TYPE_CHECKING:
+    from zelles.evaluation.harness import EvalReport
     from zelles.pipeline import Analysis
 
 app = typer.Typer(
@@ -278,6 +279,45 @@ def mcp(model: ModelOpt = None) -> None:
     from zelles.mcp_server import run  # noqa: PLC0415
 
     run(_settings(model, None))
+
+
+def _load_report(path: Path, hint: str) -> EvalReport:
+    from zelles.evaluation.harness import EvalReport  # noqa: PLC0415
+
+    try:
+        return EvalReport.model_validate_json(path.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        raise typer.BadParameter(
+            "not an eval report (zelles eval --json)", param_hint=hint
+        ) from exc
+
+
+@app.command()
+def compare(
+    base: Annotated[
+        Path, typer.Argument(exists=True, dir_okay=False, help="Reference run (eval --json).")
+    ],
+    new: Annotated[
+        Path, typer.Argument(exists=True, dir_okay=False, help="Run to compare (eval --json).")
+    ],
+) -> None:
+    """Paired difference between two eval reports on the same cases and keys."""
+    from zelles.evaluation.compare import compare as compare_reports  # noqa: PLC0415
+
+    try:
+        result = compare_reports(_load_report(base, "BASE"), _load_report(new, "NEW"))
+    except ValueError as exc:  # different keys or cases
+        raise typer.BadParameter(str(exc), param_hint="NEW") from exc
+    console.print(f"{result.cases} cases")
+    for label, score in (("strict F1", result.strict), ("lenient F1", result.lenient)):
+        console.print(
+            f"{label} {score.base:.3f} -> {score.new:.3f}: {score.delta:+.3f} "
+            f"(95% {score.ci[0]:+.3f} to {score.ci[1]:+.3f}), up {score.up}, down {score.down}"
+        )
+    console.print(
+        f"strict precision {result.strict_precision_delta:+.3f}, "
+        f"recall {result.strict_recall_delta:+.3f}"
+    )
 
 
 @app.command("eval")
