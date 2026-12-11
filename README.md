@@ -17,20 +17,18 @@ les_zelles does that read and **shows its work**: every value comes with the exa
 
 ## Results on real tenders
 
-Measured on **9 real joinery CCTPs** (16 to 73 pages each) from public tenders, against hand-checked answer keys. Six are used for development; three are **held out** and their misses are not read while tuning. Scores are strict: the expected value must be in the extracted value, not just in its quote.
+Measured on **public joinery tenders** found on BOAMP and split by buyer: 13 for training, 6 for validation and 13 in a sealed test set. Keys for the validation and test tenders are written from the CCTP alone, never from the system's own draft, and validation misses are not read while tuning. Scores are strict: the expected value must be in the extracted value, not just in its quote.
 
-| Configuration | Held-out strict F1 | Dev strict F1 | Cost per CCTP |
+| Configuration (scorer v5) | Validation, blind (6) | Train (12 keyed) | Cost per CCTP |
 |---|---|---|---|
-| Rules only (default) | **0.769** (P 0.75, R 0.79) | 0.902 | $0, about 3 s |
-| Rules + local LLM gap-fill (qwen3:8b, Ollama), older scorer | 0.801 | 0.937 | $0, about 2 min on an 8 GB GPU |
-| Rules only, older scorer | 0.819 | 0.988 | $0 |
+| Rules only (default) | **0.457** strict · 0.584 lenient | 0.658 strict · 0.720 lenient | $0, about 3 s |
 
 What the numbers say:
 
-- The deterministic engine generalises in part: tuning on the dev set lifted the held-out score too, but a 15-point gap remains.
-- A small local model, asked to fill the rules' gaps from retrieved passages, adds more false positives than it saves, so it is opt-in. Model choice is a measured decision, not a hope.
-- The first row uses the one-to-one scorer (v2): a value repeated in several forms now counts as noise, which is what the estimator reads. Most of the drop from the older scorer is precision, led by shutter and hardware values listed twice. Three held-out tenders give an interval of about ±0.07. Details in [docs/evaluation.md](docs/evaluation.md).
-- The tender documents are confidential, so they and their answer keys stay out of this repository. A public synthetic case runs in CI as a quality gate.
+- Numeric fields (Uw, Ug, Sw, AEV classes) are rarely wrong. Most errors are in free-text fields such as hardware, shutters and installation, where the value has to be cut out of a sentence.
+- These scores are lower than the earlier ones on nine private tenders (held-out 0.769 under scorer v2) because the new keys are unbiased: they were not drafted from the rules' output, and they cover more free text. History in [docs/evaluation.md](docs/evaluation.md).
+- A small local model adds little over the rules, so it is opt-in. Model choice is a measured decision, not a hope.
+- The tender documents and their keys stay on the annotator's machine, outside this repository. A public synthetic case runs in CI as a quality gate. The sealed test set is run once per milestone.
 
 ## How it works
 
@@ -45,6 +43,7 @@ flowchart LR
     F --> G[Spec sheet]
     F --> H[Knowledge graph<br/>standards, conflicts]
     G --> I[Web UI · JSON / CSV / XLSX]
+    G --> R[Recap per joinery item<br/>with DPGF priced lines]
     G --> J[Product compliance check]
     H --> K[Questions for the architect]
     G & H --> L[Agent tools<br/>HTTP · MCP · CLI]
@@ -67,7 +66,9 @@ flowchart LR
 
 ## Features
 
-- **Cited spec sheet.** 25 joinery fields in 10 categories, each requirement with value, unit, comparator (`≤ 1.3 W/m².K`), scope (lot, building, room type), confidence and a verified quote.
+- **Cited spec sheet.** 26 joinery fields in 10 categories, each requirement with value, unit, comparator (`≤ 1.3 W/m².K`), scope (lot, building, room type), confidence and a verified quote.
+- **Technical recap.** One column per joinery item (window type, door, shutter), each value with its page, laid out on the company's own form (a TOML file kept outside the code). Rows can be limited to a kind of item or to topics of a field, such as installation split into fitting, pre-frames, sealing and fixings.
+- **DPGF intake.** Given the tender's priced schedule (XLSX or XLS), each item lists its priced lines with quantities, marks and sizes, linked by article number, by mark, or by heading words when the DPGF numbers its own way. Doubtful links are flagged, and lines that price no item are listed apart.
 - **Works without an LLM.** A rules engine written for CCTP wording extracts the common fields for free and deterministically. A model is optional, for the long tail.
 - **Local first, cloud optional.** Ollama, llama.cpp, vLLM and LM Studio through one OpenAI-compatible adapter; Anthropic Claude through the official SDK with prompt caching; OpenAI, Mistral, Gemini and OpenRouter as presets. Cost is tracked per document.
 - **Decision support.** Check a manufacturer's product against the CCTP (pass, fail or review per requirement) and draft the clarification questions to send to the architect before pricing.
@@ -76,7 +77,7 @@ flowchart LR
 
 ## Engineering
 
-- **Typed, tested, linted.** `mypy --strict` on the whole package, Ruff, 105 tests (82% coverage) with no network access, a rules-only eval gate and a Docker build in CI on Python 3.12 and 3.13.
+- **Typed, tested, linted.** `mypy --strict` on the whole package, Ruff, 340 tests (86% coverage) with no network access, a rules-only eval gate and a Docker build in CI on Python 3.12 and 3.13.
 - **Modular monolith.** One package, one process, no queue or vector database to operate. Each stage is a typed function or class, so Postgres, a worker pool or Neo4j can replace a component without touching the business logic ([architecture](docs/architecture.md)).
 - **No LLM framework.** The `LLM` protocol is three methods; structured output, retries, JSON repair and cost accounting are explicit and tested per provider ([models and cost](docs/models.md)).
 - **Production basics.** FastAPI with background jobs and SSE progress, SQLAlchemy 2 with Alembic migrations, content-addressed document ids, optional API key, structured logs.
@@ -126,7 +127,7 @@ docker compose exec ollama ollama pull qwen3:8b
 | Interface | Entry point |
 |---|---|
 | Web UI | `zelles serve`, then open `/`. Upload, follow progress live, browse the sheet with page highlights, ask questions, check a product, view the graph, download the recap (with the DPGF if you pick one). |
-| CLI | `zelles analyze`, `ask`, `agent --trace`, `eval`, `serve`, `mcp`. Run `zelles --help`. |
+| CLI | `zelles analyze`, `ask`, `agent --trace`, `eval`, `serve`, `mcp`, and `corpus find`, `split`, `manifest` to build a tender set. Run `zelles --help`. |
 | REST API | `/api/v1`, OpenAPI docs at `/docs`. Optional `X-API-Key` header. `GET .../recap.xlsx` drafts the recap; `POST` it a `dpgf` file to add the priced lines. |
 | MCP | `zelles mcp` (stdio). See [docs/agent-and-graph.md](docs/agent-and-graph.md) for the Claude Desktop config. |
 | Python | `from zelles.pipeline import analyze` |
@@ -143,13 +144,14 @@ All settings are environment variables prefixed `ZELLES_` (or a `.env` file). Se
 | `ZELLES_DATABASE_URL` | SQLite in `data/` | Any SQLAlchemy URL; migrations run on startup |
 | `ZELLES_API_KEY` | unset | Protects the API when set |
 | `ZELLES_OCR_ENABLED` | `true` | OCR for scanned pages (Tesseract, else Docling) |
+| `ZELLES_RECAP_TEMPLATE` | unset | TOML recap form, or a folder of them; one row per field when unset. See [the example](docs/recap-template.example.toml) |
 
 ## Project layout
 
 ```
 src/zelles/
-  domain/        documents, spec fields, validators (pure, no I/O)
-  ingest/        PDF/DOCX/TXT parsing with bboxes, OCR, outline detection, chunking
+  domain/        documents, spec fields, validators, items, topics, DPGF links (pure, no I/O)
+  ingest/        PDF/DOCX/TXT parsing with bboxes, OCR, outline detection, chunking, DPGF reading
   retrieval/     French BM25, dense embeddings, RRF fusion
   llm/           provider-agnostic clients, pricing, registry
   extraction/    rules, LLM extractor, quote verification, merge
@@ -158,9 +160,11 @@ src/zelles/
   api/  web/     FastAPI app and the static UI
   storage/ jobs/ SQLAlchemy + Alembic, workspace, background jobs with SSE
   evaluation/    golden-set harness
+  corpus/        BOAMP search, DCE unpacking, train/validation/test split
+  recap.py       technical recap per joinery item
 evals/golden/    public synthetic case used by the CI gate
 tests/           unit and integration tests (no network)
-docs/            architecture, models, agent and graph, evaluation
+docs/            architecture, models, agent and graph, evaluation, annotation guide
 ```
 
 ## Development
@@ -175,7 +179,7 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/architecture.md](docs/architec
 ## Limits
 
 - Scanned pages need Tesseract or Docling. With only Docling installed, it OCRs the pages without text and pdfium still reads the rest. Most CCTPs are exported from Word and have a text layer.
-- Tables spanning several pages and drawings are not interpreted; requirements stated only in plans or in the DPGF are out of scope.
+- Tables spanning several pages and drawings are not interpreted; requirements stated only in plans are out of scope. The DPGF is read for priced lines (quantities, marks, sizes), not for requirements.
 - Extraction targets French CCTPs. Field labels and the code are in English; prompts ask the model to quote the French source verbatim.
 
 ## License

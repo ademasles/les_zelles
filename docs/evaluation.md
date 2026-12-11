@@ -40,7 +40,16 @@ Each report carries a **run manifest**: scorer version, code commit (marked `+di
 
 **Public case.** `evals/golden/residence_tilleuls` is a synthetic Lot 05 (PVC dwellings, an aluminium hall, shutters and air inlets). Rules alone find every expected requirement on it; strict F1 is 0.87 under scorer v2 because the sheet repeats some values in longer forms. It was written alongside the rules, so it is a regression gate in CI (`--min-f1 0.85`), not a quality claim.
 
-**Private set.** Nine real joinery CCTPs from public tenders (16 to 73 pages, Word exports with a text layer), each with a hand-checked answer key. The documents are confidential and are not in this repository; the keys live next to them. Six cases are used for development and three are held out: their scores are reported, their misses are not read while tuning.
+**Public corpus.** The current measure. Joinery tenders found on BOAMP (`zelles corpus find`) are split by buyer into train (13), validation (6) and a sealed test set (13); keys follow the [annotation guide](annotation.md). Validation and test keys are written from the CCTP alone, so they do not lean towards what the rules already find. The documents and keys stay on the annotator's machine.
+
+| Set (scorer v5, rules only, December 2026) | Strict F1 | Lenient F1 |
+|---|---|---|
+| Validation, blind (6) | **0.457** | 0.584 |
+| Train (12 keyed) | 0.658 | 0.720 |
+
+Numeric fields are rarely wrong; most errors are in free-text fields (hardware, shutters, installation), where the gap between strict and lenient shows values found but cut badly. Validation is scored blind: its misses are not read while tuning. The test set has not been run yet.
+
+**Private set (history).** Nine real joinery CCTPs from public tenders (16 to 73 pages, Word exports with a text layer), each with a hand-checked answer key. The documents are confidential and are not in this repository; the keys live next to them. Six cases are used for development and three are held out: their scores are reported, their misses are not read while tuning.
 
 History, strict micro F1 under scorer v1 (many-to-one matching):
 
