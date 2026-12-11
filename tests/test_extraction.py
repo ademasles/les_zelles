@@ -8,7 +8,7 @@ from zelles.domain.spec import (
 )
 from zelles.extraction.llm_extractor import LLMExtractor
 from zelles.extraction.merge import merge_requirements
-from zelles.extraction.rules import extract_with_rules
+from zelles.extraction.rules import RULES, extract_with_rules
 from zelles.extraction.verify import locate_quote, mentions_field, verify_requirement
 from zelles.ingest.chunking import chunk_document
 from zelles.ingest.parsers import parse_document
@@ -30,6 +30,15 @@ def test_rules_find_core_values_with_citations(sample_bytes: bytes) -> None:
     assert {r.value for r in reqs if r.field == SpecField.AEV} == {"A*3 E*7B V*A2", "A*4 E*9A V*C3"}
     assert all(r.citation and r.citation.quote for r in reqs)
     assert all(r.status == RequirementStatus.VERIFIED for r in reqs)
+
+
+def test_every_value_names_the_rule_that_found_it(sample_bytes: bytes) -> None:
+    names = [r.name for r in RULES]
+    assert all(names) and len(set(names)) == len(names)
+    assert all(r.name.startswith(f"{r.field.value}.") for r in RULES)
+    reqs = extract_with_rules(_chunks(sample_bytes))
+    assert reqs and all(r.rule in set(names) for r in reqs)
+    assert all(r.rule.startswith(f"{r.field.value}.") for r in reqs if r.rule)
 
 
 def test_rules_skip_heading_lines(sample_bytes: bytes) -> None:
