@@ -12,10 +12,8 @@ is applied to **every** split at once, with a note in the change log at the end.
   bind it (general clauses, thermal and acoustic studies) are read.
 - **Source:** public DCEs downloaded anonymously from the buyer's platform
   (`zelles corpus find`). The documents are third-party works: they stay on
-  the annotator's machine, outside any repository. Since 2026-12-11 a public
-  tender may be sent once to a cloud model for two uses only: measuring what
-  a cloud model finds (validation scored blind, the test set kept sealed),
-  and labelling training data. Company tenders are never sent.
+  the annotator's machine, outside any repository, and are never sent to a
+  cloud service.
 - **Splits:** `zelles corpus split manifest.csv -o splits.json` draws
   `train` (40 %), `validation` (20 %) and `test` (40 %), with all the tenders
   of one buyer in the same split. Re-running it with more tenders keeps every
@@ -200,8 +198,8 @@ Settled while keying the 12 train tenders. Each one is now a rule.
 ## Process
 
 1. **Draft.** For `train`, start from the rules' sheet
-   (`expected.draft.json`, local only). `validation` and `test` keys are
-   written from the CCTP alone: a key
+   (`expected.draft.json`, local only; never send a document to a cloud
+   model). `validation` and `test` keys are written from the CCTP alone: a key
    drafted by the system under test would lean towards what the system already
    finds, and would favour the rules over any other reader. Their annotator
    never sees the rules, the drafts or the train results.
@@ -252,9 +250,6 @@ the recap test set (five train tenders) and for any tender whose recap is checke
 ## Change log
 
 - **2026-12-11:** item keys (`items.json`) for the recap test set.
-- **2026-12-11:** public tenders may be sent once to a cloud model, to
-  measure its ceiling and to label training data (Anton's decision). Keys are
-  still written without a draft for `validation` and `test`.
 - **2026-11-24:** the validation annotator's doubts settled (certification
   classes, partial thermal values, drives, thresholds, one value in two
   notations), and the three fields where two annotators agreed least on a
