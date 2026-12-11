@@ -213,6 +213,42 @@ _FIELD_EXCLUDES: dict[SpecField, re.Pattern[str]] = {
 }
 
 
+# Spans that name no value of their field, matched whole on the folded span: the field's own
+# name ("entrées d'air"), and for profile_system an opening type, which the guide files apart.
+_EMPTY_VALUES: dict[SpecField, re.Pattern[str]] = {
+    F.AIR_INLETS: re.compile(r"(?:les |des )?entrees? d air"),
+    F.INSTALLATION: re.compile(
+        r"(?:la |les )?(?:fourniture et (?:la )?)?(?:pose|mise en (?:œ|oe)uvre)"
+        r"(?: des (?:menuiseries|ouvrages)(?: exterieures)?)?"
+    ),
+    F.HARDWARE: re.compile(r"(?:la |les )?quincailleries?"),
+    F.GLAZING_TYPE: re.compile(r"(?:les? )?vitrages?"),
+    F.FINISH: re.compile(r"(?:la |les )?finitions?"),
+    F.PROFILE_SYSTEM: re.compile(
+        r"(?:les? )?(?:profiles?|gammes?|menuiseries?)"
+        r"|(?:(?:ouvrants?|chassis|parties?|vantaux?) )?(?:fixes?|a la francaise"
+        r"|oscillo-?battants?|coulissants?|a soufflets?|basculants?|pivotants?|a galandage)"
+    ),
+}
+# The guide gives these values to another field: safety glass, and PMR.
+_OTHER_FIELD: dict[SpecField, SpecField] = {
+    F.GLAZING_TYPE: F.SAFETY_GLAZING,
+    F.REGULATION: F.ACCESSIBILITY,
+}
+
+
+def names_value(spec_field: SpecField, span: str) -> bool:
+    """Whether a span is a value of its field: not a standard's code, which is the standards
+    field's, not the field's bare name, and not a value the guide gives another field."""
+    if _REFERENCE_LINE.match(span):
+        return False
+    empty = _EMPTY_VALUES.get(spec_field)
+    if empty is not None and empty.fullmatch(normalize_for_match(span)):
+        return False
+    other = _OTHER_FIELD.get(spec_field)
+    return other is None or mentions_field(spec_field, span) or not mentions_field(other, span)
+
+
 def _line_of(text: str, span: str) -> str:
     folded = normalize_for_match(span)
     return next((line for line in text.splitlines() if folded in normalize_for_match(line)), "")
@@ -235,6 +271,8 @@ def spans_to_requirements(chunk: Chunk, reply: dict[str, list[str]]) -> list[Req
         for value in values:
             folded = normalize_for_match(value)
             if len(folded) < 2 or folded not in body or (spec_field, folded) in seen:
+                continue
+            if not names_value(spec_field, value.strip()):
                 continue
             if not _states_requirement(spec_field, _line_of(chunk.text, value)):
                 continue
