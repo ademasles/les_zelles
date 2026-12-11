@@ -52,6 +52,7 @@
 
       <nav class="tabs">
         <button data-tab="sheet" class="active">Spec sheet</button>
+        <button data-tab="recap">Recap review</button>
         <button data-tab="ask">Ask</button>
         <button data-tab="product">Product check</button>
         <button data-tab="questions">Questions to the client</button>
@@ -64,6 +65,17 @@
           <label class="small"><input id="only-verified" type="checkbox"> verified only</label>
         </div>
         <div id="sheet"></div>
+      </div>
+
+      <div id="tab-recap" class="tab hidden">
+        <div class="recap-bar">
+          <div id="recap-counts" class="small"></div>
+          <a id="x-keys" class="button" title="The lines as they stand after your review, as draft answer keys (expected.draft.json and items.draft.json)">Draft keys</a>
+        </div>
+        <p class="muted small">Click a line to see its source. ✎ corrects it, ✕ removes it, ↺ brings back the draft, + adds a
+          line to the cell. A change to a general clause also changes the items that inherit it (↑). The Recap download
+          carries your review.</p>
+        <div id="recap" class="recap-wrap"></div>
       </div>
 
       <div id="tab-ask" class="tab hidden">
