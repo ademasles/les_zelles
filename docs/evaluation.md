@@ -32,7 +32,7 @@ Matching is **one to one** (scorer v2, November 2026):
 
 The **strict** score, the headline, looks at the extracted value only. The **lenient** score also accepts the expected text in the cited quote, which credits a correct line whose value is garbled ("laqué blanc placé entre 0" from a line that says RAL 9016). It shows how much is lost in cutting values, not in finding them.
 
-Each report carries a **run manifest**: scorer version, code commit (marked `+dirty` when modified), a hash of the answer keys, the model and the start time. Two scores are comparable only when the scorer version and the key hash are the same.
+Each report carries a **run manifest**: scorer version, code commit (marked `+dirty` when modified), a hash of the answer keys, the model, how it read (`groups`, or `articles` with the hash of its examples) and the start time. Two scores are comparable only when the scorer version and the key hash are the same.
 
 **Saved predictions.** `--save-predictions DIR` writes each case's spec sheet to `DIR/<case>.json`, and `--predictions DIR` scores those sheets instead of running the pipeline. A paid model run can then be scored again under a later scorer or a corrected key without calling the model again; the manifest records the folder. A case with no saved sheet is an error, not a skipped case. A sealed set never saves its sheets, since they hold its values. With `--resume`, a run keeps the sheets already saved whose model calls all succeeded and runs only the other cases: a free API with a daily quota finishes a set over several days. The run prints how many model calls failed; a failed call leaves its fields empty, so a score with failed calls is not a measure of the model.
 

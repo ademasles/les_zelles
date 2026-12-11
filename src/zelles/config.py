@@ -76,6 +76,27 @@ class Settings(BaseSettings):
         default=None, description="USD per million input tokens, to override the built-in table."
     )
     llm_price_output_per_mtok: float | None = None
+    llm_reader: Literal["groups", "articles"] = Field(
+        default="groups",
+        description="How the model reads: 'groups' asks a chat model for groups of fields "
+        "over retrieved passages; 'articles' has a small extraction model (NuExtract3) copy "
+        "the free-text fields from each article, on a server that takes raw prompts.",
+    )
+    reader_fields: str | None = Field(
+        default=None,
+        description="Comma-separated fields the article reader answers for; all its "
+        "free-text fields when unset.",
+    )
+    reader_examples: Path | None = Field(
+        default=None,
+        description="Worked examples for the article reader, from `zelles corpus examples`. "
+        "The file holds tender text: keep it out of any repository.",
+    )
+    reader_keeps_rules: bool = Field(
+        default=True,
+        description="Keep the rules' values for the reader's fields that no span restates. "
+        "Off: the reader alone answers for its fields.",
+    )
 
     # ---------------------------------------------------------------- retrieval
     embedding_model: str = Field(
