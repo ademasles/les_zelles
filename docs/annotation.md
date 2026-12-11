@@ -12,8 +12,10 @@ is applied to **every** split at once, with a note in the change log at the end.
   bind it (general clauses, thermal and acoustic studies) are read.
 - **Source:** public DCEs downloaded anonymously from the buyer's platform
   (`zelles corpus find`). The documents are third-party works: they stay on
-  the annotator's machine, outside any repository, and are never sent to a
-  cloud service.
+  the annotator's machine, outside any repository. The public corpus is keyed
+  by Claude sessions, so a tender's text goes through Anthropic's service
+  while it is keyed, and to no other cloud service. Company tenders are never
+  sent.
 - **Splits:** `zelles corpus split manifest.csv -o splits.json` draws
   `train` (40 %), `validation` (20 %) and `test` (40 %), with all the tenders
   of one buyer in the same split. Re-running it with more tenders keeps every
@@ -197,8 +199,8 @@ Settled while keying the 12 train tenders. Each one is now a rule.
 ## Process
 
 1. **Draft.** For `train`, start from the rules' sheet
-   (`expected.draft.json`, local only; never send a document to a cloud
-   model). `validation` and `test` keys are written from the CCTP alone: a key
+   (`expected.draft.json`, made locally by the rules). `validation` and
+   `test` keys are written from the CCTP alone: a key
    drafted by the system under test would lean towards what the system already
    finds, and would favour the rules over any other reader. Their annotator
    never sees the rules, the drafts or the train results.
@@ -211,9 +213,15 @@ Settled while keying the 12 train tenders. Each one is now a rule.
 5. **Agreement.** Every tenth tender is keyed twice, the second time without
    seeing the first. Agreement under the strict scorer is reported with the
    corpus; a field below 0.8 means this guide needs a clearer rule for it.
+   `zelles corpus agree <first key> <second key>` scores each key against the
+   other (strict matching is one-way: "PVC" is inside "PVC blanc", not the
+   reverse), reports the mean of the two F1 and a per-field table, and prints
+   counts and scores only, so it can run on validation keys.
 
 ## Change log
 
+- **2026-12-11:** the source note says who reads the public tenders: Claude
+  sessions key them, through Anthropic's service.
 - **2026-11-24:** the validation annotator's doubts settled (certification
   classes, partial thermal values, drives, thresholds, one value in two
   notations), and the three fields where two annotators agreed least on a
