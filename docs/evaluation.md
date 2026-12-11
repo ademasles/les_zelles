@@ -7,6 +7,7 @@ uv run zelles eval                         # rules only
 uv run zelles eval -m ollama:qwen3:8b      # with a model
 uv run zelles eval --min-f1 0.85           # exit 1 below this strict F1 (used in CI)
 uv run zelles eval --blind --json r.json   # counts only, for a held-out set
+uv run zelles compare base.json new.json  # paired difference of two runs
 ```
 
 ## A golden case
@@ -33,6 +34,7 @@ Each report carries a **run manifest**: scorer version, code commit (marked `+di
 
 - **Precision, recall, F1** per case and micro-averaged, strict and lenient, with misses and extras per field.
 - **95 % interval** of micro F1, by bootstrap over cases. Tenders are the unit of evidence, so with three held-out tenders the interval is wide; a change inside it is not a measured improvement.
+- **Paired difference** (`zelles compare`): two runs on the same cases and keys, resampled together. A hard tender is hard for both runs, so the interval of the difference is much narrower than either run's own interval, and it is the one that says whether a change helps. Reports hold counts only, so blind runs compare too.
 - **Grounded:** the share of predicted requirements whose quote was found in the source.
 - **Cost:** tokens and USD for the run.
 
