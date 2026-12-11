@@ -350,6 +350,7 @@ def evaluate(
         console.print(
             f"scorer v{m.scorer_version} · code {m.git_commit or 'unknown'} · "
             f"keys {m.keys_sha256} ({m.cases} cases) · {m.model}"
+            + (f" · item keys {m.item_keys_sha256}" if m.item_keys_sha256 else "")
         )
     for label, p, r, f, (lo, hi) in (
         ("lenient", report.precision, report.recall, report.f1, report.f1_ci),
@@ -368,6 +369,13 @@ def evaluate(
         f"overlap F1       {report.overlap_f1:.3f} (words shared with the key) · "
         f"P {report.overlap_precision:.3f} · R {report.overlap_recall:.3f}"
     )
+    if report.items is not None:
+        it = report.items
+        console.print(
+            f"items            {it.found} of {it.expected} found, {it.predicted} in the recap · "
+            f"values on their own item: {it.coverage:.0%} of the key's, "
+            f"{it.pasteable:.0%} of those shown"
+        )
     fields = Table(title="Strict errors by field")
     for col in ("Field", "Expected", "Missed", "Predicted", "Extra"):
         fields.add_column(col)

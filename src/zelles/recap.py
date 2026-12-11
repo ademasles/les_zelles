@@ -305,9 +305,14 @@ def recap_workbook(
     dpgf: Sequence[DpgfLine] | None = None,
 ) -> bytes:
     """The recap workbook of an analysed document, on the form that fits its items."""
-    book = build_items(sheet, _read_chunks(sheet, chunks))
+    book = item_book(sheet, chunks)
     template = choose_template(templates, book)
     return recap_to_xlsx(draft_recap(book, filename=sheet.filename, template=template, dpgf=dpgf))
+
+
+def item_book(sheet: SpecSheet, chunks: Sequence[Chunk]) -> ItemBook:
+    """The items of an analysed document, as its recap lists them."""
+    return build_items(sheet, _read_chunks(sheet, chunks))
 
 
 def _read_chunks(sheet: SpecSheet, chunks: Sequence[Chunk]) -> Sequence[Chunk]:
