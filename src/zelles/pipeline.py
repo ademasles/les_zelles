@@ -38,6 +38,14 @@ from zelles.retrieval.index import DocumentIndex
 
 log = logging.getLogger(__name__)
 
+FAILED_GROUP = "LLM group "
+
+
+def failed_groups(warnings: list[str]) -> int:
+    """How many model calls of an analysis failed: their fields are missing."""
+    return sum(w.startswith(FAILED_GROUP) for w in warnings)
+
+
 Progress = Callable[[str, float, str], Awaitable[None]]
 
 
@@ -134,7 +142,7 @@ async def analyze(
             usage.add(outcome.usage)
             llm_reqs.extend(outcome.requirements)
             if outcome.error:
-                warnings.append(f"LLM group '{outcome.group}' failed: {outcome.error}")
+                warnings.append(f"{FAILED_GROUP}'{outcome.group}' failed: {outcome.error}")
         timings["llm"] = time.perf_counter() - t
 
     await progress("verify", 0.85, "Checking every value against the source")
