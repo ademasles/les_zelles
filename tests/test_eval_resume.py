@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 from typer.testing import CliRunner
@@ -41,6 +42,7 @@ async def test_resume_keeps_finished_sheets_and_reruns_failed_ones(
 
 
 def test_cli_resume_needs_a_predictions_folder() -> None:
-    result = CliRunner().invoke(app, ["eval", str(GOLDEN), "--resume"])
+    result = CliRunner().invoke(app, ["eval", str(GOLDEN), "--resume"], env={"COLUMNS": "200"})
     assert result.exit_code != 0
-    assert "--save-predictions" in result.output
+    # CI forces colour: ANSI codes split the option names
+    assert "--save-predictions" in re.sub(r"\x1b\[[0-9;]*m", "", result.output)
