@@ -76,8 +76,11 @@ class OpenAICompatibleLLM:
         max_output_tokens: int = 4096,
         price: Price | None = None,
         client: httpx.AsyncClient | None = None,
+        context_tokens: int | None = None,
     ) -> None:
         self.provider, self.model = provider, model
+        # The model's window when known: the extractor then reads a whole lot that fits.
+        self.context_tokens = context_tokens
         self.name = f"{provider}:{model}"
         self.base_url = (base_url or default_base_url(provider)).rstrip("/")
         env_key = PRESETS.get(provider, (None, None))[1]

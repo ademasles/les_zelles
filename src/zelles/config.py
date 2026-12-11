@@ -46,14 +46,19 @@ class Settings(BaseSettings):
     llm_api_key: SecretStr | None = Field(default=None, description="API key for cloud providers.")
     llm_timeout_s: float | None = Field(
         default=None,
-        description="Seconds to wait for one LLM reply. Defaults to 600 for local servers, "
-        "180 for cloud APIs.",
+        description="Seconds to wait for one LLM reply. Defaults to 600: a local GPU, or a "
+        "cloud model writing out a whole lot, can take minutes.",
     )
     llm_max_retries: int = 2
     llm_concurrency: int = Field(
         default=2, description="Parallel LLM calls. Use 1 for a single local GPU."
     )
     llm_max_output_tokens: int = 4096
+    llm_context_tokens: int | None = Field(
+        default=None,
+        description="The model's context window in tokens, when the provider does not "
+        "say it. Set it for a cloud model so it reads the whole joinery lot.",
+    )
     ollama_num_ctx: int = Field(
         default=6144,
         description="Context window requested from Ollama. Its own default is often 4096, "
@@ -80,6 +85,10 @@ class Settings(BaseSettings):
     joinery_focus: bool = Field(
         default=True,
         description="In a CCTP covering every trade, extract from the joinery lots only.",
+    )
+    rules_enabled: bool = Field(
+        default=True,
+        description="Run the rules engine. Turn it off only to measure a model on its own.",
     )
     recap_template: Path | None = Field(
         default=None,
