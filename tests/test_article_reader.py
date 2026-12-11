@@ -160,6 +160,47 @@ def test_contents_and_standards_lines_are_not_requirements() -> None:
     assert spans_to_requirements(chunk, reply) == []
 
 
+VARIED_ARTICLE = (
+    "Le présent lot comprend la pose des menuiseries extérieures et des entrées d'air. "
+    "Travaux conformes au NF DTU 99.9 et à la RE2020, accessibles PMR. "
+    "Profilés gamme Dupont 75 en châssis fixes et ouvrants à la française. "
+    "Double vitrage argon, vitrage retardateur d'effraction au rez-de-chaussée. "
+    "Entrées d'air hygroréglables. Pose en tunnel."
+)
+
+
+@pytest.mark.parametrize(
+    ("key", "spans", "kept"),
+    [
+        ("regulation", ["NF DTU 99.9", "RE2020", "PMR"], ["RE2020"]),
+        (
+            "profile_system",
+            ["châssis fixes", "ouvrants à la française", "gamme Dupont 75"],
+            ["gamme Dupont 75"],
+        ),
+        (
+            "glazing_type",
+            ["vitrage retardateur d'effraction", "Double vitrage argon"],
+            ["Double vitrage argon"],
+        ),
+        (
+            "air_inlets",
+            ["entrées d'air", "Entrées d'air hygroréglables"],
+            ["Entrées d'air hygroréglables"],
+        ),
+        (
+            "installation",
+            ["pose des menuiseries extérieures", "Pose en tunnel"],
+            ["Pose en tunnel"],
+        ),
+    ],
+)
+def test_a_span_must_name_a_value_of_its_field(key: str, spans: list[str], kept: list[str]) -> None:
+    """A standard's code, the field's bare name, or another field's value is left out."""
+    reqs = spans_to_requirements(_chunk(VARIED_ARTICLE), {key: spans})
+    assert [r.value for r in reqs] == kept
+
+
 async def test_only_articles_with_the_fields_vocabulary_are_read() -> None:
     model = FakePrompt(lambda article: {"hardware": ["crémone Dupont à 3 points"]})
     chunks = [
