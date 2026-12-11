@@ -39,24 +39,31 @@ A miss audit then showed why: of 53 held-out misses, 35 sat in a passage the rul
 
 Worth re-measuring when the rules plateau on new, unseen tenders, with a stronger model (14B local, or a cloud model where the documents may leave the machine), restricted to the fields that still miss. The gap-fill code was about 30 lines (`llm_mode = "gaps"`, commit `d0b0e4c`).
 
+## How much the model reads
+
+The extractor reads the joinery lot, or the whole CCTP when no joinery lot is found. When the model's context window is known and the lot fits, the lot goes whole into the system prompt, which the provider caches, and each call asks for a few fields: ten calls when the window holds 64k tokens or more, five otherwise. Anthropic models declare a 200k window; for another cloud model set `ZELLES_LLM_CONTEXT_TOKENS`. The first call runs alone so that it writes the cache and the others read it.
+
+When the window is unknown, only a document of up to about 24k characters is read whole. A longer one falls back to retrieval: each group gets its best passages, capped at about 14k characters, which is a small part of a long CCTP. Extraction has to be exhaustive, so retrieval is only the fallback for small local windows.
+
+`ZELLES_RULES_ENABLED=false` (or `zelles eval --no-rules`) runs the model alone, to measure what it finds without the rules.
+
 ## Cost per document
 
-The extractor makes 5 calls (one per field group) plus one for the summary. A short document (up to about 24k characters, roughly 6k tokens) goes whole into the system prompt, which is cached, so calls 2 to 5 read it at the cache rate. A longer CCTP is not sent whole: each group gets only its retrieved passages, capped at about 14k characters (roughly 4k tokens). So the cost per document stays nearly flat whatever the CCTP length, at about 30k input and 8k output tokens in total.
+Reading a 40-page lot whole is about 25k input tokens written once to the cache and read back nine times, about 10k tokens of task prompts, and about 15k output tokens over the ten calls. These are estimates; every analysis records its real token counts and cost in the spec sheet (`usage`).
 
-Order of magnitude with Anthropic pricing (USD per million tokens, October 2026):
-
-| Model | Input / output / cache read | Estimate per document |
+| Model | USD per million tokens: input / output / cache write / cache read | Estimate per 40-page lot |
 |---|---|---|
-| claude-haiku-5-5 | 0.10 / 0.50 / n.a. | about $0.01 |
-| claude-sonnet-5-5 | 2 / 10 / 0.20 | about $0.15 |
-| claude-opus-5-5 | 4 / 20 / 0.20 | about $0.30 |
+| claude-fable-5-2 | 8 / 40 / 10 / 0.20 | about $1.00 |
+| claude-opus-5-5 | 4 / 20 / 5 / 0.20 | about $0.50 |
+| claude-sonnet-5-5 | 2 / 10 / 2.50 / 0.10 | about $0.25 |
+| claude-haiku-5-5 | 0.10 / 0.50 / 0.125 / 0.01 | about $0.01 |
 | any local model | 0 | electricity only |
 
-These are estimates; every analysis records the real token counts and cost in the spec sheet (`usage`). Prices change: override them with `ZELLES_LLM_PRICE_INPUT_PER_MTOK` and `ZELLES_LLM_PRICE_OUTPUT_PER_MTOK`.
+Prices are [Anthropic's](https://platform.claude.com/docs/en/about-claude/pricing) as of December 2026. They change: override them with `ZELLES_LLM_PRICE_INPUT_PER_MTOK` and `ZELLES_LLM_PRICE_OUTPUT_PER_MTOK`.
 
 ## How a provider is called
 
 - **Ollama adapter:** uses the native `/api/chat` endpoint so it can set the context window (`ZELLES_OLLAMA_NUM_CTX`, default 6144, which keeps an 8B model fully on an 8 GB GPU; Ollama's own default is often 4096 and silently cuts the start of long prompts) and turn reasoning off (`ZELLES_OLLAMA_THINK=false`). Thinking models such as granite4 or qwen3 otherwise spend the whole output budget reasoning and return no JSON. Passages sent to the model are sized to fit the window.
-- **Timeouts:** 600 s per reply for local servers, 180 s for cloud APIs (`ZELLES_LLM_TIMEOUT_S`). A timeout is reported as such and not retried.
+- **Timeouts:** 600 s per reply (`ZELLES_LLM_TIMEOUT_S`): a local GPU, or a cloud model writing out the values of a whole lot, can take minutes. A timeout is reported as such and not retried.
 - **OpenAI-compatible adapter:** sends a JSON schema in `response_format`; falls back to `json_object` if the server rejects it (older llama.cpp or Ollama builds), then validates with Pydantic and asks once for a repair if needed. Retries with exponential backoff on 429 and 5xx.
 - **Anthropic adapter:** uses `messages.parse` with the Pydantic schema, marks the system prompt (instructions plus the document) with `cache_control`, enables server-side model fallbacks for the models that support them, and treats a `refusal` stop reason as an error instead of parsing it.

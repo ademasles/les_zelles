@@ -303,6 +303,9 @@ def evaluate(
             exists=True, file_okay=False, help="Score saved spec sheets: no model is run."
         ),
     ] = None,
+    rules: Annotated[
+        bool, typer.Option("--rules/--no-rules", help="Run the rules (off: the model alone).")
+    ] = True,
 ) -> None:
     """Score extraction against the golden set (per-field precision, recall, F1)."""
     from zelles.corpus.split import SEAL_FILE  # noqa: PLC0415
@@ -314,7 +317,7 @@ def evaluate(
         raise typer.BadParameter(
             "a sealed set never saves its values", param_hint="--save-predictions"
         )
-    settings = _settings(model, None)
+    settings = _settings(model, None).model_copy(update={"rules_enabled": rules})
     report = asyncio.run(
         run_eval(golden_dir, settings, save_to=save_predictions, predictions=predictions)
     )
@@ -350,6 +353,7 @@ def evaluate(
         console.print(
             f"scorer v{m.scorer_version} · code {m.git_commit or 'unknown'} · "
             f"keys {m.keys_sha256} ({m.cases} cases) · {m.model}"
+            + ("" if m.rules else " · rules off")
             + (f" · item keys {m.item_keys_sha256}" if m.item_keys_sha256 else "")
         )
     for label, p, r, f, (lo, hi) in (

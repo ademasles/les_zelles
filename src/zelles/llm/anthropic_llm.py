@@ -30,6 +30,7 @@ class AnthropicLLM:
         max_retries: int = 2,
         max_output_tokens: int = 4096,
         price: Price | None = None,
+        context_tokens: int = 200_000,
     ) -> None:
         try:
             import anthropic  # noqa: PLC0415
@@ -42,6 +43,8 @@ class AnthropicLLM:
             api_key=api_key, timeout=timeout_s, max_retries=max_retries
         )
         self.max_output_tokens = max_output_tokens
+        # Every current Claude model reads at least 200k tokens: a whole CCTP lot fits.
+        self.context_tokens = context_tokens
         self.price = price_for("anthropic", model, override=price)
 
     async def aclose(self) -> None:
@@ -92,7 +95,9 @@ class AnthropicLLM:
             cached_input_tokens=cached,
             seconds=time.perf_counter() - started,
         )
-        usage.cost_usd = cost_usd(self.price, input_tokens, usage.output_tokens, cached)
+        usage.cost_usd = cost_usd(
+            self.price, input_tokens, usage.output_tokens, cached, written=written
+        )
         parsed = getattr(response, "parsed_output", None) if schema is not None else None
         if schema is not None and parsed is None:
             raise LLMError(

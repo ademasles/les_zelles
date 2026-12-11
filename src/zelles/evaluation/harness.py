@@ -158,6 +158,7 @@ class RunManifest(BaseModel):
     predictions: str | None = Field(
         default=None, description="Folder of saved predictions scored, when no model ran."
     )
+    rules: bool = Field(default=True, description="Whether the rules engine ran.")
     started_at: datetime
 
 
@@ -623,6 +624,7 @@ async def run_eval(
         model=model,
         embedding_model=settings.embedding_model,
         predictions=str(predictions) if predictions is not None else None,
+        rules=settings.rules_enabled,
         started_at=started,
     )
     return EvalReport(
