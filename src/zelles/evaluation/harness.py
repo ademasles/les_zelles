@@ -140,6 +140,7 @@ class CaseReport(BaseModel):
     fields: dict[str, FieldCounts] = Field(default_factory=dict)
     rules: dict[str, RuleCounts] = Field(default_factory=dict)
     items: ItemCounts | None = Field(default=None, description="Against the case's item key.")
+    failed_groups: int = Field(default=0, description="Model calls that failed.")
 
 
 class RunManifest(BaseModel):
@@ -540,6 +541,16 @@ def load_sheet(folder: Path, case: str) -> SpecSheet:
     return SpecSheet.model_validate_json(saved.read_text(encoding="utf-8"))
 
 
+def finished_sheet(folder: Path, case: str) -> SpecSheet | None:
+    """A case's saved sheet if every model call behind it succeeded, else None."""
+    from zelles.pipeline import failed_groups  # noqa: PLC0415
+
+    if not (folder / f"{case}.json").exists():
+        return None
+    sheet = load_sheet(folder, case)
+    return None if failed_groups(sheet.warnings) else sheet
+
+
 def save_sheet(folder: Path, case: str, sheet: SpecSheet) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"{case}.json").write_text(sheet.model_dump_json(indent=2), encoding="utf-8")
@@ -551,14 +562,18 @@ async def run_eval(
     *,
     save_to: Path | None = None,
     predictions: Path | None = None,
+    resume: bool = False,
 ) -> EvalReport:
     """Run the pipeline on every case and score it.
 
     ``save_to`` writes each case's spec sheet as ``<case>.json``. ``predictions``
     scores sheets saved that way instead of running anything: no model is called.
+    ``resume`` keeps the sheets already in ``save_to`` whose model calls all
+    succeeded and runs only the other cases, so a free API with a daily quota
+    can finish a set over several days.
     """
     from zelles.evaluation.items import ITEMS_FILE, case_items  # noqa: PLC0415
-    from zelles.pipeline import analyze  # noqa: PLC0415
+    from zelles.pipeline import analyze, failed_groups  # noqa: PLC0415
 
     started = datetime.now(UTC)
     llm = None if predictions else create_llm(settings.llm_model, settings)
@@ -578,9 +593,12 @@ async def run_eval(
                 for e in json.loads((case_dir / "expected.json").read_text())["requirements"]
             ]
             analysis = None
+            sheet = None
             if predictions is not None:
                 sheet = load_sheet(predictions, case_dir.name)
-            else:
+            elif resume and save_to is not None:
+                sheet = finished_sheet(save_to, case_dir.name)
+            if sheet is None:
                 analysis = await analyze(
                     source.read_bytes(),
                     source.name,
@@ -594,6 +612,7 @@ async def run_eval(
                     save_sheet(save_to, case_dir.name, sheet)
             models.add(sheet.model)
             report = score_case(case_dir.name, sheet, expected)
+            report.failed_groups = failed_groups(sheet.warnings)
             report.items = await asyncio.to_thread(
                 case_items, case_dir, source, sheet, analysis.chunks if analysis else None, settings
             )
