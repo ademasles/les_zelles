@@ -85,3 +85,26 @@ canvas { width: 100%; background: var(--panel); border: 1px solid var(--line); b
   .sidebar { border-right: none; border-bottom: 1px solid var(--line); }
   .viewer { width: 100%; position: static; height: auto; }
 }
+.recap-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 6px; }
+.recap-bar .button { white-space: nowrap; }
+.recap-wrap { overflow: auto; max-height: 76vh; border: 1px solid var(--line); border-radius: 10px; }
+table.recap { width: max-content; min-width: 100%; border: none; border-radius: 0; font-size: 13px; }
+table.recap th, table.recap td { min-width: 200px; max-width: 300px; padding: 6px 8px; }
+table.recap .rowhead { position: sticky; left: 0; z-index: 1; min-width: 160px; background: var(--panel);
+  border-right: 1px solid var(--line); }
+table.recap thead th { position: sticky; top: 0; z-index: 2; background: var(--panel); color: var(--ink); }
+table.recap thead th.rowhead { z-index: 3; }
+table.recap tr.section th, table.recap tr.section td { background: var(--bg); font-size: 11.5px; text-transform: uppercase;
+  letter-spacing: .04em; color: var(--muted); padding-top: 10px; }
+.line { display: flex; gap: 4px; align-items: baseline; padding: 2px 4px; margin: 0 -4px 2px; border-radius: 6px; }
+.line .text { flex: 1; cursor: pointer; overflow-wrap: anywhere; }
+.line .acts { visibility: hidden; white-space: nowrap; }
+.line:hover .acts, .line:focus-within .acts { visibility: visible; }
+.line.edited { background: var(--warn-bg); }
+.line.added { background: var(--ok-bg); }
+.line.removed .text { text-decoration: line-through; color: var(--muted); }
+button.act, button.add { padding: 0 5px; border: none; background: none; color: var(--muted); font-size: 13px; }
+button.act:hover, button.add:hover { color: var(--accent); }
+button.add { visibility: hidden; display: block; height: 16px; line-height: 1; }
+table.recap td:hover button.add, button.add:focus { visibility: visible; }
+.line input, .adder input, .adder select { width: 100%; font-size: 13px; padding: 3px 6px; margin-top: 2px; }
