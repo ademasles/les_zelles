@@ -17,6 +17,7 @@ uv run zelles eval --predictions preds/    # score the saved sheets again, no mo
 evals/golden/<case>/
   cctp.md | cctp.pdf | cctp.docx   the source
   expected.json                     {"requirements": [{"field": "uw", "numeric": 1.3}, {"field": "frame_material", "value": "PVC"}, ...]}
+  items.json                        optional: the recap's items and the values each should show
 ```
 
 A prediction matches an expected requirement when the field is the same and either the number is equal (`numeric`) or the expected text appears, after folding wording variants (accents, case, plurals, "D.T.U. n°39" = "DTU 39"), in the predicted value (`value`). Since scorer v5 a curly apostrophe (’) folds to a straight one, so "bande d’étanchéité" matches "bande d'étanchéité".
@@ -40,6 +41,7 @@ Each report carries a **run manifest**: scorer version, code commit (marked `+di
 - **Grounded:** the share of predicted requirements whose quote was found in the source.
 - **Overlap:** for each value, the share of words it has in common with its key value (token F1 after folding), summed over a one-to-one pairing of value groups and key values, best pairs first. Divided by the number of value groups it is a precision, by the number of key values a recall. Numbers and AEV classes score 1 or 0. A value cut two words short keeps most of its credit where the strict score gives none, and a value that runs on past the key's words loses some where the strict score gives it all. Overlap tells whether a change brought value boundaries closer to the key's even when no match changed. The public case scores 0.72 on it (strict 0.87): its values are longer than its key.
 - **Per rule:** every value the rules find carries the name of its rule (`hardware.3`: the third hardware rule in `extraction/rules.py`), and the report counts each rule's value groups and how many were right under the strict scorer. A rule that mostly adds extras on train is the first one to fix or remove. Blind reports leave these counts out, since rules are tuned on train only.
+- **Items:** a case may carry an item key (`items.json`, written by the [annotation guide](annotation.md#item-keys)): the tender's joinery items, each with every value that applies to it. The recap's items are paired with the key's by article number, then plan mark, then title, and the values of each pair are matched one to one under the strict scorer. The report gives the items found, and the key values shown on their own item as a share of the key's (coverage) and of the values shown (pasteable, an automatic stand-in for the estimator's check). A right value on the wrong item counts as a miss and an extra. Item keys have their own hash in the manifest, so adding one leaves the value keys' hash alone. The public case finds 1 of its 3 items: the item book makes no item of a chapter ("2 Menuiseries PVC") once another heading names one (its shutters), and the shutters then inherit the windows' colours.
 - **Cost:** tokens and USD for the run.
 
 ## Current state

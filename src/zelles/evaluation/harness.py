@@ -28,6 +28,7 @@ later from them, so a costly model run is made once and re-scored with any score
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import random
@@ -93,6 +94,29 @@ class RuleCounts(BaseModel):
         return self.predicted - self.correct
 
 
+class ItemCounts(BaseModel):
+    """The recap's items and the values shown on each, against an item key."""
+
+    expected: int = 0
+    found: int = 0
+    predicted: int = 0
+    values_expected: int = 0
+    values_shown: int = Field(default=0, description="Value groups shown on the items found.")
+    values_found: int = Field(default=0, description="Key values shown on their own item.")
+
+    def add(self, other: ItemCounts) -> None:
+        for name in type(self).model_fields:
+            setattr(self, name, getattr(self, name) + getattr(other, name))
+
+    @property
+    def coverage(self) -> float:
+        return _ratio(self.values_found, self.values_expected)
+
+    @property
+    def pasteable(self) -> float:
+        return _ratio(self.values_found, self.values_shown)
+
+
 class CaseReport(BaseModel):
     name: str
     predicted: int
@@ -115,6 +139,7 @@ class CaseReport(BaseModel):
     extras: list[str] = Field(default_factory=list)
     fields: dict[str, FieldCounts] = Field(default_factory=dict)
     rules: dict[str, RuleCounts] = Field(default_factory=dict)
+    items: ItemCounts | None = Field(default=None, description="Against the case's item key.")
 
 
 class RunManifest(BaseModel):
@@ -127,6 +152,9 @@ class RunManifest(BaseModel):
     cases: int
     model: str
     embedding_model: str
+    item_keys_sha256: str | None = Field(
+        default=None, description="Hash of the cases' items.json, when any has one."
+    )
     predictions: str | None = Field(
         default=None, description="Folder of saved predictions scored, when no model ran."
     )
@@ -152,6 +180,9 @@ class EvalReport(BaseModel):
     fields: dict[str, FieldCounts] = Field(default_factory=dict)
     rules: dict[str, RuleCounts] = Field(
         default_factory=dict, description="Strict counts per rule, most extras first."
+    )
+    items: ItemCounts | None = Field(
+        default=None, description="Summed over the cases that have an item key."
     )
 
     def blinded(self) -> EvalReport:
@@ -396,6 +427,16 @@ def sum_rules(cases: Sequence[CaseReport]) -> dict[str, RuleCounts]:
     return dict(sorted(total.items(), key=lambda kv: (-kv[1].extras, kv[1].correct, kv[0])))
 
 
+def sum_items(cases: Sequence[CaseReport]) -> ItemCounts | None:
+    keyed = [c.items for c in cases if c.items is not None]
+    if not keyed:
+        return None
+    total = ItemCounts()
+    for counts in keyed:
+        total.add(counts)
+    return total
+
+
 def sum_fields(cases: Sequence[CaseReport]) -> dict[str, FieldCounts]:
     total: dict[str, FieldCounts] = {}
     for case in cases:
@@ -516,12 +557,14 @@ async def run_eval(
     ``save_to`` writes each case's spec sheet as ``<case>.json``. ``predictions``
     scores sheets saved that way instead of running anything: no model is called.
     """
+    from zelles.evaluation.items import ITEMS_FILE, case_items  # noqa: PLC0415
     from zelles.pipeline import analyze  # noqa: PLC0415
 
     started = datetime.now(UTC)
     llm = None if predictions else create_llm(settings.llm_model, settings)
     embedder = None if predictions else create_embedder(settings.embedding_model, settings)
     key_files: list[Path] = []
+    item_files: list[Path] = []
     cases: list[CaseReport] = []
     models: set[str] = set()
     try:
@@ -534,6 +577,7 @@ async def run_eval(
                 Expected.model_validate(e)
                 for e in json.loads((case_dir / "expected.json").read_text())["requirements"]
             ]
+            analysis = None
             if predictions is not None:
                 sheet = load_sheet(predictions, case_dir.name)
             else:
@@ -549,7 +593,13 @@ async def run_eval(
                 if save_to is not None:
                     save_sheet(save_to, case_dir.name, sheet)
             models.add(sheet.model)
-            cases.append(score_case(case_dir.name, sheet, expected))
+            report = score_case(case_dir.name, sheet, expected)
+            report.items = await asyncio.to_thread(
+                case_items, case_dir, source, sheet, analysis.chunks if analysis else None, settings
+            )
+            if report.items is not None:
+                item_files.append(case_dir / ITEMS_FILE)
+            cases.append(report)
     finally:
         if llm is not None:
             await llm.aclose()
@@ -568,6 +618,7 @@ async def run_eval(
         package_version=__version__,
         git_commit=git_commit(),
         keys_sha256=keys_digest(key_files),
+        item_keys_sha256=keys_digest(item_files) if item_files else None,
         cases=len(cases),
         model=model,
         embedding_model=settings.embedding_model,
@@ -592,4 +643,5 @@ async def run_eval(
         misses=all_misses,
         fields=sum_fields(cases),
         rules=sum_rules(cases),
+        items=sum_items(cases),
     )

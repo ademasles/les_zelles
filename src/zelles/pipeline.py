@@ -62,6 +62,18 @@ def document_id_for(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()[:16]
 
 
+def read_chunks(data: bytes, filename: str, settings: Settings) -> list[Chunk]:
+    """Parse and split a document as ``analyze`` does, without extracting anything."""
+    document, _ = parse_document(
+        data,
+        filename,
+        parser=settings.parser,
+        ocr=settings.ocr_enabled,
+        ocr_language=settings.ocr_language,
+    )
+    return chunk_document(document, max_chars=settings.chunk_max_chars)
+
+
 async def analyze(
     data: bytes,
     filename: str,

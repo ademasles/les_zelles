@@ -31,6 +31,7 @@ is applied to **every** split at once, with a note in the change log at the end.
 <split>/<idweb>/
   cctp.pdf | cctp.docx | cctp.md      the joinery CCTP, as downloaded
   expected.json                       {"description": "...", "requirements": [...]}
+  items.json                          optional: the recap's items (see Item keys)
   NOTES.md                            optional: doubts, pages read, time spent
 ```
 
@@ -212,7 +213,39 @@ Settled while keying the 12 train tenders. Each one is now a rule.
    seeing the first. Agreement under the strict scorer is reported with the
    corpus; a field below 0.8 means this guide needs a clearer rule for it.
 
+## Item keys
+
+An item key says what each column of the recap should show. It is written for
+the recap test set (five train tenders) and for any tender whose recap is checked.
+
+```
+<split>/<idweb>/items.json
+{"description": "...", "items": [
+  {"heading": "3.2 Fenêtres PVC", "codes": ["F1", "F2"],
+   "values": [{"field": "uw", "numeric": 1.3}, {"field": "frame_material", "value": "PVC"}]}
+]}
+```
+
+1. **One item per heading that describes one kind of joinery:** a window
+   type, a door, a curtain wall or glazed screen, a shutter. A heading that
+   only groups types described under it is not an item; its types are. A
+   chapter that describes its works with no heading per type ("2 Menuiseries
+   PVC - logements") is one item.
+2. **`heading`** is the heading as the tender writes it, number first;
+   `codes` are its plan marks when the tender gives them.
+3. **Every value that applies to the item,** written as in `expected.json`:
+   the values of its own article, and the general clauses of its chapter or
+   lot that bind it. A general clause binds unless the item's own article
+   replaces it (another Uw, another colour) or the clause is about another
+   kind of item (a door closer binds doors, not windows).
+4. **Standards, certifications and regulations are left out:** they bind the
+   whole tender and stay in `expected.json`.
+5. **From the CCTP alone,** as for validation keys: the annotator never sees
+   the recap the tool drafts.
+
 ## Change log
+
+- **2026-12-11:** item keys (`items.json`) for the recap test set.
 
 - **2026-11-24:** the validation annotator's doubts settled (certification
   classes, partial thermal values, drives, thresholds, one value in two
