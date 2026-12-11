@@ -283,6 +283,7 @@ def mcp(model: ModelOpt = None) -> None:
 @app.command("eval")
 def evaluate(
     golden_dir: Annotated[Path, typer.Argument(file_okay=False)] = Path("evals/golden"),
+    *,
     model: ModelOpt = None,
     min_f1: Annotated[float, typer.Option(help="Fail (exit 1) below this strict micro F1")] = 0.0,
     blind: Annotated[
@@ -292,14 +293,31 @@ def evaluate(
     json_out: Annotated[
         Path | None, typer.Option("--json", help="Also write the full report as JSON.")
     ] = None,
+    save_predictions: Annotated[
+        Path | None,
+        typer.Option(help="Write each case's spec sheet to this folder, to score it again."),
+    ] = None,
+    predictions: Annotated[
+        Path | None,
+        typer.Option(
+            exists=True, file_okay=False, help="Score saved spec sheets: no model is run."
+        ),
+    ] = None,
 ) -> None:
     """Score extraction against the golden set (per-field precision, recall, F1)."""
     from zelles.corpus.split import SEAL_FILE  # noqa: PLC0415
     from zelles.evaluation.harness import run_eval  # noqa: PLC0415
 
-    settings = _settings(model, None)
-    report = asyncio.run(run_eval(golden_dir, settings))
     sealed = (golden_dir / SEAL_FILE).exists()
+    if sealed and save_predictions is not None:
+        # Saved sheets hold the values; a sealed set only ever gives counts.
+        raise typer.BadParameter(
+            "a sealed set never saves its values", param_hint="--save-predictions"
+        )
+    settings = _settings(model, None)
+    report = asyncio.run(
+        run_eval(golden_dir, settings, save_to=save_predictions, predictions=predictions)
+    )
     if sealed:
         # A sealed test set only ever reports counts, and every look is logged:
         # the number of looks is part of the result.
@@ -346,6 +364,10 @@ def evaluate(
         console.print(
             f"micro F1 {label:<7} {f:.3f} (95% CI {lo:.3f}-{hi:.3f}) · P {p:.3f} · R {r:.3f}"
         )
+    console.print(
+        f"overlap F1       {report.overlap_f1:.3f} (words shared with the key) · "
+        f"P {report.overlap_precision:.3f} · R {report.overlap_recall:.3f}"
+    )
     fields = Table(title="Strict errors by field")
     for col in ("Field", "Expected", "Missed", "Predicted", "Extra"):
         fields.add_column(col)

@@ -7,6 +7,8 @@ uv run zelles eval                         # rules only
 uv run zelles eval -m ollama:qwen3:8b      # with a model
 uv run zelles eval --min-f1 0.85           # exit 1 below this strict F1 (used in CI)
 uv run zelles eval --blind --json r.json   # counts only, for a held-out set
+uv run zelles eval -m anthropic:claude-fable-5-2 --save-predictions preds/  # keep each sheet
+uv run zelles eval --predictions preds/    # score the saved sheets again, no model call
 ```
 
 ## A golden case
@@ -29,11 +31,14 @@ The **strict** score, the headline, looks at the extracted value only. The **len
 
 Each report carries a **run manifest**: scorer version, code commit (marked `+dirty` when modified), a hash of the answer keys, the model and the start time. Two scores are comparable only when the scorer version and the key hash are the same.
 
+**Saved predictions.** `--save-predictions DIR` writes each case's spec sheet to `DIR/<case>.json`, and `--predictions DIR` scores those sheets instead of running the pipeline. A paid model run can then be scored again under a later scorer or a corrected key without calling the model again; the manifest records the folder. A case with no saved sheet is an error, not a skipped case. A sealed set never saves its sheets, since they hold its values.
+
 ## Metrics
 
 - **Precision, recall, F1** per case and micro-averaged, strict and lenient, with misses and extras per field.
 - **95 % interval** of micro F1, by bootstrap over cases. Tenders are the unit of evidence, so with three held-out tenders the interval is wide; a change inside it is not a measured improvement.
 - **Grounded:** the share of predicted requirements whose quote was found in the source.
+- **Overlap:** for each value, the share of words it has in common with its key value (token F1 after folding), summed over a one-to-one pairing of value groups and key values, best pairs first. Divided by the number of value groups it is a precision, by the number of key values a recall. Numbers and AEV classes score 1 or 0. A value cut two words short keeps most of its credit where the strict score gives none, and a value that runs on past the key's words loses some where the strict score gives it all. Overlap tells whether a change brought value boundaries closer to the key's even when no match changed. The public case scores 0.72 on it (strict 0.87): its values are longer than its key.
 - **Per rule:** every value the rules find carries the name of its rule (`hardware.3`: the third hardware rule in `extraction/rules.py`), and the report counts each rule's value groups and how many were right under the strict scorer. A rule that mostly adds extras on train is the first one to fix or remove. Blind reports leave these counts out, since rules are tuned on train only.
 - **Cost:** tokens and USD for the run.
 

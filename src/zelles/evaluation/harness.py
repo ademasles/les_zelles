@@ -15,6 +15,15 @@ credits a correct line whose extracted value is garbled. The strict one looks
 at the extracted value only: it is what an estimator reads in the sheet.
 Micro F1 comes with a 95 % bootstrap interval over cases (tenders), so a
 change smaller than the interval is noise.
+
+A third score, overlap, gives partial credit: each expected value is paired with
+at most one predicted value, and the pair scores the share of words they have in
+common (token F1). A value cut too short or running on too long scores between 0
+and 1, where the strict score gives 0 or 1. It measures how well values are
+bounded, apart from whether they are found.
+
+A run can save its predictions (one spec sheet per case) and be scored again
+later from them, so a costly model run is made once and re-scored with any scorer.
 """
 
 from __future__ import annotations
@@ -23,6 +32,7 @@ import hashlib
 import json
 import random
 import subprocess
+from collections import Counter
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -31,7 +41,7 @@ from pydantic import BaseModel, Field
 
 from zelles import __version__
 from zelles.config import Settings
-from zelles.domain.spec import Requirement, SpecField
+from zelles.domain.spec import Requirement, SpecField, SpecSheet
 from zelles.domain.validators import parse_aev
 from zelles.llm.registry import create_embedder, create_llm
 from zelles.retrieval.text import comparable
@@ -100,6 +110,7 @@ class CaseReport(BaseModel):
     grounded_rate: float
     cost_usd: float | None
     seconds: float
+    overlap: float = Field(default=0.0, description="Sum of token F1 over paired values.")
     misses: list[str] = Field(default_factory=list)
     extras: list[str] = Field(default_factory=list)
     fields: dict[str, FieldCounts] = Field(default_factory=dict)
@@ -116,6 +127,9 @@ class RunManifest(BaseModel):
     cases: int
     model: str
     embedding_model: str
+    predictions: str | None = Field(
+        default=None, description="Folder of saved predictions scored, when no model ran."
+    )
     started_at: datetime
 
 
@@ -131,6 +145,9 @@ class EvalReport(BaseModel):
     strict_recall: float
     strict_f1: float
     strict_f1_ci: tuple[float, float]
+    overlap_precision: float = 0.0
+    overlap_recall: float = 0.0
+    overlap_f1: float = 0.0
     misses: list[str]
     fields: dict[str, FieldCounts] = Field(default_factory=dict)
     rules: dict[str, RuleCounts] = Field(
@@ -283,6 +300,61 @@ def score(
     return len(pairs), misses, extras, len(groups)
 
 
+def _words(text: str) -> Counter[str]:
+    return Counter(_comparable(text).split())
+
+
+def overlap(pred: Requirement, exp: Expected) -> float:
+    """Share of words a predicted value has in common with an expected one (token F1).
+
+    A number, an AEV class or a value equal after folding scores 1.
+    """
+    if pred.field != exp.field:
+        return 0.0
+    if exp.numeric is not None or exp.field == SpecField.AEV:
+        if matches(pred, exp, strict=True):
+            return 1.0
+        if exp.numeric is not None:
+            return 0.0
+    if exp.value is None:
+        return 0.0
+    want, got = _words(exp.value), _words(pred.value)
+    common = sum((want & got).values())
+    if not common:
+        return 0.0
+    precision, recall = common / sum(got.values()), common / sum(want.values())
+    return 2 * precision * recall / (precision + recall)
+
+
+def overlap_score(predicted: list[Requirement], expected: list[Expected]) -> float:
+    """Sum of token F1 over a one-to-one pairing of value groups and expected values.
+
+    Pairs are taken best first, so each expected value keeps the closest prediction
+    left. Divided by the number of value groups it is a precision, by the number of
+    expected values a recall.
+    """
+    groups = group_predictions(predicted)
+    pairs = sorted(
+        (
+            (score, -g, -e)
+            for g, group in enumerate(groups)
+            for e, exp in enumerate(expected)
+            if (score := max(overlap(p, exp) for p in group)) > 0
+        ),
+        reverse=True,
+    )
+    used_groups: set[int] = set()
+    used_expected: set[int] = set()
+    total = 0.0
+    for score, g, e in pairs:
+        if -g in used_groups or -e in used_expected:
+            continue
+        used_groups.add(-g)
+        used_expected.add(-e)
+        total += score
+    return total
+
+
 def field_counts(predicted: list[Requirement], expected: list[Expected]) -> dict[str, FieldCounts]:
     """Strict per-field counts: where recall is lost and where noise comes from."""
     groups = group_predictions(predicted)
@@ -349,6 +421,16 @@ def micro_f1(cases: Sequence[CaseReport], *, strict: bool = False) -> tuple[floa
     return precision, recall, _f1(precision, recall)
 
 
+def micro_overlap(cases: Sequence[CaseReport]) -> tuple[float, float, float]:
+    """Micro overlap precision, recall and F1 from summed token F1."""
+    total = sum(c.overlap for c in cases)
+    predicted = sum(c.predicted for c in cases)
+    expected = sum(c.expected for c in cases)
+    precision = total / predicted if predicted else 0.0
+    recall = total / expected if expected else 0.0
+    return precision, recall, _f1(precision, recall)
+
+
 def bootstrap_f1(
     cases: Sequence[CaseReport],
     *,
@@ -370,15 +452,78 @@ def bootstrap_f1(
     return scores[int(0.025 * (samples - 1))], scores[int(0.975 * (samples - 1))]
 
 
-async def run_eval(golden_dir: Path, settings: Settings) -> EvalReport:
+def score_case(name: str, sheet: SpecSheet, expected: list[Expected]) -> CaseReport:
+    """Score one tender's spec sheet against its answer key."""
+    predicted = sheet.requirements
+    tp, misses, extras, scored = score(predicted, expected)
+    strict_tp, _, strict_extras, _ = score(predicted, expected, strict=True)
+    correct_preds = scored - len(extras)
+    strict_correct = scored - len(strict_extras)
+    precision = _ratio(correct_preds, scored)
+    recall = _ratio(tp, len(expected))
+    strict_precision = _ratio(strict_correct, scored)
+    strict_recall = _ratio(strict_tp, len(expected))
+    grounded = (
+        sum(1 for p in predicted if p.status == "verified") / len(predicted) if predicted else 0.0
+    )
+    return CaseReport(
+        name=name,
+        predicted=scored,
+        expected=len(expected),
+        true_positives=tp,
+        correct_predictions=correct_preds,
+        strict_true_positives=strict_tp,
+        strict_correct_predictions=strict_correct,
+        precision=precision,
+        recall=recall,
+        f1=_f1(precision, recall),
+        strict_precision=strict_precision,
+        strict_recall=strict_recall,
+        strict_f1=_f1(strict_precision, strict_recall),
+        grounded_rate=grounded,
+        cost_usd=sheet.usage.cost_usd,
+        seconds=sheet.usage.seconds,
+        overlap=overlap_score(predicted, expected),
+        misses=[f"{name}: {m.field.value} = {m.value or m.numeric}" for m in misses],
+        extras=[f"{e.field.value} = {e.value}" for e in extras],
+        fields=field_counts(predicted, expected),
+        rules=rule_counts(predicted, expected),
+    )
+
+
+def load_sheet(folder: Path, case: str) -> SpecSheet:
+    """A case's saved spec sheet; a missing one is an error, never a skipped case."""
+    saved = folder / f"{case}.json"
+    if not saved.exists():
+        raise FileNotFoundError(f"no saved predictions for case {case} in {folder}")
+    return SpecSheet.model_validate_json(saved.read_text(encoding="utf-8"))
+
+
+def save_sheet(folder: Path, case: str, sheet: SpecSheet) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{case}.json").write_text(sheet.model_dump_json(indent=2), encoding="utf-8")
+
+
+async def run_eval(
+    golden_dir: Path,
+    settings: Settings,
+    *,
+    save_to: Path | None = None,
+    predictions: Path | None = None,
+) -> EvalReport:
+    """Run the pipeline on every case and score it.
+
+    ``save_to`` writes each case's spec sheet as ``<case>.json``. ``predictions``
+    scores sheets saved that way instead of running anything: no model is called.
+    """
     from zelles.pipeline import analyze  # noqa: PLC0415
 
     started = datetime.now(UTC)
-    llm = create_llm(settings.llm_model, settings)
-    embedder = create_embedder(settings.embedding_model, settings)
+    llm = None if predictions else create_llm(settings.llm_model, settings)
+    embedder = None if predictions else create_embedder(settings.embedding_model, settings)
     key_files: list[Path] = []
     cases: list[CaseReport] = []
-    all_misses: list[str] = []
+    models: set[str] = set()
     try:
         for case_dir in sorted(p for p in golden_dir.iterdir() if p.is_dir()):  # noqa: ASYNC240
             source = next((case_dir / n for n in SOURCE_NAMES if (case_dir / n).exists()), None)
@@ -389,64 +534,35 @@ async def run_eval(golden_dir: Path, settings: Settings) -> EvalReport:
                 Expected.model_validate(e)
                 for e in json.loads((case_dir / "expected.json").read_text())["requirements"]
             ]
-            analysis = await analyze(
-                source.read_bytes(),
-                source.name,
-                settings=settings,
-                llm=llm,
-                embedder=embedder,
-                summarize=False,
-            )
-            predicted = analysis.sheet.requirements
-            tp, misses, extras, scored = score(predicted, expected)
-            strict_tp, _, strict_extras, _ = score(predicted, expected, strict=True)
-            correct_preds = scored - len(extras)
-            strict_correct = scored - len(strict_extras)
-            precision = _ratio(correct_preds, scored)
-            recall = _ratio(tp, len(expected))
-            strict_precision = _ratio(strict_correct, scored)
-            strict_recall = _ratio(strict_tp, len(expected))
-            grounded = (
-                sum(1 for p in predicted if p.status == "verified") / len(predicted)
-                if predicted
-                else 0.0
-            )
-            miss_labels = [
-                f"{case_dir.name}: {m.field.value} = {m.value or m.numeric}" for m in misses
-            ]
-            cases.append(
-                CaseReport(
-                    name=case_dir.name,
-                    predicted=scored,
-                    expected=len(expected),
-                    true_positives=tp,
-                    correct_predictions=correct_preds,
-                    strict_true_positives=strict_tp,
-                    strict_correct_predictions=strict_correct,
-                    precision=precision,
-                    recall=recall,
-                    f1=_f1(precision, recall),
-                    strict_precision=strict_precision,
-                    strict_recall=strict_recall,
-                    strict_f1=_f1(strict_precision, strict_recall),
-                    grounded_rate=grounded,
-                    cost_usd=analysis.sheet.usage.cost_usd,
-                    seconds=analysis.timings.get("total", 0.0),
-                    misses=miss_labels,
-                    extras=[f"{e.field.value} = {e.value}" for e in extras],
-                    fields=field_counts(predicted, expected),
-                    rules=rule_counts(predicted, expected),
+            if predictions is not None:
+                sheet = load_sheet(predictions, case_dir.name)
+            else:
+                analysis = await analyze(
+                    source.read_bytes(),
+                    source.name,
+                    settings=settings,
+                    llm=llm,
+                    embedder=embedder,
+                    summarize=False,
                 )
-            )
-            all_misses += miss_labels
+                sheet = analysis.sheet
+                if save_to is not None:
+                    save_sheet(save_to, case_dir.name, sheet)
+            models.add(sheet.model)
+            cases.append(score_case(case_dir.name, sheet, expected))
     finally:
         if llm is not None:
             await llm.aclose()
         if embedder is not None:
             await embedder.aclose()
+    all_misses = [miss for case in cases for miss in case.misses]
     precision_all, recall_all, f1_all = micro_f1(cases)
     strict_p, strict_r, strict_f = micro_f1(cases, strict=True)
-    model = llm.name if llm else "rules"
+    overlap_p, overlap_r, overlap_f = micro_overlap(cases)
+    if predictions is not None:
+        model = " + ".join(sorted(models)) or "none"
+    else:
+        model = llm.name if llm else "rules"
     manifest = RunManifest(
         scorer_version=SCORER_VERSION,
         package_version=__version__,
@@ -455,6 +571,7 @@ async def run_eval(golden_dir: Path, settings: Settings) -> EvalReport:
         cases=len(cases),
         model=model,
         embedding_model=settings.embedding_model,
+        predictions=str(predictions) if predictions is not None else None,
         started_at=started,
     )
     return EvalReport(
@@ -469,6 +586,9 @@ async def run_eval(golden_dir: Path, settings: Settings) -> EvalReport:
         strict_recall=strict_r,
         strict_f1=strict_f,
         strict_f1_ci=bootstrap_f1(cases, strict=True),
+        overlap_precision=overlap_p,
+        overlap_recall=overlap_r,
+        overlap_f1=overlap_f,
         misses=all_misses,
         fields=sum_fields(cases),
         rules=sum_rules(cases),
