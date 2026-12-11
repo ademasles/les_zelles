@@ -54,6 +54,11 @@ class Settings(BaseSettings):
         default=2, description="Parallel LLM calls. Use 1 for a single local GPU."
     )
     llm_max_output_tokens: int = 4096
+    llm_effort: Literal["low", "medium", "high", "xhigh", "max"] | None = Field(
+        default=None,
+        description="Anthropic only: how much the model thinks before it answers. Unset: "
+        "the model's own default. Thinking is billed as output.",
+    )
     llm_context_tokens: int | None = Field(
         default=None,
         description="The model's context window in tokens, when the provider does not "

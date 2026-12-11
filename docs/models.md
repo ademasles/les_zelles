@@ -49,15 +49,17 @@ When the window is unknown, only a document of up to about 24k characters is rea
 
 ## Cost per document
 
-Reading a 40-page lot whole is about 25k input tokens written once to the cache and read back nine times, about 10k tokens of task prompts, and about 15k output tokens over the ten calls. These are estimates; every analysis records its real token counts and cost in the spec sheet (`usage`).
+Reading a 40-page lot whole is about 25k input tokens written once to the cache and read back nine times, about 10k tokens of task prompts, and about 15k tokens of answers over the ten calls. Current Claude models also think before they answer, and thinking is billed as output: at the model's default effort it can add as much again, so the estimates are ranges. Every analysis records its real token counts and cost in the spec sheet (`usage`): measure one tender before a large run.
 
 | Model | USD per million tokens: input / output / cache write / cache read | Estimate per 40-page lot |
 |---|---|---|
-| claude-fable-5-2 | 8 / 40 / 10 / 0.20 | about $1.00 |
-| claude-opus-5-5 | 4 / 20 / 5 / 0.20 | about $0.50 |
-| claude-sonnet-5-5 | 2 / 10 / 2.50 / 0.10 | about $0.25 |
-| claude-haiku-5-5 | 0.10 / 0.50 / 0.125 / 0.01 | about $0.01 |
+| claude-fable-5-2 | 8 / 40 / 10 / 0.20 | $1.00 to $2.00 |
+| claude-opus-5-5 | 4 / 20 / 5 / 0.20 | $0.50 to $1.00 |
+| claude-sonnet-5-5 | 2 / 10 / 2.50 / 0.10 | $0.25 to $0.50 |
+| claude-haiku-5-5 | 0.10 / 0.50 / 0.125 / 0.01 | about $0.02 |
 | any local model | 0 | electricity only |
+
+`ZELLES_LLM_EFFORT` (`low` to `max`) sets how much an Anthropic model thinks; unset keeps the model's default.
 
 Prices are [Anthropic's](https://platform.claude.com/docs/en/about-claude/pricing) as of December 2026. They change: override them with `ZELLES_LLM_PRICE_INPUT_PER_MTOK` and `ZELLES_LLM_PRICE_OUTPUT_PER_MTOK`.
 
@@ -66,4 +68,4 @@ Prices are [Anthropic's](https://platform.claude.com/docs/en/about-claude/pricin
 - **Ollama adapter:** uses the native `/api/chat` endpoint so it can set the context window (`ZELLES_OLLAMA_NUM_CTX`, default 6144, which keeps an 8B model fully on an 8 GB GPU; Ollama's own default is often 4096 and silently cuts the start of long prompts) and turn reasoning off (`ZELLES_OLLAMA_THINK=false`). Thinking models such as granite4 or qwen3 otherwise spend the whole output budget reasoning and return no JSON. Passages sent to the model are sized to fit the window.
 - **Timeouts:** 600 s per reply (`ZELLES_LLM_TIMEOUT_S`): a local GPU, or a cloud model writing out the values of a whole lot, can take minutes. A timeout is reported as such and not retried.
 - **OpenAI-compatible adapter:** sends a JSON schema in `response_format`; falls back to `json_object` if the server rejects it (older llama.cpp or Ollama builds), then validates with Pydantic and asks once for a repair if needed. Retries with exponential backoff on 429 and 5xx.
-- **Anthropic adapter:** uses `messages.parse` with the Pydantic schema, marks the system prompt (instructions plus the document) with `cache_control`, enables server-side model fallbacks for the models that support them, and treats a `refusal` stop reason as an error instead of parsing it.
+- **Anthropic adapter:** streams structured answers with the Pydantic schema as `output_format` and a 64k-token cap: current models think before they answer, and only the tokens written are billed or rate-limited. It marks the system prompt (instructions plus the document) with `cache_control`, sends `output_config.effort` when `ZELLES_LLM_EFFORT` is set, enables server-side model fallbacks for the models that support them, and treats a `refusal`, or an answer that does not parse, as a failed group instead of stopping the analysis.
