@@ -100,6 +100,10 @@ class RunManifest(BaseModel):
     cases: int
     model: str
     embedding_model: str
+    reader: str | None = Field(
+        default=None,
+        description="How the model read: 'groups', or 'articles' with the examples' hash.",
+    )
     started_at: datetime
 
 
@@ -323,6 +327,19 @@ def bootstrap_f1(
     return scores[int(0.025 * (samples - 1))], scores[int(0.975 * (samples - 1))]
 
 
+def reader_label(settings: Settings) -> str:
+    """'groups', or 'articles' with its fields and the hash of its examples file."""
+    if settings.llm_reader == "groups":
+        return "groups"
+    label = "articles"
+    if settings.reader_fields:
+        label += f" ({settings.reader_fields})"
+    if settings.reader_examples:
+        digest = hashlib.sha256(settings.reader_examples.read_bytes()).hexdigest()[:16]
+        label += f", examples {digest}"
+    return label
+
+
 async def run_eval(golden_dir: Path, settings: Settings) -> EvalReport:
     from zelles.pipeline import analyze  # noqa: PLC0415
 
@@ -407,6 +424,7 @@ async def run_eval(golden_dir: Path, settings: Settings) -> EvalReport:
         cases=len(cases),
         model=model,
         embedding_model=settings.embedding_model,
+        reader=reader_label(settings) if llm else None,
         started_at=started,
     )
     return EvalReport(

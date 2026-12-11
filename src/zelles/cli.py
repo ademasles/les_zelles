@@ -489,3 +489,68 @@ def corpus_manifest(
         writer.writerows(rows)
     ok = sum(r["status"] == "ok" for r in rows)
     console.print(f"{ok}/{len(rows)} with a joinery CCTP → {out}")
+
+
+@corpus.command("examples")
+def corpus_examples(
+    train_dir: Annotated[Path, typer.Argument(exists=True, file_okay=False)],
+    out: Annotated[
+        Path, typer.Option("--out", "-o", help="Examples to write (JSON), outside any repository")
+    ] = Path("reader_examples.json"),
+    count: Annotated[int, typer.Option(help="How many examples to pick")] = 4,
+    max_chars: Annotated[int, typer.Option(help="Longest article to use")] = 1200,
+) -> None:
+    """Pick worked examples for the article reader from keyed train tenders.
+
+    An example shows the reader an article and the values its key gives for the
+    free-text fields. Only train tenders may give one: an example from a
+    validation or test tender would put its key into the prompt that it scores.
+    """
+    from zelles.corpus.split import SEAL_FILE  # noqa: PLC0415
+    from zelles.domain.spec import SpecField  # noqa: PLC0415
+    from zelles.evaluation.harness import SOURCE_NAMES, Expected  # noqa: PLC0415
+    from zelles.extraction.article_reader import (  # noqa: PLC0415
+        EXAMPLES,
+        Example,
+        example_candidates,
+        pick_examples,
+    )
+    from zelles.extraction.scope import focus_on_joinery  # noqa: PLC0415
+    from zelles.ingest.chunking import chunk_document  # noqa: PLC0415
+    from zelles.ingest.parsers import parse_document  # noqa: PLC0415
+
+    if {"validation", "test"} & set(train_dir.resolve().parts) or (train_dir / SEAL_FILE).exists():
+        raise typer.BadParameter("examples come from train tenders only", param_hint="TRAIN_DIR")
+    settings = _settings(None, None)
+    candidates: list[Example] = []
+    cases = 0
+    for case_dir in sorted(p for p in train_dir.iterdir() if p.is_dir()):
+        source = next((case_dir / n for n in SOURCE_NAMES if (case_dir / n).exists()), None)
+        key_file = case_dir / "expected.json"
+        if source is None or not key_file.exists():
+            continue
+        cases += 1
+        key: dict[SpecField, list[str]] = {}
+        for entry in json.loads(key_file.read_text(encoding="utf-8"))["requirements"]:
+            expected = Expected.model_validate(entry)
+            if expected.value:
+                key.setdefault(expected.field, []).append(expected.value)
+        document, _ = parse_document(
+            source.read_bytes(),
+            source.name,
+            parser=settings.parser,
+            ocr=settings.ocr_enabled,
+            ocr_language=settings.ocr_language,
+        )
+        chunks = chunk_document(document, max_chars=settings.chunk_max_chars)
+        if settings.joinery_focus:
+            chunks = focus_on_joinery(chunks).chunks
+        candidates += example_candidates(case_dir.name, chunks, key, max_chars=max_chars)
+    chosen = pick_examples(candidates, count)
+    out.write_bytes(EXAMPLES.dump_json(chosen, indent=2))
+    fields = sorted({k for e in chosen for k, values in e.output.items() if values})
+    console.print(
+        f"{len(candidates)} candidate articles in {cases} tenders; "
+        f"{len(chosen)} examples from {len({e.case for e in chosen})} tenders → {out}"
+    )
+    console.print(f"fields shown: {', '.join(fields) or 'none'}")

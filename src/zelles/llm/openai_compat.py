@@ -4,6 +4,8 @@ Covers local runtimes (Ollama, llama.cpp server, vLLM, LM Studio) and cloud
 APIs (OpenAI, Mistral, Gemini's OpenAI endpoint, OpenRouter). Structured output
 uses JSON-schema constrained decoding when the server supports it, falls back
 to JSON mode, and always validates with Pydantic, with one repair round-trip.
+``generate`` sends a prompt already written in the model's own format to the
+completions endpoint, for models whose input the chat API cannot express.
 """
 
 from __future__ import annotations
@@ -14,6 +16,7 @@ import logging
 import os
 import re
 import time
+from collections.abc import Sequence
 from typing import Any
 
 import httpx
@@ -97,8 +100,12 @@ class OpenAICompatibleLLM:
     def chat_url(self) -> str:
         return f"{self.base_url}/chat/completions"
 
-    async def _post(self, payload: dict[str, Any]) -> dict[str, Any]:
-        url = self.chat_url
+    @property
+    def completion_url(self) -> str:
+        return f"{self.base_url}/completions"
+
+    async def _post(self, payload: dict[str, Any], url: str | None = None) -> dict[str, Any]:
+        url = url or self.chat_url
         delay = 1.0
         for attempt in range(self.max_retries + 1):
             try:
@@ -172,6 +179,32 @@ class OpenAICompatibleLLM:
             usage.seconds = time.perf_counter() - started
             return Completion(text=text, parsed=parsed, usage=usage, model=self.name)
         raise LLMError(f"{self.name}: no valid output")  # pragma: no cover
+
+    async def generate(
+        self, prompt: str, *, max_tokens: int | None = None, stop: Sequence[str] = ()
+    ) -> Completion[BaseModel]:
+        """Continue ``prompt`` as written: the server applies no chat template."""
+        usage = Usage()
+        started = time.perf_counter()
+        payload = self._prompt_payload(prompt, max_tokens or self.max_output_tokens, stop)
+        data = await self._post(payload, self.completion_url)
+        self._account(usage, data)
+        usage.seconds = time.perf_counter() - started
+        return Completion(text=self._prompt_text(data), parsed=None, usage=usage, model=self.name)
+
+    def _prompt_payload(self, prompt: str, max_tokens: int, stop: Sequence[str]) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "model": self.model,
+            "prompt": prompt,
+            "max_tokens": max_tokens,
+            "temperature": 0,
+        }
+        if stop:
+            payload["stop"] = list(stop)
+        return payload
+
+    def _prompt_text(self, data: dict[str, Any]) -> str:
+        return str((data.get("choices") or [{}])[0].get("text") or "")
 
     def _payload(
         self, chat: list[dict[str, str]], schema: type[BaseModel] | None, max_tokens: int

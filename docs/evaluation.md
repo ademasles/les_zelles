@@ -27,7 +27,7 @@ Matching is **one to one** (scorer v2, November 2026):
 
 The **strict** score, the headline, looks at the extracted value only. The **lenient** score also accepts the expected text in the cited quote, which credits a correct line whose value is garbled ("laqué blanc placé entre 0" from a line that says RAL 9016). It shows how much is lost in cutting values, not in finding them.
 
-Each report carries a **run manifest**: scorer version, code commit (marked `+dirty` when modified), a hash of the answer keys, the model and the start time. Two scores are comparable only when the scorer version and the key hash are the same.
+Each report carries a **run manifest**: scorer version, code commit (marked `+dirty` when modified), a hash of the answer keys, the model, how it read (`groups`, or `articles` with the hash of its examples) and the start time. Two scores are comparable only when the scorer version and the key hash are the same.
 
 ## Metrics
 
