@@ -47,6 +47,28 @@ When the window is unknown, only a document of up to about 24k characters is rea
 
 `ZELLES_RULES_ENABLED=false` (or `zelles eval --no-rules`) runs the model alone, to measure what it finds without the rules.
 
+## Reading article by article with a small extraction model
+
+`ZELLES_LLM_READER=articles` changes how the model reads. A small extraction model reads each joinery article that uses the vocabulary of a free-text field (hardware, shutters, installation, finish, profile system, regulation, glazing type, safety glazing, accessibility, opening type, air inlets) and copies the values it states. The rules still give every other field. `ZELLES_READER_FIELDS=hardware,shutters` narrows the fields read.
+
+- The model is [NuExtract3](https://huggingface.co/numind/NuExtract3) (4B, Apache 2.0), trained to fill a JSON template from a document. Each article goes with a template of the fields, the [annotation guide](annotation.md)'s convention for each field as instructions, and a few worked examples, written in the model's own prompt format with reasoning off.
+- Every value must be a span of its article: one the article does not contain is dropped, so the reader can miss a value but not invent one. A rule value that a span restates gives way to the span; the other rule values stay. With `ZELLES_READER_KEEPS_RULES=false` the reader alone answers for its fields.
+- The prompt goes to the server as written, with no chat template around it: Ollama's `/api/generate` with `raw`, or the `/v1/completions` endpoint of llama.cpp, vLLM or LM Studio. A chat-only provider such as Anthropic is refused. Temperature is 0 so that a run can be repeated (NuMind suggests 0.2).
+- Examples are dropped from the end when the prompt would not fit the context window (`ZELLES_OLLAMA_NUM_CTX`): a local server cuts an overlong prompt from the start, which would lose the template.
+- An extraction model writes no prose, so this mode writes no estimator brief.
+
+```bash
+ollama pull hf.co/numind/NuExtract3-GGUF:Q4_K_M        # 2.8 GB; or llama-server -m NuExtract3-Q4_K_M.gguf
+zelles corpus examples corpus/train -o reader_examples.json
+export ZELLES_LLM_READER=articles ZELLES_READER_EXAMPLES=reader_examples.json
+export ZELLES_OLLAMA_NUM_CTX=8192 ZELLES_LLM_CONCURRENCY=1
+zelles eval corpus/train -m ollama:hf.co/numind/NuExtract3-GGUF:Q4_K_M --json reader_train.json
+```
+
+`zelles corpus examples` picks the examples from keyed train tenders: articles of at most `--max-chars` characters (1200) that state values of their key, covering the most fields from as many tenders as possible (`--count`, 4). It refuses a validation or test folder, since an example puts its key into the prompt, and when the reader reads the tender an example comes from, that example is left out. The file holds tender text: keep it out of any repository. The eval report's manifest names the reader and the hash of its examples file.
+
+Not measured yet. It is kept only if, on blind validation, it beats the rules by a paired interval above zero (`zelles compare`), reaches a strict F1 of 0.50 with a precision no lower than the rules', and reads a tender in under ten minutes.
+
 ## Cost per document
 
 Reading a 40-page lot whole is about 25k input tokens written once to the cache and read back nine times, about 10k tokens of task prompts, and about 15k tokens of answers over the ten calls. Current Claude models also think before they answer, and thinking is billed as output: at the model's default effort it can add as much again, so the estimates are ranges. Every analysis records its real token counts and cost in the spec sheet (`usage`): measure one tender before a large run.
@@ -65,7 +87,7 @@ Prices are [Anthropic's](https://platform.claude.com/docs/en/about-claude/pricin
 
 ## How a provider is called
 
-- **Ollama adapter:** uses the native `/api/chat` endpoint so it can set the context window (`ZELLES_OLLAMA_NUM_CTX`, default 6144, which keeps an 8B model fully on an 8 GB GPU; Ollama's own default is often 4096 and silently cuts the start of long prompts) and turn reasoning off (`ZELLES_OLLAMA_THINK=false`). Thinking models such as granite4 or qwen3 otherwise spend the whole output budget reasoning and return no JSON. Passages sent to the model are sized to fit the window.
+- **Ollama adapter:** uses the native `/api/chat` endpoint so it can set the context window (`ZELLES_OLLAMA_NUM_CTX`, default 6144, which keeps an 8B model fully on an 8 GB GPU; Ollama's own default is often 4096 and silently cuts the start of long prompts) and turn reasoning off (`ZELLES_OLLAMA_THINK=false`). Thinking models such as granite4 or qwen3 otherwise spend the whole output budget reasoning and return no JSON. Passages sent to the model are sized to fit the window. A prompt already in the model's own format goes to `/api/generate` with `raw` set.
 - **Timeouts:** 600 s per reply (`ZELLES_LLM_TIMEOUT_S`): a local GPU, or a cloud model writing out the values of a whole lot, can take minutes. A timeout is reported as such and not retried.
-- **OpenAI-compatible adapter:** sends a JSON schema in `response_format`; falls back to `json_object` if the server rejects it (older llama.cpp or Ollama builds), then validates with Pydantic and asks once for a repair if needed. Retries with exponential backoff on 429 and 5xx.
+- **OpenAI-compatible adapter:** sends a JSON schema in `response_format`; falls back to `json_object` if the server rejects it (older llama.cpp or Ollama builds), then validates with Pydantic and asks once for a repair if needed. Retries with exponential backoff on 429 and 5xx. A prompt already in the model's own format goes to `/completions`.
 - **Anthropic adapter:** streams structured answers with the Pydantic schema as `output_format` and a 64k-token cap: current models think before they answer, and only the tokens written are billed or rate-limited. It marks the system prompt (instructions plus the document) with `cache_control`, sends `output_config.effort` when `ZELLES_LLM_EFFORT` is set, enables server-side model fallbacks for the models that support them, and treats a `refusal`, or an answer that does not parse, as a failed group instead of stopping the analysis.

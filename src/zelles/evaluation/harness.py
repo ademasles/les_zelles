@@ -160,6 +160,10 @@ class RunManifest(BaseModel):
         default=None, description="Folder of saved predictions scored, when no model ran."
     )
     rules: bool = Field(default=True, description="Whether the rules engine ran.")
+    reader: str | None = Field(
+        default=None,
+        description="How the model read: 'groups', or 'articles' with the examples' hash.",
+    )
     started_at: datetime
 
 
@@ -557,6 +561,19 @@ def save_sheet(folder: Path, case: str, sheet: SpecSheet) -> None:
     (folder / f"{case}.json").write_text(sheet.model_dump_json(indent=2), encoding="utf-8")
 
 
+def reader_label(settings: Settings) -> str:
+    """'groups', or 'articles' with its fields and the hash of its examples file."""
+    if settings.llm_reader == "groups":
+        return "groups"
+    label = "articles"
+    if settings.reader_fields:
+        label += f" ({settings.reader_fields})"
+    if settings.reader_examples:
+        digest = hashlib.sha256(settings.reader_examples.read_bytes()).hexdigest()[:16]
+        label += f", examples {digest}"
+    return label
+
+
 async def run_eval(
     golden_dir: Path,
     settings: Settings,
@@ -644,6 +661,7 @@ async def run_eval(
         embedding_model=settings.embedding_model,
         predictions=str(predictions) if predictions is not None else None,
         rules=settings.rules_enabled,
+        reader=reader_label(settings) if llm else None,
         started_at=started,
     )
     return EvalReport(
