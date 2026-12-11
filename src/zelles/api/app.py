@@ -29,8 +29,9 @@ from zelles.llm.registry import create_embedder, create_llm
 from zelles.observability import configure_logging
 from zelles.pipeline import document_id_for
 from zelles.qa import Answer, answer_question
-from zelles.recap import load_templates, recap_workbook
+from zelles.recap import draft_for, load_templates, recap_to_xlsx
 from zelles.rendering import highlight_boxes, render_page
+from zelles.review import ReviewAction, ReviewedRecap, keys_zip, review_recap
 from zelles.storage.db import FeedbackRow
 from zelles.storage.workspace import DocumentNotFoundError, LoadedDocument, Workspace
 
@@ -238,12 +239,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     templates = load_templates(settings.recap_template) if settings.recap_template else []
 
+    async def reviewed_recap(
+        state: State, document_id: str, dpgf: list[DpgfLine] | None = None
+    ) -> ReviewedRecap:
+        doc = await load(state, document_id)
+        changes = state.workspace.review(document_id)
+
+        def build() -> ReviewedRecap:
+            return review_recap(draft_for(doc.sheet, doc.chunks, templates, dpgf), changes)
+
+        return await asyncio.to_thread(build)
+
     async def recap_response(
         state: State, document_id: str, dpgf: list[DpgfLine] | None = None
     ) -> Response:
-        doc = await load(state, document_id)
-        body = await asyncio.to_thread(recap_workbook, doc.sheet, doc.chunks, templates, dpgf)
-        stem = Path(doc.sheet.filename).stem
+        reviewed = await reviewed_recap(state, document_id, dpgf)
+        body = await asyncio.to_thread(recap_to_xlsx, reviewed.recap)
+        stem = Path(reviewed.recap.filename).stem
         return Response(
             body,
             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -252,8 +264,45 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/v1/documents/{document_id}/recap.xlsx", tags=["documents"], dependencies=[api])
     async def recap(state: StateDep, document_id: str) -> Response:
-        """The drafted technical recap: one column per joinery item, each value with its page."""
+        """The technical recap: one column per joinery item, each value with its page.
+
+        It carries the estimator's review: removed lines are left out, edits and added
+        lines are in.
+        """
         return await recap_response(state, document_id)
+
+    @app.get("/api/v1/documents/{document_id}/recap", tags=["recap"], dependencies=[api])
+    async def recap_review(state: StateDep, document_id: str) -> ReviewedRecap:
+        """The drafted recap with the estimator's changes, and how much of the draft they kept."""
+        return await reviewed_recap(state, document_id)
+
+    @app.post(
+        "/api/v1/documents/{document_id}/recap/review",
+        tags=["recap"],
+        dependencies=[api],
+        status_code=201,
+    )
+    async def review_line(
+        state: StateDep, document_id: str, change: ReviewAction
+    ) -> dict[str, str]:
+        """Record one change to a recap line: edit, remove, restore or add."""
+        if not state.workspace.exists(document_id):
+            raise HTTPException(404, "document not found")
+        if change.action in ("edit", "add") and not (change.new_value or "").strip():
+            raise HTTPException(422, "an edited or added line needs its text")
+        state.workspace.add_review(document_id, change)
+        return {"status": "saved"}
+
+    @app.get("/api/v1/documents/{document_id}/recap/keys.zip", tags=["recap"], dependencies=[api])
+    async def review_keys(state: StateDep, document_id: str) -> Response:
+        """The reviewed lines as draft keys: expected.draft.json and items.draft.json."""
+        reviewed = await reviewed_recap(state, document_id)
+        stem = Path(reviewed.recap.filename).stem
+        return Response(
+            await asyncio.to_thread(keys_zip, reviewed),
+            media_type="application/zip",
+            headers={"Content-Disposition": f'attachment; filename="{stem}_keys.zip"'},
+        )
 
     @app.post("/api/v1/documents/{document_id}/recap.xlsx", tags=["documents"], dependencies=[api])
     async def recap_with_dpgf(

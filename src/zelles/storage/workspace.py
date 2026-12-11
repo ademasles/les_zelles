@@ -27,12 +27,13 @@ from sqlalchemy import select
 
 from zelles.config import Settings
 from zelles.domain.documents import Chunk, ParsedDocument
-from zelles.domain.spec import SpecSheet
+from zelles.domain.spec import SpecField, SpecSheet
 from zelles.graph.knowledge import KnowledgeGraph
 from zelles.llm.base import Embedder
 from zelles.pipeline import Analysis
 from zelles.retrieval.index import DocumentIndex
-from zelles.storage.db import DocumentRow, make_engine, migrate, session_factory
+from zelles.review import ReviewAction
+from zelles.storage.db import DocumentRow, ReviewRow, make_engine, migrate, session_factory
 
 _ID = re.compile(r"^[0-9a-f]{16}$")
 _CHUNKS = TypeAdapter(list[Chunk])
@@ -195,6 +196,40 @@ class Workspace:
         if len(self._cache) > self._cache_size:
             self._cache.popitem(last=False)
         return loaded
+
+    # ------------------------------------------------------------------ recap review
+    def review(self, document_id: str) -> list[ReviewAction]:
+        """The estimator's changes to the document's recap, in the order they were made."""
+        with self.sessions() as session:
+            rows = session.scalars(
+                select(ReviewRow).where(ReviewRow.document_id == document_id).order_by(ReviewRow.id)
+            ).all()
+        return [
+            ReviewAction.model_construct(
+                column=r.column_title,
+                row=r.row_label,
+                field=SpecField(r.field),
+                action=r.action,
+                value=r.value,
+                new_value=r.new_value,
+                at=r.created_at,
+            )
+            for r in rows
+        ]
+
+    def add_review(self, document_id: str, change: ReviewAction) -> None:
+        with self.sessions.begin() as session:
+            session.add(
+                ReviewRow(
+                    document_id=document_id,
+                    column_title=change.column,
+                    row_label=change.row,
+                    field=change.field.value,
+                    action=change.action,
+                    value=change.value,
+                    new_value=change.new_value,
+                )
+            )
 
     def write_json(self, document_id: str, name: str, payload: Any) -> None:
         (self.path(document_id) / name).write_text(
