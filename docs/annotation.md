@@ -214,6 +214,10 @@ Settled while keying the 12 train tenders. Each one is now a rule.
 5. **Agreement.** Every tenth tender is keyed twice, the second time without
    seeing the first. Agreement under the strict scorer is reported with the
    corpus; a field below 0.8 means this guide needs a clearer rule for it.
+   `zelles corpus agree <first key> <second key>` scores each key against the
+   other (strict matching is one-way: "PVC" is inside "PVC blanc", not the
+   reverse), reports the mean of the two F1 and a per-field table, and prints
+   counts and scores only, so it can run on validation keys.
 
 ## Item keys
 

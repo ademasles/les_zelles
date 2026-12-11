@@ -537,3 +537,32 @@ def corpus_manifest(
         writer.writerows(rows)
     ok = sum(r["status"] == "ok" for r in rows)
     console.print(f"{ok}/{len(rows)} with a joinery CCTP → {out}")
+
+
+@corpus.command("agree")
+def corpus_agree(
+    first: Annotated[Path, typer.Argument(exists=True, help="A key, or its case folder")],
+    second: Annotated[Path, typer.Argument(exists=True, help="The same tender keyed again")],
+    json_out: Annotated[
+        Path | None, typer.Option("--json", help="Write the report as JSON.")
+    ] = None,
+) -> None:
+    """How far two annotators agree on one tender: counts and scores only, no values."""
+    from zelles.evaluation.agreement import CLEAR_RULE, agreement, load_key  # noqa: PLC0415
+
+    report = agreement(load_key(first), load_key(second))
+    if json_out is not None:
+        json_out.write_text(report.model_dump_json(indent=2), encoding="utf-8")
+    console.print(
+        f"agreement (strict F1, mean of both ways) {report.f1:.3f} · "
+        f"second on first {report.f1_second_on_first:.3f} · "
+        f"first on second {report.f1_first_on_second:.3f} · "
+        f"entries {report.first} and {report.second}"
+    )
+    table = Table(title=f"Fields, least agreed first (below {CLEAR_RULE} needs a clearer rule)")
+    for col in ("Field", "First", "Second", "F1"):
+        table.add_column(col)
+    for name, fa in report.fields.items():
+        style = "yellow" if fa.f1 < CLEAR_RULE else ""
+        table.add_row(name, str(fa.first), str(fa.second), f"{fa.f1:.2f}", style=style)
+    console.print(table)

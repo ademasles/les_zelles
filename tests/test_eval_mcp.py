@@ -368,3 +368,50 @@ async def test_item_keys_are_scored_and_hashed_apart(settings: Settings, tmp_pat
     # saved sheets are scored on items too: the source is parsed again, no model runs
     again = await run_eval(golden, settings, predictions=tmp_path / "preds")
     assert again.items == run.items
+
+
+def test_agreement_scores_each_key_against_the_other() -> None:
+    from zelles.evaluation.agreement import agreement
+
+    first = [
+        Expected(field=SpecField.FRAME_MATERIAL, value="PVC"),
+        Expected(field=SpecField.COLOR, value="RAL 9016"),
+        Expected(field=SpecField.UW, numeric=1.3),
+    ]
+    second = [
+        Expected(field=SpecField.FRAME_MATERIAL, value="PVC blanc"),
+        Expected(field=SpecField.COLOR, value="RAL 9016"),
+        Expected(field=SpecField.UW, numeric=1.4),
+    ]
+    report = agreement(first, second)
+    # "PVC" is inside "PVC blanc" but not the reverse: strict matching is one-way.
+    assert report.f1_second_on_first == pytest.approx(2 / 3)
+    assert report.f1_first_on_second == pytest.approx(1 / 3)
+    assert report.f1 == pytest.approx(0.5)
+    assert {k: v.f1 for k, v in report.fields.items()} == {
+        "uw": 0.0,
+        "frame_material": 0.5,
+        "color": 1.0,
+    }
+    assert list(report.fields) == ["uw", "frame_material", "color"]  # least agreed first
+
+
+def test_cli_agree_prints_counts_and_scores_only(tmp_path: Path) -> None:
+    import json
+
+    from typer.testing import CliRunner
+
+    from zelles.cli import app
+
+    for name, value in (("first", "PVC"), ("second", "aluminium")):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "expected.json").write_text(
+            json.dumps({"requirements": [{"field": "frame_material", "value": value}]}),
+            encoding="utf-8",
+        )
+    result = CliRunner().invoke(
+        app, ["corpus", "agree", str(tmp_path / "first"), str(tmp_path / "second")]
+    )
+    assert result.exit_code == 0, result.output
+    assert "agreement" in result.output and "frame_material" in result.output
+    assert "PVC" not in result.output and "aluminium" not in result.output
