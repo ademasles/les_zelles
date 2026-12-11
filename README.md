@@ -68,6 +68,7 @@ flowchart LR
 
 - **Cited spec sheet.** 26 joinery fields in 10 categories, each requirement with value, unit, comparator (`≤ 1.3 W/m².K`), scope (lot, building, room type), confidence and a verified quote.
 - **Technical recap.** One column per joinery item (window type, door, shutter), each value with its page, laid out on the company's own form (a TOML file kept outside the code). Rows can be limited to a kind of item or to topics of a field, such as installation split into fitting, pre-frames, sealing and fixings.
+- **Recap review.** Correct the draft in the browser, line by line: keep, correct, remove or add. A fix to a general clause reaches every item that inherits it, and the recap download carries the review. The page counts the share of drafted lines kept as they are, and the reviewed lines download as draft answer keys for the evaluation set.
 - **DPGF intake.** Given the tender's priced schedule (XLSX or XLS), each item lists its priced lines with quantities, marks and sizes, linked by article number, by mark, or by heading words when the DPGF numbers its own way. Doubtful links are flagged, and lines that price no item are listed apart.
 - **Works without an LLM.** A rules engine written for CCTP wording extracts the common fields for free and deterministically. A model is optional, for the long tail.
 - **Local first, cloud optional.** Ollama, llama.cpp, vLLM and LM Studio through one OpenAI-compatible adapter; Anthropic Claude through the official SDK with prompt caching; OpenAI, Mistral, Gemini and OpenRouter as presets. Cost is tracked per document.
@@ -126,9 +127,9 @@ docker compose exec ollama ollama pull qwen3:8b
 
 | Interface | Entry point |
 |---|---|
-| Web UI | `zelles serve`, then open `/`. Upload, follow progress live, browse the sheet with page highlights, ask questions, check a product, view the graph, download the recap (with the DPGF if you pick one). |
+| Web UI | `zelles serve`, then open `/`. Upload, follow progress live, browse the sheet with page highlights, ask questions, check a product, view the graph, review the recap line by line, download it (with the DPGF if you pick one). |
 | CLI | `zelles analyze`, `ask`, `agent --trace`, `eval`, `serve`, `mcp`, and `corpus find`, `split`, `manifest` to build a tender set. Run `zelles --help`. |
-| REST API | `/api/v1`, OpenAPI docs at `/docs`. Optional `X-API-Key` header. `GET .../recap.xlsx` drafts the recap; `POST` it a `dpgf` file to add the priced lines. |
+| REST API | `/api/v1`, OpenAPI docs at `/docs`. Optional `X-API-Key` header. `GET .../recap.xlsx` drafts the recap; `POST` it a `dpgf` file to add the priced lines. `GET .../recap` gives the recap with its review as JSON, `POST .../recap/review` records one change to a line, `GET .../recap/keys.zip` gives the reviewed lines as draft keys. |
 | MCP | `zelles mcp` (stdio). See [docs/agent-and-graph.md](docs/agent-and-graph.md) for the Claude Desktop config. |
 | Python | `from zelles.pipeline import analyze` |
 

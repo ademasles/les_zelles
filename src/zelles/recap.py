@@ -14,6 +14,7 @@ import re
 import tomllib
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -139,13 +140,25 @@ KIND_LABELS = {
 }
 
 
+ReviewState = Literal["drafted", "edited", "removed", "added"]
+
+
 class RecapValue(BaseModel):
     value: str
+    field: SpecField | None = None
+    numeric: float | None = Field(default=None, description="The bound of a measured field.")
     page: int | None = None
     inherited: bool = Field(
         default=False, description="Read in a general clause of the item's chapter."
     )
     quote: str = ""
+    chunk_id: str | None = Field(default=None, description="The passage the value is read in.")
+    review: ReviewState = Field(
+        default="drafted", description="What the estimator did with the line, if anything."
+    )
+    drafted: str | None = Field(
+        default=None, description="The draft's wording of a line the estimator edited or removed."
+    )
 
     def line(self) -> str:
         page = f" (p. {self.page})" if self.page is not None else ""
@@ -183,9 +196,12 @@ def _value(req: Requirement, *, inherited: bool = False) -> RecapValue:
     citation = req.citation
     return RecapValue(
         value=req.value,
+        field=req.field,
+        numeric=req.numeric_value,
         page=citation.page if citation else None,
         inherited=inherited,
         quote=citation.quote if citation else "",
+        chunk_id=citation.chunk_id if citation else None,
     )
 
 
@@ -246,6 +262,7 @@ def _column(
 
 
 OTHER_VALUES = "Other values (no row of this form takes them)"
+GENERAL_COLUMN = "General clauses"
 
 
 def draft_recap(
@@ -276,7 +293,7 @@ def draft_recap(
             update={"sections": (*template.sections, RecapSection(title=OTHER_VALUES, rows=rows))}
         )
     links = link_lines(book, list(dpgf or ()))
-    columns = [_column("General clauses", general, template)]
+    columns = [_column(GENERAL_COLUMN, general, template)]
     for item, values, lines in zip(book.items, item_values, links.by_item, strict=True):
         column = _column(item.name, values, template, item.kind)
         column.group, column.kind, column.lines = item.group, item.kind, lines
@@ -298,6 +315,18 @@ def draft_recap(
     )
 
 
+def draft_for(
+    sheet: SpecSheet,
+    chunks: Sequence[Chunk],
+    templates: Sequence[RecapTemplate] = (),
+    dpgf: Sequence[DpgfLine] | None = None,
+) -> Recap:
+    """The drafted recap of an analysed document, on the form that fits its items."""
+    book = build_items(sheet, _read_chunks(sheet, chunks))
+    template = choose_template(templates, book)
+    return draft_recap(book, filename=sheet.filename, template=template, dpgf=dpgf)
+
+
 def recap_workbook(
     sheet: SpecSheet,
     chunks: Sequence[Chunk],
@@ -305,9 +334,7 @@ def recap_workbook(
     dpgf: Sequence[DpgfLine] | None = None,
 ) -> bytes:
     """The recap workbook of an analysed document, on the form that fits its items."""
-    book = build_items(sheet, _read_chunks(sheet, chunks))
-    template = choose_template(templates, book)
-    return recap_to_xlsx(draft_recap(book, filename=sheet.filename, template=template, dpgf=dpgf))
+    return recap_to_xlsx(draft_for(sheet, chunks, templates, dpgf))
 
 
 def _read_chunks(sheet: SpecSheet, chunks: Sequence[Chunk]) -> Sequence[Chunk]:
@@ -323,6 +350,16 @@ def _read_chunks(sheet: SpecSheet, chunks: Sequence[Chunk]) -> Sequence[Chunk]:
     if any(r.citation and r.citation.chunk_id in dropped for r in sheet.requirements):
         return chunks  # read whole: every lot's items stay
     return focus.chunks
+
+
+def _shown(cell: Sequence[RecapValue]) -> list[RecapValue]:
+    return [v for v in cell if v.review != "removed"]
+
+
+def _review_note(value: RecapValue) -> str:
+    if value.review == "edited":
+        return f"edited (draft: {value.drafted})"
+    return "added" if value.review == "added" else ""
 
 
 def _safe(value: object) -> object:
@@ -364,7 +401,7 @@ def recap_to_xlsx(recap: Recap) -> bytes:
         for cell in ws[ws.max_row][: len(recap.columns) + 1]:
             cell.font, cell.fill = Font(bold=True), section_fill
         for row in section.rows:
-            lines = ["\n".join(v.line() for v in c.cells[index]) for c in recap.columns]
+            lines = ["\n".join(v.line() for v in _shown(c.cells[index])) for c in recap.columns]
             ws.append([_safe(row.label), *(_safe(t) for t in lines)])
             index += 1
     for row in ws.iter_rows(min_row=body):
@@ -376,16 +413,16 @@ def recap_to_xlsx(recap: Recap) -> bytes:
     ws.freeze_panes = f"B{body}"
 
     sources = wb.create_sheet("Sources")
-    sources.append(["Column", "Row", "Value", "Page", "Inherited", "Quote"])
+    sources.append(["Column", "Row", "Value", "Page", "Inherited", "Quote", "Review"])
     rows = recap.template.rows()
     for column in recap.columns:
         for row, cell in zip(rows, column.cells, strict=True):
-            for v in cell:
+            for v in _shown(cell):
                 sources.append(
                     [_safe(column.title), _safe(row.label), _safe(v.value), v.page,
-                     "yes" if v.inherited else "", _safe(v.quote)]
+                     "yes" if v.inherited else "", _safe(v.quote), _safe(_review_note(v))]
                 )  # fmt: skip
-    _header(sources, head_font, head_fill, {"A": 30, "B": 28, "C": 40, "F": 90})
+    _header(sources, head_font, head_fill, {"A": 30, "B": 28, "C": 40, "F": 90, "G": 30})
 
     other = wb.create_sheet("Not on an item")
     other.append(["Where", "Article", "Field", "Value", "Page", "Quote"])

@@ -1,4 +1,4 @@
-"""Relational metadata: documents, jobs and reviewer feedback (SQLAlchemy 2, Alembic)."""
+"""Relational metadata: documents, jobs, reviewer feedback and recap reviews (SQLAlchemy 2, Alembic)."""
 
 from __future__ import annotations
 
@@ -71,6 +71,24 @@ class FeedbackRow(Base):
     corrected_value: Mapped[str | None] = mapped_column(Text, nullable=True)
     chunk_id: Mapped[str | None] = mapped_column(String(16), nullable=True)
     comment: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class ReviewRow(Base):
+    """One change an estimator made to a line of a drafted recap (see zelles.review)."""
+
+    __tablename__ = "recap_reviews"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    document_id: Mapped[str] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), index=True
+    )
+    column_title: Mapped[str] = mapped_column(Text)
+    row_label: Mapped[str] = mapped_column(Text)
+    field: Mapped[str] = mapped_column(String(64))
+    action: Mapped[str] = mapped_column(String(16))  # edit|remove|restore|add
+    value: Mapped[str] = mapped_column(Text, default="")
+    new_value: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 

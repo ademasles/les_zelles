@@ -202,6 +202,10 @@ Settled while keying the 12 train tenders. Each one is now a rule.
    drafted by the system under test would lean towards what the system already
    finds, and would favour the rules over any other reader. Their annotator
    never sees the rules, the drafts or the train results.
+   A recap reviewed in the web UI gives another draft: Recap review, then
+   Draft keys, downloads `expected.draft.json` and `items.draft.json` with the
+   lines as they stand after the review. It leans towards the system like the
+   rules' draft, so it serves train tenders only.
 2. **Read.** Read the joinery lot end to end and add what the draft missed.
    Delete what it found but the rules above exclude.
 3. **Check.** One pass per field against the table above. Write doubts in
