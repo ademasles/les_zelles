@@ -12,6 +12,7 @@ from zelles.evaluation.harness import (
     keys_digest,
     matches,
     micro_f1,
+    rule_counts,
     run_eval,
     score,
 )
@@ -79,6 +80,20 @@ async def test_blinded_report_keeps_counts_only(settings: Settings) -> None:
     assert "residence_tilleuls" not in dumped
     assert blind.fields == report.fields and blind.strict_f1 == report.strict_f1
     assert all(not c.misses and not c.extras for c in blind.cases)
+    # Per-rule counts would point at the rules to change: rules are tuned on train only.
+    assert report.rules and not blind.rules and all(not c.rules for c in blind.cases)
+
+
+def test_rule_counts_credit_every_rule_of_a_value_group() -> None:
+    expected = [Expected(field=SpecField.FINISH, value="RAL 9016")]
+    right = _req("RAL 9016", "a").model_copy(update={"rule": "finish.1"})
+    twin = _req("ral 9016", "b").model_copy(update={"rule": "finish.2"})
+    wrong = _req("brut", "c").model_copy(update={"rule": "finish.2"})
+    model = _req("anodisé", "d")  # no rule: counted under its source
+    counts = rule_counts([right, twin, wrong, model], expected)
+    assert (counts["finish.1"].predicted, counts["finish.1"].correct) == (1, 1)
+    assert (counts["finish.2"].predicted, counts["finish.2"].extras) == (2, 1)
+    assert (counts["llm"].predicted, counts["llm"].correct) == (1, 0)
 
 
 def test_one_long_value_states_one_expected_requirement() -> None:

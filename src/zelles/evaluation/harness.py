@@ -68,6 +68,21 @@ class FieldCounts(BaseModel):
         return self.predicted - self.correct
 
 
+class RuleCounts(BaseModel):
+    """Strict counts for one rule: the value groups it found, and how many were right."""
+
+    predicted: int = 0
+    correct: int = 0
+
+    def add(self, other: RuleCounts) -> None:
+        self.predicted += other.predicted
+        self.correct += other.correct
+
+    @property
+    def extras(self) -> int:
+        return self.predicted - self.correct
+
+
 class CaseReport(BaseModel):
     name: str
     predicted: int
@@ -88,6 +103,7 @@ class CaseReport(BaseModel):
     misses: list[str] = Field(default_factory=list)
     extras: list[str] = Field(default_factory=list)
     fields: dict[str, FieldCounts] = Field(default_factory=dict)
+    rules: dict[str, RuleCounts] = Field(default_factory=dict)
 
 
 class RunManifest(BaseModel):
@@ -117,14 +133,21 @@ class EvalReport(BaseModel):
     strict_f1_ci: tuple[float, float]
     misses: list[str]
     fields: dict[str, FieldCounts] = Field(default_factory=dict)
+    rules: dict[str, RuleCounts] = Field(
+        default_factory=dict, description="Strict counts per rule, most extras first."
+    )
 
     def blinded(self) -> EvalReport:
-        """Counts only: no case names, values or quotes (for a held-out set)."""
+        """Counts only: no case names, values or quotes (for a held-out set).
+
+        Per-rule counts are dropped too: they would point at the rules to change,
+        and rules are tuned on train only.
+        """
         cases = [
-            c.model_copy(update={"name": f"case {i}", "misses": [], "extras": []})
+            c.model_copy(update={"name": f"case {i}", "misses": [], "extras": [], "rules": {}})
             for i, c in enumerate(self.cases, 1)
         ]
-        return self.model_copy(update={"cases": cases, "misses": []})
+        return self.model_copy(update={"cases": cases, "misses": [], "rules": {}})
 
 
 def git_commit(path: Path | None = None) -> str | None:
@@ -277,6 +300,30 @@ def field_counts(predicted: list[Requirement], expected: list[Expected]) -> dict
     return counts
 
 
+def rule_counts(predicted: list[Requirement], expected: list[Expected]) -> dict[str, RuleCounts]:
+    """Strict counts per rule. A value group found by two rules counts for both.
+
+    Values that no rule found (a model's) are counted under their source ("llm").
+    """
+    groups = group_predictions(predicted)
+    used = set(match_pairs(groups, expected, strict=True).values())
+    counts: dict[str, RuleCounts] = {}
+    for g, group in enumerate(groups):
+        for name in sorted({p.rule or p.source.value for p in group}):
+            c = counts.setdefault(name, RuleCounts())
+            c.predicted += 1
+            c.correct += g in used
+    return counts
+
+
+def sum_rules(cases: Sequence[CaseReport]) -> dict[str, RuleCounts]:
+    total: dict[str, RuleCounts] = {}
+    for case in cases:
+        for name, counts in case.rules.items():
+            total.setdefault(name, RuleCounts()).add(counts)
+    return dict(sorted(total.items(), key=lambda kv: (-kv[1].extras, kv[1].correct, kv[0])))
+
+
 def sum_fields(cases: Sequence[CaseReport]) -> dict[str, FieldCounts]:
     total: dict[str, FieldCounts] = {}
     for case in cases:
@@ -388,6 +435,7 @@ async def run_eval(golden_dir: Path, settings: Settings) -> EvalReport:
                     misses=miss_labels,
                     extras=[f"{e.field.value} = {e.value}" for e in extras],
                     fields=field_counts(predicted, expected),
+                    rules=rule_counts(predicted, expected),
                 )
             )
             all_misses += miss_labels
@@ -423,4 +471,5 @@ async def run_eval(golden_dir: Path, settings: Settings) -> EvalReport:
         strict_f1_ci=bootstrap_f1(cases, strict=True),
         misses=all_misses,
         fields=sum_fields(cases),
+        rules=sum_rules(cases),
     )
