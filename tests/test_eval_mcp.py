@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 
 from zelles.config import Settings
+from zelles.domain.items import ItemBook, ItemKind, ItemValue, JoineryItem
 from zelles.domain.spec import Citation, Requirement, SpecField
 from zelles.evaluation.harness import (
     CaseReport,
@@ -17,6 +18,7 @@ from zelles.evaluation.harness import (
     run_eval,
     score,
 )
+from zelles.evaluation.items import ItemKey, pair_items, score_items
 
 from .conftest import ROOT
 
@@ -293,3 +295,76 @@ def test_cli_eval_never_saves_a_sealed_set(tmp_path: Path) -> None:
     assert result.exit_code == 2
     assert not (tmp_path / "preds").exists()
     assert (sealed / "SEALED").read_text(encoding="utf-8") == ""
+
+
+def _item(
+    name: str, kind: ItemKind, values: list[Requirement], codes: list[str] | None = None
+) -> JoineryItem:
+    item = JoineryItem(name=name, kind=kind, codes=codes or [])
+    for req in values:
+        item.values.setdefault(req.field, []).append(ItemValue(requirement=req))
+    return item
+
+
+def _val(field: SpecField, value: str) -> Requirement:
+    return Requirement(field=field, value=value, citation=Citation(chunk_id="c", quote=value))
+
+
+def test_a_value_on_the_wrong_item_is_a_miss_and_an_extra() -> None:
+    keys = [
+        ItemKey(
+            heading="2.1 Fenêtres",
+            values=[
+                Expected(field=SpecField.FRAME_MATERIAL, value="PVC"),
+                Expected(field=SpecField.HARDWARE, value="crémone"),
+            ],
+        ),
+        ItemKey(
+            heading="2.2 Porte de service",
+            values=[Expected(field=SpecField.HARDWARE, value="ferme-porte")],
+        ),
+    ]
+    windows = _item("2.1 Fenêtres", ItemKind.WINDOW, [_val(SpecField.FRAME_MATERIAL, "PVC")])
+    door = _item(
+        "2.2 Porte de service",
+        ItemKind.DOOR,
+        [_val(SpecField.HARDWARE, "crémone"), _val(SpecField.HARDWARE, "ferme-porte")],
+    )
+    counts = score_items(ItemBook(items=[windows, door]), keys)
+    assert (counts.expected, counts.found, counts.predicted) == (2, 2, 2)
+    assert (counts.values_expected, counts.values_shown, counts.values_found) == (3, 3, 2)
+    assert counts.coverage == counts.pasteable == pytest.approx(2 / 3)
+
+
+def test_items_pair_by_number_then_plan_mark_then_title() -> None:
+    keys = [
+        ItemKey(heading="3.1 Fenêtres bois"),
+        ItemKey(heading="Porte arrière", codes=["PE1"]),
+        ItemKey(heading="Châssis fixes"),
+        ItemKey(heading="3.9 Verrière"),
+    ]
+    items = [
+        _item("3.4 Volets", ItemKind.SHUTTER, []),
+        _item("Châssis FIXES", ItemKind.WINDOW, []),
+        _item("Porte de service", ItemKind.DOOR, [], codes=["PE1"]),
+        _item("3.1 Fenêtres en bois", ItemKind.WINDOW, []),
+    ]
+    assert pair_items(keys, items) == {0: 3, 1: 2, 2: 1}
+
+
+def test_tender_wide_values_are_left_out_of_items() -> None:
+    keys = [ItemKey(heading="1 Fenêtres", values=[Expected(field=SpecField.UW, numeric=1.3)])]
+    item = _item("1 Fenêtres", ItemKind.WINDOW, [_val(SpecField.STANDARDS, "NF DTU 36.5")])
+    counts = score_items(ItemBook(items=[item]), keys)
+    assert (counts.values_expected, counts.values_shown) == (1, 0)
+
+
+async def test_item_keys_are_scored_and_hashed_apart(settings: Settings, tmp_path: Path) -> None:
+    golden = ROOT / "evals" / "golden"
+    run = await run_eval(golden, settings, save_to=tmp_path / "preds")
+    assert run.items is not None and run.items.expected == 3
+    assert run.manifest and run.manifest.item_keys_sha256
+    assert run.manifest.item_keys_sha256 != run.manifest.keys_sha256
+    # saved sheets are scored on items too: the source is parsed again, no model runs
+    again = await run_eval(golden, settings, predictions=tmp_path / "preds")
+    assert again.items == run.items

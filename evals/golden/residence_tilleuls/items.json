@@ -1,0 +1,59 @@
+{
+  "description": "What each item of the recap should show. Standards, certifications and regulations bind the whole tender and are left out.",
+  "items": [
+    {
+      "heading": "2 MENUISERIES PVC - LOGEMENTS",
+      "values": [
+        {"field": "frame_material", "value": "PVC"},
+        {"field": "opening_type", "value": "ouvrant à la française"},
+        {"field": "opening_type", "value": "oscillo-battant"},
+        {"field": "profile_system", "value": "Gamme Confort 70"},
+        {"field": "color", "value": "RAL 9016"},
+        {"field": "color", "value": "RAL 7016"},
+        {"field": "finish", "value": "plaxage"},
+        {"field": "glazing_composition", "value": "4/16/4"},
+        {"field": "glazing_type", "value": "double vitrage"},
+        {"field": "safety_glazing", "value": "44.2"},
+        {"field": "spacer", "value": "warm edge"},
+        {"field": "uw", "numeric": 1.3},
+        {"field": "ug", "numeric": 1.1},
+        {"field": "sw", "numeric": 0.4},
+        {"field": "tlw", "numeric": 0.55},
+        {"field": "aev", "value": "A*3 E*7B V*A2"},
+        {"field": "acoustic", "numeric": 30},
+        {"field": "acoustic", "numeric": 28},
+        {"field": "hardware", "value": "crémone"},
+        {"field": "air_inlets", "value": "hygroréglable"},
+        {"field": "installation", "value": "applique"},
+        {"field": "installation", "value": "compribande"}
+      ]
+    },
+    {
+      "heading": "3 MENUISERIES ALUMINIUM - HALL ET LOCAUX COMMUNS",
+      "values": [
+        {"field": "frame_material", "value": "Aluminium"},
+        {"field": "opening_type", "value": "porte d'entrée"},
+        {"field": "opening_type", "value": "châssis fixe"},
+        {"field": "opening_type", "value": "ouvrant à la française"},
+        {"field": "color", "value": "RAL 7016"},
+        {"field": "finish", "value": "Qualicoat"},
+        {"field": "safety_glazing", "value": "SP10"},
+        {"field": "uw", "numeric": 1.6},
+        {"field": "aev", "value": "A*4 E*9A V*C3"},
+        {"field": "security_class", "value": "RC2"},
+        {"field": "hardware", "value": "ferme-porte"},
+        {"field": "accessibility", "value": "PMR"},
+        {"field": "installation", "value": "applique"},
+        {"field": "installation", "value": "compribande"}
+      ]
+    },
+    {
+      "heading": "4.1 Volets roulants",
+      "values": [
+        {"field": "shutters", "value": "volets roulants"},
+        {"field": "shutters", "value": "électrique"},
+        {"field": "ujn", "numeric": 1.1}
+      ]
+    }
+  ]
+}
