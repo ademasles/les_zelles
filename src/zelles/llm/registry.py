@@ -48,6 +48,7 @@ def create_llm(spec: str, settings: Settings) -> LLM | None:
             max_output_tokens=settings.llm_max_output_tokens,
             price=price,
             context_tokens=settings.llm_context_tokens or 200_000,
+            effort=settings.llm_effort,
         )
     if provider == "ollama":
         from zelles.llm.ollama import OllamaLLM  # noqa: PLC0415
