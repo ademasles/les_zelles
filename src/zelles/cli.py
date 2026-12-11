@@ -283,6 +283,7 @@ def mcp(model: ModelOpt = None) -> None:
 @app.command("eval")
 def evaluate(
     golden_dir: Annotated[Path, typer.Argument(file_okay=False)] = Path("evals/golden"),
+    *,
     model: ModelOpt = None,
     min_f1: Annotated[float, typer.Option(help="Fail (exit 1) below this strict micro F1")] = 0.0,
     blind: Annotated[
@@ -292,12 +293,15 @@ def evaluate(
     json_out: Annotated[
         Path | None, typer.Option("--json", help="Also write the full report as JSON.")
     ] = None,
+    rules: Annotated[
+        bool, typer.Option("--rules/--no-rules", help="Run the rules (off: the model alone).")
+    ] = True,
 ) -> None:
     """Score extraction against the golden set (per-field precision, recall, F1)."""
     from zelles.corpus.split import SEAL_FILE  # noqa: PLC0415
     from zelles.evaluation.harness import run_eval  # noqa: PLC0415
 
-    settings = _settings(model, None)
+    settings = _settings(model, None).model_copy(update={"rules_enabled": rules})
     report = asyncio.run(run_eval(golden_dir, settings))
     sealed = (golden_dir / SEAL_FILE).exists()
     if sealed:
@@ -332,6 +336,7 @@ def evaluate(
         console.print(
             f"scorer v{m.scorer_version} · code {m.git_commit or 'unknown'} · "
             f"keys {m.keys_sha256} ({m.cases} cases) · {m.model}"
+            + ("" if m.rules else " · rules off")
         )
     for label, p, r, f, (lo, hi) in (
         ("lenient", report.precision, report.recall, report.f1, report.f1_ci),

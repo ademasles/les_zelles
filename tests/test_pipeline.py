@@ -45,3 +45,29 @@ async def test_hybrid_search_prefers_relevant_passage(
     hits = await analysis.index.search("volets roulants motorisation", k=3)
     assert hits[0].chunk.heading == "4.1 Volets roulants"
     assert hits[0].lexical_rank == 0
+
+
+async def test_a_large_window_reads_the_whole_lot_in_small_groups(
+    sample_bytes: bytes, settings: Settings
+) -> None:
+    from zelles.extraction.llm_extractor import FINE_GROUPS
+
+    llm = FakeLLM(extraction_responder)
+    llm.context_tokens = 200_000  # type: ignore[attr-defined]
+    analysis = await analyze(sample_bytes, "cctp.md", settings=settings, llm=llm)
+    extraction_calls = [system for system, _ in llm.calls if "SOURCE DOCUMENT" in system]
+    assert len(extraction_calls) == len(FINE_GROUPS)
+    assert len(set(extraction_calls)) == 1  # one shared prefix: the provider caches it
+    assert all(f"[{c.id}]" in extraction_calls[0] for c in analysis.chunks)
+    acoustic = {r.numeric_value for r in analysis.sheet.requirements if r.field == "acoustic"}
+    assert acoustic == {30.0, 28.0}
+
+
+async def test_rules_can_be_turned_off_to_measure_a_model_alone(
+    sample_bytes: bytes, settings: Settings
+) -> None:
+    off = settings.model_copy(update={"rules_enabled": False})
+    assert not (await analyze(sample_bytes, "cctp.md", settings=off)).sheet.requirements
+    llm = FakeLLM(extraction_responder)
+    reqs = (await analyze(sample_bytes, "cctp.md", settings=off, llm=llm)).sheet.requirements
+    assert reqs and all(r.source == "llm" for r in reqs)

@@ -100,6 +100,7 @@ class RunManifest(BaseModel):
     cases: int
     model: str
     embedding_model: str
+    rules: bool = Field(default=True, description="Whether the rules engine ran.")
     started_at: datetime
 
 
@@ -407,6 +408,7 @@ async def run_eval(golden_dir: Path, settings: Settings) -> EvalReport:
         cases=len(cases),
         model=model,
         embedding_model=settings.embedding_model,
+        rules=settings.rules_enabled,
         started_at=started,
     )
     return EvalReport(

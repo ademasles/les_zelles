@@ -5,7 +5,6 @@ from __future__ import annotations
 from zelles.config import Settings
 from zelles.llm.base import LLM, Embedder, LLMError
 from zelles.llm.openai_compat import (
-    LOCAL_PROVIDERS,
     PRESETS,
     OpenAICompatibleEmbedder,
     OpenAICompatibleLLM,
@@ -13,8 +12,8 @@ from zelles.llm.openai_compat import (
 from zelles.llm.pricing import Price
 
 NONE_VALUES = frozenset({"", "none", "rules", "off"})
-LOCAL_TIMEOUT_S = 600.0
-CLOUD_TIMEOUT_S = 180.0
+# A local GPU, and a cloud model writing out a whole lot, can each take minutes per reply.
+DEFAULT_TIMEOUT_S = 600.0
 
 
 def split_spec(spec: str) -> tuple[str, str]:
@@ -31,9 +30,7 @@ def create_llm(spec: str, settings: Settings) -> LLM | None:
         return None
     provider, model = split_spec(spec)
     api_key = settings.llm_api_key.get_secret_value() if settings.llm_api_key else None
-    timeout_s = settings.llm_timeout_s or (
-        LOCAL_TIMEOUT_S if provider in LOCAL_PROVIDERS else CLOUD_TIMEOUT_S
-    )
+    timeout_s = settings.llm_timeout_s or DEFAULT_TIMEOUT_S
     price = None
     if (
         settings.llm_price_input_per_mtok is not None
@@ -50,6 +47,8 @@ def create_llm(spec: str, settings: Settings) -> LLM | None:
             max_retries=settings.llm_max_retries,
             max_output_tokens=settings.llm_max_output_tokens,
             price=price,
+            context_tokens=settings.llm_context_tokens or 200_000,
+            effort=settings.llm_effort,
         )
     if provider == "ollama":
         from zelles.llm.ollama import OllamaLLM  # noqa: PLC0415
@@ -76,6 +75,7 @@ def create_llm(spec: str, settings: Settings) -> LLM | None:
         max_retries=settings.llm_max_retries,
         max_output_tokens=settings.llm_max_output_tokens,
         price=price,
+        context_tokens=settings.llm_context_tokens,
     )
 
 
