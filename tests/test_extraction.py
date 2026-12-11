@@ -156,6 +156,16 @@ def test_mentions_field_tolerates_plurals_and_accents() -> None:
     assert not mentions_field(SpecField.FINISH, "largeur vue inférieure à 80 mm")
     assert not mentions_field(SpecField.SW, "Les ouvrants seront oscillo-battants")
     assert not mentions_field(SpecField.PROFILE_SYSTEM, "système Winkhaus pour les fermetures")
+
+
+def test_mentions_field_reads_terms_of_several_words() -> None:
+    """Each word of a term is a stem: 'volet roulant' is found in 'volets roulants'."""
+    assert mentions_field(SpecField.SHUTTERS, "Un volet roulant motorisé")
+    assert mentions_field(SpecField.SHUTTERS, "Les volets roulants")
+    assert mentions_field(SpecField.GLAZING_TYPE, "Doubles vitrages en façade")
+    assert mentions_field(SpecField.OPENING_TYPE, "Portes d'entrée vitrées")
+    assert mentions_field(SpecField.ACCESSIBILITY, "pour les personnes à mobilité réduite")
+    assert not mentions_field(SpecField.SHUTTERS, "Un volet de visite")
     assert mentions_field(SpecField.PROFILE_SYSTEM, "profilés de 60 mm à quatre chambres")
 
 

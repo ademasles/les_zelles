@@ -31,9 +31,11 @@ def _alnum(text: str) -> str:
 
 
 def _stem_pattern(term: str) -> re.Pattern[str]:
+    """A term with each long word cut to its stem, which may end in any letters."""
     words = normalize_for_match(term).split()
     parts = [
-        re.escape(w) + r"\b" if len(w) <= 3 else re.escape(w[: max(4, len(w) - 2)]) for w in words
+        re.escape(w) + r"\b" if len(w) <= 3 else re.escape(w[: max(4, len(w) - 2)]) + r"\w*"
+        for w in words
     ]
     return re.compile(r"\b" + r"\W*".join(parts))
 
