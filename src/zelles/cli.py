@@ -353,6 +353,20 @@ def evaluate(
         if c.misses or c.extras:
             fields.add_row(name, str(c.expected), str(c.misses), str(c.predicted), str(c.extras))
     console.print(fields)
+    noisy = [(name, rc) for name, rc in report.rules.items() if rc.extras][:15]
+    if noisy:
+        by_rule = Table(title="Rules with the most extras (strict)")
+        for col in ("Rule", "Predicted", "Correct", "Extra", "Precision"):
+            by_rule.add_column(col)
+        for name, rc in noisy:
+            by_rule.add_row(
+                name,
+                str(rc.predicted),
+                str(rc.correct),
+                str(rc.extras),
+                f"{rc.correct / rc.predicted:.2f}",
+            )
+        console.print(by_rule)
     for miss in report.misses[:30]:
         console.print(f"  [yellow]missed[/] {miss}")
     if report.strict_f1 < min_f1:

@@ -508,6 +508,9 @@ class Requirement(BaseModel):
     status: RequirementStatus = RequirementStatus.UNVERIFIED
     confidence: float = Field(default=0.5, ge=0.0, le=1.0)
     notes: list[str] = Field(default_factory=list)
+    rule: str | None = Field(
+        default=None, description="Name of the rule that found the value ('hardware.3')."
+    )
 
     @property
     def category(self) -> Category:

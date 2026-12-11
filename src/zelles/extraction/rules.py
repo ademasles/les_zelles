@@ -10,8 +10,9 @@ requirements) and the two are merged, agreement raising confidence.
 from __future__ import annotations
 
 import re
+from collections import Counter
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from zelles.domain.documents import Chunk
 from zelles.domain.spec import (
@@ -50,6 +51,7 @@ class Rule:
     before_requires: re.Pattern[str] | None = None
     # the section headings must match this ("Volets roulants" > "Dne,w + Ctr = 45 dB")
     heading_requires: re.Pattern[str] | None = None
+    name: str = ""  # "<field>.<n>", given by ``_named``; carried by every value it finds
 
 
 _BEFORE = 80  # characters looked at by ``before_excludes``
@@ -1029,6 +1031,24 @@ RULES: list[Rule] = [
 ]
 
 
+def _named(rules: list[Rule]) -> list[Rule]:
+    """Name each rule after its field and its rank among that field's rules ("hardware.3").
+
+    Every value carries the name of the rule that found it, so an evaluation can count
+    the hits and extras of each rule and find the ones that add more noise than values.
+    A name is stable until a rule is inserted before it for the same field.
+    """
+    seen: Counter[SpecField] = Counter()
+    named: list[Rule] = []
+    for rule in rules:
+        seen[rule.field] += 1
+        named.append(replace(rule, name=f"{rule.field.value}.{seen[rule.field]}"))
+    return named
+
+
+RULES = _named(RULES)
+
+
 # Sections that describe the existing building, not what the contractor must supply.
 _EXISTING = re.compile(r"\bexistant(?:e?s)?\b|\bétat\s+des\s+lieux\b|\bconstat\b", _I)
 _WORKS = re.compile(r"\bdépose|démolition|remplacement|travaux|reprise|adaptation|neuf", _I)
@@ -1311,6 +1331,7 @@ def extract_with_rules(chunks: list[Chunk]) -> list[Requirement]:
                     source=RequirementSource.RULES,
                     status=RequirementStatus.VERIFIED,
                     confidence=rule.confidence,
+                    rule=rule.name,
                 )
                 key = req.dedupe_key()
                 if rule.field in _NESTED_ONCE:
