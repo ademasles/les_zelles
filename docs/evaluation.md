@@ -7,7 +7,8 @@ uv run zelles eval                         # rules only
 uv run zelles eval -m ollama:qwen3:8b      # with a model
 uv run zelles eval --min-f1 0.85           # exit 1 below this strict F1 (used in CI)
 uv run zelles eval --blind --json r.json   # counts only, for a held-out set
-uv run zelles eval -m anthropic:claude-fable-5-2 --save-predictions preds/  # keep each sheet
+uv run zelles eval -m openrouter:<model> --save-predictions preds/  # keep each sheet
+uv run zelles eval -m openrouter:<model> --save-predictions preds/ --resume  # finish it later
 uv run zelles eval --predictions preds/    # score the saved sheets again, no model call
 ```
 
@@ -32,7 +33,7 @@ The **strict** score, the headline, looks at the extracted value only. The **len
 
 Each report carries a **run manifest**: scorer version, code commit (marked `+dirty` when modified), a hash of the answer keys, the model and the start time. Two scores are comparable only when the scorer version and the key hash are the same.
 
-**Saved predictions.** `--save-predictions DIR` writes each case's spec sheet to `DIR/<case>.json`, and `--predictions DIR` scores those sheets instead of running the pipeline. A paid model run can then be scored again under a later scorer or a corrected key without calling the model again; the manifest records the folder. A case with no saved sheet is an error, not a skipped case. A sealed set never saves its sheets, since they hold its values.
+**Saved predictions.** `--save-predictions DIR` writes each case's spec sheet to `DIR/<case>.json`, and `--predictions DIR` scores those sheets instead of running the pipeline. A paid model run can then be scored again under a later scorer or a corrected key without calling the model again; the manifest records the folder. A case with no saved sheet is an error, not a skipped case. A sealed set never saves its sheets, since they hold its values. With `--resume`, a run keeps the sheets already saved whose model calls all succeeded and runs only the other cases: a free API with a daily quota finishes a set over several days. The run prints how many model calls failed; a failed call leaves its fields empty, so a score with failed calls is not a measure of the model.
 
 ## Metrics
 
