@@ -228,6 +228,12 @@ answer from the tool, and for `validation` and `test` only the CCTP, as for keys
   word for word from the tender, each where the answer is stated. A cited
   passage must hold one of them.
 
+Before handing the file over, run `zelles eval-questions <folder> --check`. It
+needs no model: it reads each tender with the rules and reports, as errors,
+evidence quotes the scorer cannot find (fix the quote: copy it again from the
+text, shorter), and as warnings, `must` terms missing from the answer or from
+every quote. Add `--blind` on validation, so that only counts are printed.
+
 ## Process
 
 1. **Draft.** For `train`, start from the rules' sheet

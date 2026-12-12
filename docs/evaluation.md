@@ -84,7 +84,8 @@ holds one of the question's evidence quotes and no passage that does not exist.
 A question passes when its answer is right and, unless the tender says nothing,
 cited. The pass rate comes with a 95% Wilson interval; the question agent's
 gate is 85%. `--blind` keeps counts only, and a sealed folder is always blind
-and logs each run. `evals/golden/residence_tilleuls/questions.json` holds 14
+and logs each run. `--check` only checks the keys, without a model (see the
+[annotation guide](annotation.md#questions)). `evals/golden/residence_tilleuls/questions.json` holds 14
 questions on the synthetic case, a sample of the format.
 
 ## Adding a case

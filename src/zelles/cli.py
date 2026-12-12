@@ -359,6 +359,21 @@ def evaluate(
         raise typer.Exit(1)
 
 
+def _check_question_keys(folder: Path, settings: Settings, *, blind: bool) -> None:
+    from zelles.evaluation.questions import check_questions  # noqa: PLC0415
+
+    checked, problems = asyncio.run(check_questions(folder, settings))
+    errors = sum(p.error for p in problems)
+    for p in problems if not blind else []:
+        mark = "[red]error[/]" if p.error else "[yellow]warning[/]"
+        console.print(f"  {mark} {p.case} {p.id}: {p.problem}: {p.detail}")
+    console.print(
+        f"{checked} questions checked · {errors} errors · {len(problems) - errors} warnings"
+    )
+    if errors:
+        raise typer.Exit(1)
+
+
 @app.command("eval-questions")
 def evaluate_questions(
     folder: Annotated[Path, typer.Argument(file_okay=False)] = Path("evals/golden"),
@@ -375,6 +390,10 @@ def evaluate_questions(
     json_out: Annotated[
         Path | None, typer.Option("--json", help="Also write the full report as JSON.")
     ] = None,
+    check: Annotated[
+        bool,
+        typer.Option(help="Only check the keys, without a model: evidence quotes in the tender."),
+    ] = False,
 ) -> None:
     """Score answers to estimator questions: right, and citing the passage that says it."""
     from zelles.corpus.split import SEAL_FILE  # noqa: PLC0415
@@ -383,6 +402,9 @@ def evaluate_questions(
     if answerer not in ANSWERERS:
         raise typer.BadParameter(f"one of {', '.join(ANSWERERS)}", param_hint="--answerer")
     settings = _settings(model, embeddings)
+    if check:
+        _check_question_keys(folder, settings, blind=blind or (folder / SEAL_FILE).exists())
+        return
     try:
         report = asyncio.run(
             run_questions(folder, settings, answerer=answerer, max_steps=max_steps)
