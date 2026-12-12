@@ -28,7 +28,9 @@ QA_SYSTEM = """\
 You answer questions about a French construction tender specification (CCTP) for \
 joinery. Answer only from the passages provided. Cite every claim with the passage \
 id and a verbatim quote in French. If the passages do not contain the answer, set \
-`found` to false and say what is missing. Answer in the language of the question.
+`found` to false and say what is missing. Set `short` to the bare answer: yes or no \
+(oui or non in French) for a yes-no question, otherwise the value itself; leave it \
+empty when `found` is false. Answer in the language of the question.
 """
 
 SUMMARY_SYSTEM = """\
