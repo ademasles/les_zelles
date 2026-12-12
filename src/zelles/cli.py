@@ -831,6 +831,10 @@ def corpus_silver(
     )
     kept = " · ".join(f"{name} {n}" for name, n in stats.kept.most_common())
     console.print(f"spans kept: {kept or 'none'}")
+    if stats.snapped:
+        console.print(f"teacher values put in their article's words: {stats.snapped}")
     if stats.dropped:
         dropped = " · ".join(f"{n} {DROP_CAUSES[c]}" for c, n in stats.dropped.most_common())
         console.print(f"teacher values dropped: {dropped}")
+    if stats.left_out:
+        console.print(f"articles left out, as their teacher value was reworded: {stats.left_out}")

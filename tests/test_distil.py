@@ -45,6 +45,7 @@ ARTICLES = {
     "c0003": "Le chantier sera tenu propre et rangé chaque soir.",
     "c0004": "Une crémone à came équipe aussi les châssis du hall.",
     "c0005": "Les poignées sont fournies par le lot serrurerie.",
+    "c0006": "Volets roulants à manœuvre par moteur électrique.",
 }
 CHUNKS = [
     Chunk(id=cid, index=int(cid[1:]), text=text, section_path=["3 Menuiseries"])
@@ -83,7 +84,7 @@ def test_teacher_values_become_spans_of_each_article_that_states_them() -> None:
         _value(F.HARDWARE, "crémone à came", "c0001"),
         _value(F.HARDWARE, "paumelles réglables en 3 dimensions", "c0001"),
         _value(F.SHUTTERS, "volets roulants à lames aluminium", "c0002"),
-        _value(F.SHUTTERS, "volets électriques", "c0002"),  # a paraphrase
+        _value(F.SHUTTERS, "volets électriques", "c0006"),  # a paraphrase: c0006 left out
         _value(F.GLAZING_TYPE, "vitrage", "c0002"),  # names no value
         _value(F.INSTALLATION, "tenu propre", "c0003"),  # an article the reader skips
         _value(F.HARDWARE, "barre antipanique", "c0099"),  # an article this reading lacks
@@ -107,7 +108,7 @@ def test_teacher_values_become_spans_of_each_article_that_states_them() -> None:
         for name, spans in record.output.items():
             for span, (start, end) in zip(spans, record.offsets[name], strict=True):
                 assert " ".join(record.text[start:end].split()) == span
-    assert (stats.records, stats.with_values) == (4, 3)
+    assert (stats.records, stats.with_values, stats.left_out) == (4, 3, 1)
     assert stats.kept == {"hardware": 3, "shutters": 1}
     assert stats.dropped == {
         "not_verbatim": 1,
@@ -115,6 +116,43 @@ def test_teacher_values_become_spans_of_each_article_that_states_them() -> None:
         "unread_article": 1,
         "unknown_article": 1,
     }
+
+
+def test_a_value_in_other_words_order_is_taken_in_the_words_of_its_article() -> None:
+    chunks = [
+        Chunk(
+            id="c0001",
+            index=1,
+            text="Crémone de type pompier, marque Vachette, sur les portes de secours. "
+            "Ferme-porte hydraulique à bras compas.",
+            section_path=["3 Menuiseries"],
+        ),
+        Chunk(
+            id="c0002",
+            index=2,
+            text="Paumelles en acier et crémone à came sur les châssis, de marque Ferco et "
+            "de finition inox.",
+            section_path=["3 Menuiseries"],
+        ),
+    ]
+    sheet = _sheet(
+        _value(F.HARDWARE, "crémone pompier Vachette", "c0001"),  # joined as the guide asks
+        _value(F.HARDWARE, "ferme porte hydraulique", "c0001"),  # a hyphen left out
+        _value(F.HARDWARE, "crémone Ferco inox", "c0002"),  # its words too far apart
+    )
+    stats = SilverStats()
+    records = list(silver_records("26-1", chunks, sheet, [F.HARDWARE], stats))
+    assert [r.article for r in records] == ["c0001"]
+    assert records[0].output["hardware"] == [
+        "Crémone de type pompier, marque Vachette",
+        "Ferme-porte hydraulique",
+    ]
+    for span, (start, end) in zip(
+        records[0].output["hardware"], records[0].offsets["hardware"], strict=True
+    ):
+        assert " ".join(records[0].text[start:end].split()) == span
+    assert (stats.snapped, stats.left_out) == (2, 1)
+    assert stats.dropped == {"not_verbatim": 1}
 
 
 def test_a_training_pair_is_the_reader_prompt_and_its_answer() -> None:
@@ -227,9 +265,11 @@ def test_cli_writes_silver_records_and_pairs(settings: Settings, tmp_path: Path)
     data = (corpus / "26-1" / "cctp.md").read_bytes()
     chunks = read_chunks(data, "cctp.md", settings)
     windows = next(c for c in chunks if "Crémone" in c.text)
-    sheet = _sheet(_value(F.HARDWARE, "crémone à came", windows.id)).model_copy(
-        update={"document_id": document_id_for(data)}
-    )
+    shutters = next(c for c in chunks if "Volets roulants" in c.text)
+    sheet = _sheet(
+        _value(F.HARDWARE, "crémone à came", windows.id),
+        _value(F.SHUTTERS, "volets roulants manœuvre électrique", shutters.id),
+    ).model_copy(update={"document_id": document_id_for(data)})
     sheets = tmp_path / "teacher"
     sheets.mkdir()
     (sheets / "26-1.json").write_text(sheet.model_dump_json(), encoding="utf-8")
@@ -240,7 +280,11 @@ def test_cli_writes_silver_records_and_pairs(settings: Settings, tmp_path: Path)
     assert result.exit_code == 0, result.output
     records = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
     assert any(r["output"]["hardware"] == ["Crémone à came"] for r in records)
-    assert "spans kept: hardware 1" in result.output
+    assert any(
+        r["output"]["shutters"] == ["Volets roulants à manœuvre électrique"] for r in records
+    )
+    assert "hardware 1" in result.output
+    assert "teacher values put in their article's words: 1" in result.output
     result = runner.invoke(app, [*args, "--pairs", "--fields", "hardware"], env={"COLUMNS": "200"})
     assert result.exit_code == 0, result.output
     pairs = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]

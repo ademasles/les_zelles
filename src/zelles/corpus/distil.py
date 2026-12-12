@@ -6,12 +6,17 @@ the rules, and cites the passage of every value: ``label_cases`` runs it over a 
 a free daily quota at a time. ``silver_records`` then makes each article the reader
 would read into one record: its text and, for each free-text field, the teacher's
 values in the article's own words. An article the teacher took nothing from is a record
-too, with empty fields, so the student learns to leave such an article alone. A value
-no article contains word for word is dropped and counted: the student learns to copy,
-never to paraphrase.
+too, with empty fields, so the student learns to leave such an article alone.
 
-Keys written with Claude stay evaluation keys: Anthropic's terms restrict training
-models on its outputs, so a sheet or a teacher from Anthropic is refused.
+The student learns to copy, never to paraphrase. A value no article contains word for
+word, such as a hardware part joined to its maker as the annotation guide writes it, is
+taken in the words of the article it cites, when that article holds all its words
+within a few more. A value still not found is dropped and counted, and the article it
+cites is left out: kept with that value missing, it would teach the student to skip
+what the article states.
+
+Anthropic's terms restrict training models on its outputs, so a sheet or a teacher from
+an Anthropic model is refused.
 """
 
 from __future__ import annotations
@@ -42,13 +47,18 @@ from zelles.llm.base import LLM
 
 # Why a teacher value became no training span.
 DROP_CAUSES = {
-    "not_verbatim": "in no article word for word",
+    "not_verbatim": "reworded beyond the words of its article",
     "refused": "a span the reader would refuse",
+    "left_out": "only in articles left out",
     "unread_article": "only in articles the reader skips",
     "unknown_article": "citing an article this reading lacks",
 }
 _ANTHROPIC = re.compile(r"anthropic|claude", re.IGNORECASE)
 _KEPT = re.compile(r"[\w*/.,%-]")
+# A folded word, a hyphen splitting it as a space does ("oscillo-battant").
+_WORD = re.compile(r"[^ -]+")
+# How many words a span taken in the article's words may add to the teacher's value.
+MAX_EXTRA_WORDS = 3
 
 
 class SilverRecord(BaseModel):
@@ -70,14 +80,16 @@ class SilverStats:
     with_values: int = 0
     kept: Counter[str] = field(default_factory=Counter)  # spans, by field
     dropped: Counter[str] = field(default_factory=Counter)  # teacher values, by cause
+    snapped: int = 0  # teacher values taken in the words of the article they cite
+    left_out: int = 0  # articles left out, as the teacher's value there was dropped
 
 
 def check_teacher(name: str) -> None:
     """Refuse a teacher whose answers may not train a model."""
     if _ANTHROPIC.search(name):
         msg = (
-            f"{name} cannot be a teacher: labels written with Claude are evaluation keys, "
-            "never training data"
+            f"{name} cannot be a teacher: Anthropic's terms restrict training models on its "
+            "outputs, so its labels are evaluation keys, never training data"
         )
         raise ValueError(msg)
 
@@ -112,6 +124,37 @@ class _Folded:
             return None
         return self.origin[at], self.origin[at + len(folded) - 1] + 1
 
+    def covering(self, folded: str, extra: int = MAX_EXTRA_WORDS) -> str | None:
+        """The shortest run of the article's words that holds every word of a folded
+        value, in any order, with at most ``extra`` words more, folded as the value is."""
+        need = Counter(bare for bare, _, _ in map(_bare, _WORD.finditer(folded)) if bare)
+        if not need:
+            return None
+        words = [word for word in map(_bare, _WORD.finditer(self.text)) if word[0]]
+        longest = sum(need.values()) + extra
+        best: tuple[int, int] | None = None
+        for i, (first, _, _) in enumerate(words):
+            if first not in need:
+                continue
+            have: Counter[str] = Counter()
+            for j in range(i, min(len(words), i + longest)):
+                have[words[j][0]] += 1
+                if have >= need:
+                    if best is None or j - i < best[1] - best[0]:
+                        best = (i, j)
+                    break
+        if best is None:
+            return None
+        return self.text[words[best[0]][1] : words[best[1]][2]]
+
+
+def _bare(match: re.Match[str]) -> tuple[str, int, int]:
+    """A folded word without the commas and full stops around it, and where it lies."""
+    word = match.group()
+    bare = word.strip(".,")
+    start = match.start() + len(word) - len(word.lstrip(".,"))
+    return bare, start, start + len(bare)
+
 
 def own_words(text: str, value: str) -> tuple[int, int] | None:
     """Where a text states a value written in other case, accents or spacing; None when it
@@ -132,6 +175,44 @@ def _teacher_values(sheet: SpecSheet, fields: Sequence[SpecField]) -> list[Requi
     return values
 
 
+@dataclass
+class _Seen:
+    """What placing a tender's teacher values saw, to say why one was dropped."""
+
+    known: set[str]  # the tender's articles
+    read: set[str]  # the articles the reader reads
+    found: set[int] = field(default_factory=set)  # values stated in an article read
+    refused: set[int] = field(default_factory=set)  # values the reader would refuse
+
+
+def _snap(wanted: list[str], cited: Sequence[str], folded: dict[str, _Folded]) -> set[int]:
+    """Put each value stated nowhere word for word in the words of the article it cites,
+    where that article holds them: the values changed."""
+    snapped: set[int] = set()
+    for n, text in enumerate(wanted):
+        article = folded.get(cited[n])
+        if article is None or any(f.find(text) for f in folded.values()):
+            continue
+        words = article.covering(text)
+        if words is not None:
+            wanted[n] = words
+            snapped.add(n)
+    return snapped
+
+
+def _drop_cause(n: int, cited: str, seen: _Seen) -> str:
+    """Why a teacher value became no training span."""
+    if n in seen.refused:
+        return "refused"
+    if n in seen.found:
+        return "left_out"
+    if cited and cited not in seen.known:
+        return "unknown_article"
+    if cited and cited not in seen.read:
+        return "unread_article"
+    return "not_verbatim"
+
+
 def silver_records(
     case: str,
     chunks: Sequence[Chunk],
@@ -143,26 +224,39 @@ def silver_records(
 
     A value goes to every article read that states it, as the reader would find it
     there, not only to the article the teacher cited: an article that states a value
-    the training data leaves out would teach the student to skip it.
+    the training data leaves out would teach the student to skip it. For the same
+    reason, an article whose cited value cannot be found in its words is left out.
     """
     check_teacher(sheet.model)
     keys = [f.value for f in fields]
     values = _teacher_values(sheet, fields)
-    wanted = [normalize_for_match(req.value) for req in values]
-    placed: set[int] = set()
-    found: set[int] = set()
     read = articles_to_read(chunks, fields)
+    folded = {chunk.id: _Folded(chunk.text) for chunk in read}
+    cited = [req.citation.chunk_id if req.citation else "" for req in values]
+    wanted = [normalize_for_match(req.value) for req in values]
+    snapped = _snap(wanted, cited, folded)
+    places: dict[str, dict[int, tuple[int, int]]] = {}
     for chunk in read:
-        folded = _Folded(chunk.text)
+        here = places[chunk.id] = {}
+        for n, text in enumerate(wanted):
+            where = folded[chunk.id].find(text)
+            if where is not None:
+                here[n] = where
+    seen = _Seen(known={c.id for c in chunks}, read=set(folded))
+    seen.found = {n for here in places.values() for n in here}
+    left_out = {cited[n] for n in range(len(values)) if n not in seen.found}
+    placed: set[int] = set()
+    for chunk in read:
+        if chunk.id in left_out:
+            stats.left_out += 1
+            continue
         output: dict[str, list[str]] = {k: [] for k in keys}
         offsets: dict[str, list[tuple[int, int]]] = {k: [] for k in keys}
-        for n, req in enumerate(values):
-            where = folded.find(wanted[n])
-            if where is None:
-                continue
-            found.add(n)
+        for n, where in places[chunk.id].items():
+            req = values[n]
             span = " ".join(chunk.text[where[0] : where[1]].split())
             if not keeps_span(req.field, chunk.text, span):
+                seen.refused.add(n)
                 continue
             placed.add(n)
             if span in output[req.field.value]:
@@ -180,21 +274,10 @@ def silver_records(
             offsets=offsets,
             teacher=sheet.model,
         )
-    read_ids = {c.id for c in read}
-    known = {c.id for c in chunks}
-    for n, req in enumerate(values):
-        if n in placed:
-            continue
-        cited = req.citation.chunk_id if req.citation else ""
-        if n in found:
-            cause = "refused"
-        elif cited and cited not in known:
-            cause = "unknown_article"
-        elif cited and cited not in read_ids:
-            cause = "unread_article"
-        else:
-            cause = "not_verbatim"
-        stats.dropped[cause] += 1
+    stats.snapped += len(placed & snapped)
+    for n in range(len(values)):
+        if n not in placed:
+            stats.dropped[_drop_cause(n, cited[n], seen)] += 1
 
 
 def training_pair(record: SilverRecord, fields: Sequence[SpecField]) -> dict[str, str]:
