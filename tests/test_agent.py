@@ -2,7 +2,7 @@ from typing import Any
 
 import pytest
 
-from zelles.agent.loop import LAST_STEP, Agent
+from zelles.agent.loop import ANSWER_WITH_TOOL, LAST_STEP, Agent
 from zelles.agent.tools import ToolContext, ToolError, ToolRegistry
 from zelles.config import Settings
 from zelles.llm.base import (
@@ -160,10 +160,16 @@ async def test_native_agent_loop(sample_bytes: bytes, settings: Settings) -> Non
 async def test_native_plain_reply_and_step_limit(sample_bytes: bytes, settings: Settings) -> None:
     ctx, _ = await _ctx(sample_bytes, settings)
 
+    asked: list[list[str]] = []
+
     def plain(system: str, turns: list[Turn], tools: list[ToolSpec]) -> AssistantTurn:
+        asked.append([t.name for t in tools])
+        if len(asked) == 2:  # prose gets one request to answer with the tool
+            assert turns[-1] == Message("user", ANSWER_WITH_TOOL)
         return AssistantTurn("Oui, motorisés [c0011].")
 
     result = await Agent(FakeToolLLM(plain), ctx).run("Volets motorisés ?")
+    assert result.passages == ["c0011"] and asked[1] == ["final_answer"] and len(asked) == 2
     assert (result.answer, result.short, result.stopped) == (
         "Oui, motorisés [c0011].",
         "",
@@ -245,3 +251,37 @@ async def test_other_errors_stop_the_native_agent(sample_bytes: bytes, settings:
     result = await Agent(FakeToolLLM(broken), ctx).run("?")
     assert (result.stopped, result.tool_calls) == ("error", "native")
     assert "fake:tools" not in Agent.refused_tools
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        'final_answer {"short": "oui", "answer": "Oui [c0010].", "passages": ["c0010"]}',
+        '<tool_call>{"name": "final_answer", "arguments": {"short": "oui", "answer": "Oui."}}'
+        "</tool_call>",
+    ],
+)
+async def test_final_answer_written_as_text(
+    written: str, sample_bytes: bytes, settings: Settings
+) -> None:
+    ctx, _ = await _ctx(sample_bytes, settings)
+
+    def respond(system: str, turns: list[Turn], tools: list[ToolSpec]) -> AssistantTurn:
+        return AssistantTurn(written)
+
+    result = await Agent(FakeToolLLM(respond), ctx).run("Volets motorisés ?")
+    assert (result.short, result.stopped, result.usage.calls) == ("oui", "answer", 1)
+    assert result.answer.startswith("Oui")
+
+
+async def test_prose_then_final_answer(sample_bytes: bytes, settings: Settings) -> None:
+    ctx, _ = await _ctx(sample_bytes, settings)
+
+    def respond(system: str, turns: list[Turn], tools: list[ToolSpec]) -> AssistantTurn:
+        if len(tools) > 1:
+            return AssistantTurn("Les volets roulants sont motorisés.")
+        final = {"short": "oui", "answer": "Oui [c0010].", "passages": ["c0010"]}
+        return AssistantTurn("", (ToolCall("f", "final_answer", final),))
+
+    result = await Agent(FakeToolLLM(respond), ctx).run("Volets motorisés ?")
+    assert (result.short, result.passages, result.usage.calls) == ("oui", ["c0010"], 2)
