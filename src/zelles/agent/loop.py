@@ -34,6 +34,7 @@ from zelles.llm.base import (
     ToolSpec,
     Turn,
 )
+from zelles.llm.openai_compat import extract_json
 
 log = logging.getLogger(__name__)
 
@@ -89,6 +90,12 @@ LAST_STEP = (
     "This is your last step: give the final answer now, from what you found. If you "
     "found nothing on the subject, say that it is not stated (non précisé)."
 )
+ANSWER_WITH_TOOL = (
+    "Give that answer with the final_answer tool: `short` (oui, non, the value, or non "
+    "précisé), `answer`, and `passages`."
+)
+# An agent step writes a short action or answer; more is a model running away.
+MAX_STEP_TOKENS = 2048
 
 
 _REQ = re.compile(r"\breq:(\d+)\b")
@@ -152,6 +159,22 @@ class _ToolsRefusedError(Exception):
 def _refuses_tools(exc: LLMError) -> bool:
     text = str(exc).lower()
     return "tool" in text and any(f"http {code}" in text for code in (400, 404, 422, 500, 501))
+
+
+def _final_in_text(text: str) -> FinalAnswer | None:
+    """A final answer the model wrote out as text instead of calling the tool."""
+    if "answer" not in text:
+        return None
+    try:
+        data = extract_json(text)
+    except ValueError:
+        return None
+    if isinstance(data, dict) and isinstance(data.get("arguments"), dict):
+        data = data["arguments"]  # {"name": "final_answer", "arguments": {...}}
+    try:
+        return FinalAnswer.model_validate(data)
+    except ValidationError:
+        return None
 
 
 def _final_answer(turn: AssistantTurn) -> FinalAnswer | None:
@@ -231,24 +254,33 @@ class Agent:
                 passages=passages or [],
             )
 
+        asked_for_tool = False  # a reply in prose gets one request to use final_answer
         for n in range(self.max_steps):
             offered = tools
-            if n and n == self.max_steps - 1:  # only final_answer is left to call
+            if asked_for_tool:
+                offered = [FINAL_ANSWER]
+            elif n and n == self.max_steps - 1:  # only final_answer is left to call
                 turns.append(Message("user", LAST_STEP))
                 offered = [FINAL_ANSWER]
             try:
-                turn, used = await llm.call_tools(system=NATIVE_SYSTEM, turns=turns, tools=offered)
+                turn, used = await llm.call_tools(
+                    system=NATIVE_SYSTEM, turns=turns, tools=offered, max_tokens=MAX_STEP_TOKENS
+                )
             except LLMError as exc:
                 if not steps and _refuses_tools(exc):
                     raise _ToolsRefusedError(str(exc)) from exc
                 return result(f"Agent error: {exc}", "error")
             usage.add(used)
             turns.append(turn)
-            if not turn.calls:  # a plain reply is the answer
-                steps.append(TraceStep(action="final_answer", arguments={}))
+            final = _final_answer(turn) if turn.calls else _final_in_text(turn.text)
+            if final is None and not turn.calls:
+                if not asked_for_tool and n < self.max_steps - 1:
+                    asked_for_tool = True
+                    turns.append(Message("user", ANSWER_WITH_TOOL))
+                    continue
+                steps.append(TraceStep(action="final_answer", arguments={}))  # prose it is
                 passages = await self._sources([], turn.text, steps, document_id)
                 return result(turn.text, "answer", passages=passages)
-            final = _final_answer(turn)
             if final is not None:
                 steps.append(TraceStep(action="final_answer", arguments={}, thought=turn.text))
                 passages = await self._sources(final.passages, final.answer, steps, document_id)
@@ -327,7 +359,7 @@ class Agent:
                 messages[-1] = Message("user", f"{messages[-1].content}\n\n{LAST_STEP}")
             try:
                 completion = await self.llm.complete(
-                    system=system, messages=messages, schema=AgentAction
+                    system=system, messages=messages, schema=AgentAction, max_tokens=MAX_STEP_TOKENS
                 )
             except LLMError as exc:
                 return AgentResult(
