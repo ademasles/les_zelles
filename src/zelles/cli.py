@@ -750,12 +750,16 @@ def corpus_label(
     except ValueError as exc:
         raise typer.BadParameter(str(exc), param_hint="--model") from exc
     for outcome in outcomes:
-        if outcome.already:
-            continue
-        failed = f", {outcome.failed_calls} failed calls" if outcome.failed_calls else ""
-        console.print(f"{outcome.case}: {outcome.values} values in {outcome.seconds:.0f} s{failed}")
-    done = sum(1 for o in outcomes if not o.failed_calls)
-    console.print(f"{done} tenders labelled in {save_to}")
+        if outcome.error:
+            console.print(f"[yellow]{outcome.case}: {outcome.error}, passed over[/]")
+        elif not outcome.already:
+            failed = f", {outcome.failed_calls} failed calls" if outcome.failed_calls else ""
+            console.print(
+                f"{outcome.case}: {outcome.values} values in {outcome.seconds:.0f} s{failed}"
+            )
+    now = sum(1 for o in outcomes if not (o.already or o.error or o.failed_calls))
+    before = sum(1 for o in outcomes if o.already)
+    console.print(f"{now} tenders labelled now, {before} before; sheets in {save_to}")
     if outcomes and outcomes[-1].failed_calls:
         console.print("[yellow]stopped at a failed call: run again once the quota resets[/]")
 

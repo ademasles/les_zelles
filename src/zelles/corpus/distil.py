@@ -214,6 +214,7 @@ class LabelOutcome:
     seconds: float = 0.0
     failed_calls: int = 0
     already: bool = False
+    error: str = ""
 
 
 async def label_cases(
@@ -230,6 +231,7 @@ async def label_cases(
     prompt, no rule values in its sheet. A tender labelled before with every call
     answered is skipped, so a free daily quota labels a folder over several days, and
     the run stops at the first tender with a failed call, as the quota is then spent.
+    A document with no text to read is reported and passed over.
     """
     from zelles.evaluation.harness import SOURCE_NAMES, finished_sheet, save_sheet  # noqa: PLC0415
     from zelles.llm.registry import create_llm  # noqa: PLC0415
@@ -252,9 +254,13 @@ async def label_cases(
                 continue
             if limit is not None and labelled >= limit:
                 break
-            analysis = await analyze(
-                source.read_bytes(), source.name, settings=teacher, llm=model, summarize=False
-            )
+            try:
+                analysis = await analyze(
+                    source.read_bytes(), source.name, settings=teacher, llm=model, summarize=False
+                )
+            except ValueError as exc:  # no text could be extracted
+                outcomes.append(LabelOutcome(case_dir.name, error=str(exc)))
+                continue
             sheet = analysis.sheet
             save_sheet(save_to, case_dir.name, sheet)
             labelled += 1

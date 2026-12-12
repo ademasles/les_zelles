@@ -202,6 +202,18 @@ async def test_labelling_skips_finished_tenders_and_stops_at_a_failed_call(
     assert failed_groups(load_sheet(sheets, "26-2").warnings) == 0
 
 
+async def test_labelling_passes_over_a_document_without_text(
+    settings: Settings, tmp_path: Path
+) -> None:
+    corpus = _corpus(tmp_path / "train", ["26-1", "26-2"])
+    (corpus / "26-1" / "cctp.md").write_text("   \n", encoding="utf-8")
+    outcomes = await label_cases(
+        corpus, settings, tmp_path / "teacher", llm=FakeLLM(_Teacher(), name=TEACHER)
+    )
+    assert [(o.case, bool(o.error)) for o in outcomes] == [("26-1", True), ("26-2", False)]
+    assert not (tmp_path / "teacher" / "26-1.json").exists()
+
+
 async def test_labelling_refuses_an_anthropic_teacher(settings: Settings, tmp_path: Path) -> None:
     corpus = _corpus(tmp_path / "train", ["26-1"])
     claude = FakeLLM(_Teacher(), name="anthropic:claude-opus-5-5")
