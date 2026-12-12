@@ -76,7 +76,7 @@ The small reader can learn from a large model's answers (distillation). The larg
 - **Teacher:** a model whose author allows training on its answers (OpenRouter's distillable flag) and whose license sets no limit on them (Apache 2.0, MIT or OpenMDW), such as NVIDIA's Nemotron 3 Ultra, free on OpenRouter. Never Claude: keys written with Claude are evaluation keys only, and `corpus label` and `corpus silver` refuse an Anthropic model or sheet.
 - **Tenders:** train only. `zelles corpus split --train-only` puts the tenders of new buyers in train, to be labelled; a tender whose buyer is already in validation or test follows its buyer there, so no buyer's template reaches a score through the training data.
 - **`zelles corpus label`** runs the teacher over each tender folder. It reads the lot whole and alone: no rule candidates in its prompt, no rule values in its sheet. It saves one sheet per tender, skips the tenders already labelled, and stops at the first failed call, so a free quota (50 calls a day, about five tenders) labels a folder over several days. The sheets have the layout of `zelles eval --save-predictions`, so `zelles eval corpus/train --predictions runs/teacher` scores the teacher on the keyed train tenders without calling it.
-- **`zelles corpus silver`** writes one JSON line per article the reader would read: its text, and for each free-text field the teacher's values in the article's own words, with their offsets. A value goes to every article that states it, and an article with no value is kept with empty fields, so the student learns to leave it alone. A value that no article states word for word is dropped, as is a span the reader would refuse; both are counted. `--pairs` writes instead the reader's prompt, without worked examples, and the answer: the student learns the task, so its prompts are shorter and faster to read.
+- **`zelles corpus silver`** writes one JSON line per article the reader would read: its text, and for each free-text field the teacher's values in the article's own words, with their offsets. A value goes to every article that states it, and an article with no value is kept with empty fields, so the student learns to leave it alone. A value that no article states word for word is dropped, as is a span the reader would refuse; both are counted. `--pairs` writes instead the tender, the reader's prompt without worked examples, and the answer: the student learns the task, so its prompts are shorter and faster to read.
 
 ```bash
 zelles corpus split manifest.csv -o splits.json --train-only
@@ -86,6 +86,30 @@ zelles corpus silver corpus/train runs/teacher --out silver.jsonl --pairs
 ```
 
 The lines hold tender text: keep them out of any repository.
+
+### Training the student
+
+`scripts/train_student.py` trains NuExtract3 on the pairs with a LoRA adapter, following [Unsloth's Qwen3.5 recipe](https://unsloth.ai/docs/models/qwen3.5/fine-tune) (16-bit weights, rank 16). Each prompt is tokenized alone, as Ollama tokenizes it, and only the answer is learned. The script does not import zelles, so it runs in a bare notebook.
+
+- **Where:** a CUDA GPU with 16 GB, such as a free Kaggle notebook (accelerator GPU T4 x2, internet on; a P100 cannot run Unsloth) or a free Colab T4. The pairs go up as a private dataset and are deleted after the run: they hold the text of public train tenders only, never a validation or test tender, never a key written with Claude. An 8 GB GPU may fit `--load-in-4bit --max-tokens 4096`, but Unsloth advises against 4-bit training for Qwen3.5.
+- **`check`** tokenizes and counts, without a GPU: the articles longer than `--max-tokens` (6144, the reader's window), the share of articles with no value, and the tokens an epoch. Run it before a GPU session.
+- **`train`** holds one tender out (`--held-out`), scores the loss on it after each epoch and keeps the best epoch; once the number of epochs is known, `--held-out 0` trains on every tender. `--max-empty-share` drops articles with no value at random, if the student learns to leave too many articles empty.
+- **Out:** `adapter/` (the LoRA adapter), `student-q4_k_m.gguf` with its `Modelfile`, and `train_report.json` (data counts, losses, time, GPU). The export writes about 16 GB of merged weights on the way, which it deletes after: on Kaggle, train in `/tmp` and copy the folder to `/kaggle/working`. `export adapter/` writes the GGUF file again.
+
+```bash
+pip install unsloth
+python train_student.py check pairs.jsonl
+python train_student.py train pairs.jsonl --out /tmp/student
+```
+
+Then, where Ollama runs, score the student on tenders it never saw:
+
+```bash
+cd student && ollama create zelles-student -f Modelfile
+ZELLES_LLM_READER=articles zelles eval corpus/validation --blind -m ollama:zelles-student
+```
+
+Leave `ZELLES_READER_EXAMPLES` unset: the student learned the task without worked examples, and its prompt must be the one it learned on.
 
 ## Cost per document
 

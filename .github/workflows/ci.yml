@@ -27,8 +27,8 @@ jobs:
           python-version: ${{ matrix.python }}
           enable-cache: true
       - run: uv sync --locked --extra anthropic --extra mcp
-      - run: uv run ruff format --check src tests
-      - run: uv run ruff check src tests
+      - run: uv run ruff format --check src tests scripts
+      - run: uv run ruff check src tests scripts
       - run: uv run mypy src
       - run: uv run pytest --cov=zelles --cov-report=term-missing:skip-covered
       - name: extraction quality gate (rules only, no model needed)
