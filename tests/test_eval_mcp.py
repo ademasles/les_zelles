@@ -12,6 +12,7 @@ from zelles.evaluation.harness import (
     keys_digest,
     matches,
     micro_f1,
+    overlap_score,
     rule_counts,
     run_eval,
     score,
@@ -221,3 +222,74 @@ def test_cli_eval_on_a_sealed_set_logs_each_look_and_hides_names(
     get_settings.cache_clear()
     assert "residence_tilleuls" not in result.output and "case 1" in result.output
     assert len((sealed / "SEALED").read_text(encoding="utf-8").splitlines()) == 2
+
+
+def test_overlap_gives_part_credit_to_a_value_cut_short() -> None:
+    expected = [Expected(field=SpecField.FINISH, value="laqué blanc RAL 9016 satiné")]
+    cut = _req("laqué blanc RAL 9016", "a")
+    assert 0.8 < overlap_score([cut], expected) < 1.0
+    assert overlap_score([_req("Laqué blanc RAL 9016 satiné", "b")], expected) == 1.0
+    assert overlap_score([_req("brut", "c")], expected) == 0.0
+
+
+def test_overlap_scores_numbers_all_or_nothing() -> None:
+    expected = [Expected(field=SpecField.UW, numeric=1.3)]
+    close = Requirement(
+        field=SpecField.UW,
+        value="1,4",
+        numeric_value=1.4,
+        citation=Citation(chunk_id="c", quote="q"),
+    )
+    right = close.model_copy(update={"value": "1,3", "numeric_value": 1.3})
+    assert overlap_score([close], expected) == 0.0
+    assert overlap_score([right], expected) == 1.0
+
+
+def test_overlap_pairs_each_key_value_with_one_prediction_best_first() -> None:
+    expected = [
+        Expected(field=SpecField.FINISH, value="RAL 9016"),
+        Expected(field=SpecField.FINISH, value="RAL 7016 sablé"),
+    ]
+    # The exact value takes its key value; the other key value gets the rest.
+    predicted = [_req("RAL 9016", "a"), _req("RAL 7016", "b")]
+    assert overlap_score(predicted, expected) == pytest.approx(1.0 + 0.8)
+    # One prediction can never be credited twice.
+    assert overlap_score([_req("RAL 9016", "a")], expected) == 1.0
+
+
+async def test_saved_predictions_score_like_the_run_that_made_them(
+    settings: Settings, tmp_path: Path
+) -> None:
+    golden = ROOT / "evals" / "golden"
+    run = await run_eval(golden, settings, save_to=tmp_path / "preds")
+    saved = sorted(p.name for p in (tmp_path / "preds").iterdir())
+    assert saved == [f"{c.name}.json" for c in run.cases]
+    again = await run_eval(golden, settings, predictions=tmp_path / "preds")
+    assert again.manifest and again.manifest.predictions == str(tmp_path / "preds")
+    assert again.model == "rules"
+    assert (again.strict_f1, again.f1, again.overlap_f1) == (run.strict_f1, run.f1, run.overlap_f1)
+    assert 0 < run.overlap_f1 <= 1
+
+
+async def test_a_missing_saved_sheet_is_an_error(settings: Settings, tmp_path: Path) -> None:
+    (tmp_path / "preds").mkdir()
+    with pytest.raises(FileNotFoundError, match="residence_tilleuls"):
+        await run_eval(ROOT / "evals" / "golden", settings, predictions=tmp_path / "preds")
+
+
+def test_cli_eval_never_saves_a_sealed_set(tmp_path: Path) -> None:
+    import shutil
+
+    from typer.testing import CliRunner
+
+    from zelles.cli import app
+
+    sealed = tmp_path / "test"
+    shutil.copytree(ROOT / "evals/golden", sealed)
+    (sealed / "SEALED").write_text("", encoding="utf-8")
+    result = CliRunner().invoke(
+        app, ["eval", str(sealed), "--save-predictions", str(tmp_path / "preds")]
+    )
+    assert result.exit_code == 2
+    assert not (tmp_path / "preds").exists()
+    assert (sealed / "SEALED").read_text(encoding="utf-8") == ""
