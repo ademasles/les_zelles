@@ -87,6 +87,30 @@ zelles corpus silver corpus/train runs/teacher --out silver.jsonl --pairs
 
 The lines hold tender text: keep them out of any repository.
 
+### Training the student
+
+`scripts/train_student.py` trains NuExtract3 on the pairs with a LoRA adapter, following [Unsloth's Qwen3.5 recipe](https://unsloth.ai/docs/models/qwen3.5/fine-tune) (16-bit weights, rank 16). Each prompt is tokenized alone, as Ollama tokenizes it, and only the answer is learned. The script does not import zelles, so it runs in a bare notebook.
+
+- **Where:** a CUDA GPU with 16 GB, such as a free Kaggle notebook (accelerator GPU T4 x2, internet on; a P100 cannot run Unsloth) or a free Colab T4. The pairs go up as a private dataset and are deleted after the run: they hold the text of public train tenders only, never a validation or test tender, never a key written with Claude. An 8 GB GPU may fit `--load-in-4bit --max-tokens 4096`, but Unsloth advises against 4-bit training for Qwen3.5.
+- **`check`** tokenizes and counts, without a GPU: the articles longer than `--max-tokens` (6144, the reader's window), the share of articles with no value, and the tokens an epoch. Run it before a GPU session.
+- **`train`** holds one tender out (`--held-out`), scores the loss on it after each epoch and keeps the best epoch; once the number of epochs is known, `--held-out 0` trains on every tender. `--max-empty-share` drops articles with no value at random, if the student learns to leave too many articles empty.
+- **Out:** `adapter/` (the LoRA adapter), `student-q4_k_m.gguf` with its `Modelfile`, and `train_report.json` (data counts, losses, time, GPU). The export writes about 16 GB of merged weights on the way, which it deletes after: on Kaggle, train in `/tmp` and copy the folder to `/kaggle/working`. `export adapter/` writes the GGUF file again.
+
+```bash
+pip install unsloth
+python train_student.py check pairs.jsonl
+python train_student.py train pairs.jsonl --out /tmp/student
+```
+
+Then, where Ollama runs, score the student on tenders it never saw:
+
+```bash
+cd student && ollama create zelles-student -f Modelfile
+ZELLES_LLM_READER=articles zelles eval corpus/validation --blind -m ollama:zelles-student
+```
+
+Leave `ZELLES_READER_EXAMPLES` unset: the student learned the task without worked examples, and its prompt must be the one it learned on.
+
 ## Cost per document
 
 Reading a 40-page lot whole is about 25k input tokens written once to the cache and read back nine times, about 10k tokens of task prompts, and about 15k tokens of answers over the ten calls. Current Claude models also think before they answer, and thinking is billed as output: at the model's default effort it can add as much again, so the estimates are ranges. Every analysis records its real token counts and cost in the spec sheet (`usage`): measure one tender before a large run.
