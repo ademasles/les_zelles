@@ -34,6 +34,7 @@ Each report carries a **run manifest**: scorer version, code commit (marked `+di
 - **Precision, recall, F1** per case and micro-averaged, strict and lenient, with misses and extras per field.
 - **95 % interval** of micro F1, by bootstrap over cases. Tenders are the unit of evidence, so with three held-out tenders the interval is wide; a change inside it is not a measured improvement.
 - **Grounded:** the share of predicted requirements whose quote was found in the source.
+- **Per rule:** every value the rules find carries the name of its rule (`hardware.3`: the third hardware rule in `extraction/rules.py`), and the report counts each rule's value groups and how many were right under the strict scorer. A rule that mostly adds extras on train is the first one to fix or remove. Blind reports leave these counts out, since rules are tuned on train only.
 - **Cost:** tokens and USD for the run.
 
 ## Current state
