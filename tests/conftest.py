@@ -1,15 +1,29 @@
 from __future__ import annotations
 
+import os
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
-from zelles.config import Settings
+from zelles.config import Settings, get_settings
 
 ROOT = Path(__file__).resolve().parent.parent
 SAMPLE = ROOT / "evals" / "golden" / "residence_tilleuls" / "cctp.md"
 
 _LATIN1 = {"≤": "<=", "≥": ">=", "œ": "oe", "Œ": "OE", "²": "2", "³": "3", "’": "'"}
+
+
+@pytest.fixture(autouse=True)
+def _no_local_settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Tests never read the developer's .env or ZELLES_ variables: a model or reader set
+    there would change what a test runs, and a real model can take minutes."""
+    monkeypatch.setitem(Settings.model_config, "env_file", None)
+    for name in [n for n in os.environ if n.startswith("ZELLES_")]:
+        monkeypatch.delenv(name)
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
 
 
 @pytest.fixture
