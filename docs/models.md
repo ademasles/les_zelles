@@ -91,13 +91,13 @@ The lines hold tender text: keep them out of any repository.
 
 `scripts/train_student.py` trains NuExtract3 on the pairs with a LoRA adapter, following [Unsloth's Qwen3.5 recipe](https://unsloth.ai/docs/models/qwen3.5/fine-tune) (16-bit weights, rank 16). Each prompt is tokenized alone, as Ollama tokenizes it, and only the answer is learned. The script does not import zelles, so it runs in a bare notebook.
 
-- **Where:** a CUDA GPU with 16 GB, such as a free Kaggle notebook (accelerator GPU T4 x2, internet on; a P100 cannot run Unsloth) or a free Colab T4. The pairs go up as a private dataset and are deleted after the run: they hold the text of public train tenders only, never a validation or test tender, never a key written with Claude. An 8 GB GPU may fit `--load-in-4bit --max-tokens 4096`, but Unsloth advises against 4-bit training for Qwen3.5.
+- **Where:** a CUDA GPU with 16 GB, such as a free Kaggle notebook (accelerator GPU T4 x2, internet on; a P100 cannot run Unsloth) or a free Colab T4. The pairs go up as a private dataset and are deleted after the run: they hold the text of public train tenders only, never a validation or test tender, never a key written with Claude. `scripts/kaggle_train_student.ipynb` runs the steps below on Kaggle: import it, add the pairs as a private dataset, and Save & Run All; the student comes out in the version's Output tab. An 8 GB GPU may fit `--load-in-4bit --max-tokens 4096`, but Unsloth advises against 4-bit training for Qwen3.5.
 - **`check`** tokenizes and counts, without a GPU: the articles longer than `--max-tokens` (6144, the reader's window), the share of articles with no value, and the tokens an epoch. Run it before a GPU session.
 - **`train`** holds one tender out (`--held-out`), scores the loss on it after each epoch and keeps the best epoch; once the number of epochs is known, `--held-out 0` trains on every tender. `--max-empty-share` drops articles with no value at random, if the student learns to leave too many articles empty.
 - **Out:** `adapter/` (the LoRA adapter), `student-q4_k_m.gguf` with its `Modelfile`, and `train_report.json` (data counts, losses, time, GPU). The export writes about 16 GB of merged weights on the way, which it deletes after: on Kaggle, train in `/tmp` and copy the folder to `/kaggle/working`. `export adapter/` writes the GGUF file again.
 
 ```bash
-pip install unsloth
+pip install --upgrade --force-reinstall --no-cache-dir unsloth unsloth_zoo  # Qwen3.5 needs transformers 5
 python train_student.py check pairs.jsonl
 python train_student.py train pairs.jsonl --out /tmp/student
 ```
