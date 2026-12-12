@@ -1,10 +1,20 @@
 from typing import Any
 
+import pytest
+
 from zelles.agent.loop import Agent
 from zelles.agent.tools import ToolContext, ToolRegistry
 from zelles.config import Settings
-from zelles.llm.base import Message
-from zelles.llm.fake import FakeLLM
+from zelles.llm.base import (
+    AssistantTurn,
+    LLMError,
+    Message,
+    ToolCall,
+    ToolResult,
+    ToolSpec,
+    Turn,
+)
+from zelles.llm.fake import FakeLLM, FakeToolLLM
 from zelles.pipeline import Analysis, analyze
 
 
@@ -39,6 +49,7 @@ async def test_tools_registry(sample_bytes: bytes, settings: Settings) -> None:
     )
     assert any(n["relation"] == "GOVERNS" for n in neighbors)
     assert len(registry.openai_tools()) == len(registry.anthropic_tools()) == 10
+    assert [s.name for s in registry.specs()] == list(registry.tools)
 
 
 async def test_agent_loop(sample_bytes: bytes, settings: Settings) -> None:
@@ -71,3 +82,119 @@ async def test_agent_loop(sample_bytes: bytes, settings: Settings) -> None:
     assert [s.action for s in result.steps] == ["get_requirements", "no_such_tool", "final_answer"]
     assert result.steps[0].observation and "1.3" in result.steps[0].observation
     assert result.steps[1].error
+
+
+async def test_native_agent_loop(sample_bytes: bytes, settings: Settings) -> None:
+    ctx, analysis = await _ctx(sample_bytes, settings)
+    doc = analysis.document_id
+    uw = ToolCall("a", "get_requirements", {"document_id": doc, "field": "uw"})
+    script = iter(
+        [
+            AssistantTurn(
+                "Je cherche le Uw.",
+                (
+                    uw,
+                    ToolCall("b", "no_such_tool", {}),
+                    ToolCall("c", "search_passages", {}, error="arguments are not valid JSON"),
+                ),
+            ),
+            AssistantTurn("", (ToolCall("d", "final_answer", {"short": "1,3"}),)),
+            AssistantTurn(
+                "",
+                (
+                    ToolCall(
+                        "e",
+                        "final_answer",
+                        {"short": "1,3 W/m².K", "answer": "Uw ≤ 1,3 W/m².K [c0005]."},
+                    ),
+                ),
+            ),
+        ]
+    )
+    seen: list[list[Turn]] = []
+
+    def respond(system: str, turns: list[Turn], tools: list[ToolSpec]) -> AssistantTurn:
+        assert "final_answer" in system and tools[-1].name == "final_answer"
+        assert len(tools) == 11
+        seen.append(turns)
+        return next(script)
+
+    result = await Agent(FakeToolLLM(respond), ctx).run("Quel Uw ?", document_id=doc)
+    assert (result.stopped, result.tool_calls, result.short) == ("answer", "native", "1,3 W/m².K")
+    assert "[c0005]" in result.answer
+    assert [s.action for s in result.steps] == [
+        "get_requirements",
+        "no_such_tool",
+        "search_passages",
+        "final_answer",
+        "final_answer",
+    ]
+    assert result.steps[0].observation and "1.3" in result.steps[0].observation
+    assert all(s.error for s in result.steps[1:4])
+    told = [t for t in seen[1] if isinstance(t, ToolResult)]
+    assert [t.call.id for t in told] == ["a", "b", "c"]
+    assert told[1].content.startswith("Tool error") and told[2].content.startswith("Tool error")
+    assert isinstance(seen[2][-1], ToolResult) and "answer" in seen[2][-1].content
+    assert result.usage.calls == 3
+
+
+async def test_native_plain_reply_and_step_limit(sample_bytes: bytes, settings: Settings) -> None:
+    ctx, _ = await _ctx(sample_bytes, settings)
+
+    def plain(system: str, turns: list[Turn], tools: list[ToolSpec]) -> AssistantTurn:
+        return AssistantTurn("Oui, motorisés [c0011].")
+
+    result = await Agent(FakeToolLLM(plain), ctx).run("Volets motorisés ?")
+    assert (result.answer, result.short, result.stopped) == (
+        "Oui, motorisés [c0011].",
+        "",
+        "answer",
+    )
+
+    def forever(system: str, turns: list[Turn], tools: list[ToolSpec]) -> AssistantTurn:
+        call = ToolCall(f"c{len(turns)}", "list_documents", {})
+        return AssistantTurn("", (call,))
+
+    result = await Agent(FakeToolLLM(forever), ctx, max_steps=3).run("?")
+    assert result.stopped == "max_steps" and len(result.steps) == 3
+
+
+async def test_refused_tools_fall_back_to_json(sample_bytes: bytes, settings: Settings) -> None:
+    ctx, _ = await _ctx(sample_bytes, settings)
+    refusals = 0
+
+    def refuse(system: str, turns: list[Turn], tools: list[ToolSpec]) -> AssistantTurn:
+        nonlocal refusals
+        refusals += 1
+        raise LLMError("fake:no-tools: HTTP 400: model does not support tools")
+
+    def json_action(system: str, messages: list[Message], schema: type[Any] | None) -> Any:
+        return {
+            "action": "final_answer",
+            "short": "non précisé",
+            "answer": "Le CCTP n'en dit rien.",
+        }
+
+    llm = FakeToolLLM(refuse, json_action, name="fake:no-tools")
+    try:
+        with pytest.raises(ValueError, match="no native tool calls"):
+            Agent(FakeLLM(json_action), ctx, tool_calls="native")
+        failed = await Agent(llm, ctx, tool_calls="native").run("Délai ?")
+        assert (failed.stopped, failed.tool_calls) == ("error", "native")
+        for _ in range(2):  # the refusal is remembered: one failed call, not one a question
+            result = await Agent(llm, ctx).run("Délai ?")
+            assert (result.tool_calls, result.short) == ("json", "non précisé")
+        assert refusals == 2
+    finally:
+        Agent.refused_tools.discard("fake:no-tools")
+
+
+async def test_other_errors_stop_the_native_agent(sample_bytes: bytes, settings: Settings) -> None:
+    ctx, _ = await _ctx(sample_bytes, settings)
+
+    def broken(system: str, turns: list[Turn], tools: list[ToolSpec]) -> AssistantTurn:
+        raise LLMError("fake:tools: cannot reach http://localhost:8080/v1")
+
+    result = await Agent(FakeToolLLM(broken), ctx).run("?")
+    assert (result.stopped, result.tool_calls) == ("error", "native")
+    assert "fake:tools" not in Agent.refused_tools

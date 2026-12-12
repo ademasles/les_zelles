@@ -8,7 +8,7 @@ LM Studio, OpenAI, Mistral, Gemini, OpenRouter...) and for Anthropic.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Literal, Protocol, TypeVar
+from typing import Any, Literal, Protocol, TypeVar, runtime_checkable
 
 from pydantic import BaseModel
 
@@ -50,6 +50,56 @@ class LLM(Protocol):
     ) -> Completion[T]: ...
 
     async def aclose(self) -> None: ...
+
+
+@dataclass(frozen=True)
+class ToolSpec:
+    """A tool as a model sees it: name, what it does, and its arguments' JSON schema."""
+
+    name: str
+    description: str
+    parameters: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class ToolCall:
+    id: str
+    name: str
+    arguments: dict[str, Any]
+    error: str = ""  # the arguments were not valid JSON: the tool is not run, the model is told
+
+
+@dataclass(frozen=True)
+class AssistantTurn:
+    """What the model said in one step: text, tool calls, or both."""
+
+    text: str
+    calls: tuple[ToolCall, ...] = ()
+
+
+@dataclass(frozen=True)
+class ToolResult:
+    call: ToolCall
+    content: str
+
+
+Turn = Message | AssistantTurn | ToolResult
+
+
+@runtime_checkable
+class ToolCaller(Protocol):
+    """A chat model that calls tools natively (function calling)."""
+
+    name: str
+
+    async def call_tools(
+        self,
+        *,
+        system: str,
+        turns: list[Turn],
+        tools: list[ToolSpec],
+        max_tokens: int | None = None,
+    ) -> tuple[AssistantTurn, Usage]: ...
 
 
 class Embedder(Protocol):

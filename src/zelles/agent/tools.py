@@ -18,6 +18,7 @@ from zelles.domain.documents import Chunk
 from zelles.domain.spec import FIELD_CATALOG, Category, RequirementStatus, SpecField, SpecSheet
 from zelles.graph.knowledge import EdgeType, KnowledgeGraph, NodeType
 from zelles.insights import ProductSpec, clarification_questions, compare_product
+from zelles.llm.base import ToolSpec
 from zelles.retrieval.index import DocumentIndex
 
 
@@ -268,6 +269,10 @@ class ToolRegistry:
             schema = json.dumps(tool.schema(), ensure_ascii=False, separators=(",", ":"))
             lines.append(f"- {tool.name}: {tool.description}\n  arguments schema: {schema}")
         return "\n".join(lines)
+
+    def specs(self) -> list[ToolSpec]:
+        """The tools for native function calling."""
+        return [ToolSpec(t.name, t.description, t.schema()) for t in self.tools.values()]
 
     def openai_tools(self) -> list[dict[str, Any]]:
         """Native function-calling definitions (OpenAI format)."""

@@ -1,33 +1,45 @@
 """A small, provider-agnostic agent loop over the tool registry.
 
-Each step the model returns one JSON action (validated with Pydantic): call a
-tool, or give the final answer. This works with any model that can produce
-JSON, including 7-14B local models, which native function calling does not
-always cover. The full trace (actions, observations, tokens) is returned for
-debugging and evaluation.
+Two ways to call tools. With native function calling, the model receives the
+tools' JSON schemas through the API and asks for tools itself; it answers by
+calling ``final_answer``. Local servers offer it for most recent models (Ollama,
+llama.cpp with its Jinja templates, vLLM), as do the cloud APIs. Otherwise each
+step the model returns one JSON action, validated with Pydantic: call a tool,
+or give the final answer. That works with any model that can produce JSON.
+``tool_calls="auto"`` uses native calls where the client has them and falls
+back to JSON actions when the server or the model refuses tools. The full trace
+(actions, observations, tokens) is returned for debugging and evaluation.
 """
 
 from __future__ import annotations
 
 import json
+import logging
 import time
-from typing import Any
+from typing import Any, ClassVar, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from zelles.agent.tools import ToolContext, ToolError, ToolRegistry
 from zelles.domain.spec import Usage
-from zelles.llm.base import LLM, LLMError, Message
+from zelles.llm.base import (
+    LLM,
+    AssistantTurn,
+    LLMError,
+    Message,
+    ToolCall,
+    ToolCaller,
+    ToolResult,
+    ToolSpec,
+    Turn,
+)
 
-AGENT_SYSTEM = """\
-You are an assistant for joinery estimators working on French tender specifications \
-(CCTP). You answer by using tools that read analysed CCTPs: search passages, read \
-requirements, walk the knowledge graph, check products, find conflicts.
+log = logging.getLogger(__name__)
 
-Work step by step. At each step reply with one JSON object:
-{{"thought": "<one short sentence>", "action": "<tool name or final_answer>", \
-"arguments": {{...}}, "short": "<only with final_answer>", "answer": "<only with final_answer>"}}
+ToolCalls = Literal["auto", "native", "json"]
+TOOL_CALLS: tuple[ToolCalls, ...] = ("auto", "native", "json")
 
+_RULES = """\
 Rules:
 - Ground every claim in tool results and cite passage ids like [c0012].
 - Prefer get_requirements and the graph for structured facts, search_passages for wording.
@@ -36,10 +48,36 @@ Rules:
 yes-no question, otherwise the value itself; "not stated" ("non précisé") when the \
 documents do not say. `answer` explains it, with the passage ids.
 - Answer in the language of the question.
+"""
 
+AGENT_SYSTEM = (
+    """\
+You are an assistant for joinery estimators working on French tender specifications \
+(CCTP). You answer by using tools that read analysed CCTPs: search passages, read \
+requirements, walk the knowledge graph, check products, find conflicts.
+
+Work step by step. At each step reply with one JSON object:
+{{"thought": "<one short sentence>", "action": "<tool name or final_answer>", \
+"arguments": {{...}}, "short": "<only with final_answer>", "answer": "<only with final_answer>"}}
+
+"""
+    + _RULES.replace("{", "{{").replace("}", "}}")
+    + """
 Tools:
 {tools}
 """
+)
+
+NATIVE_SYSTEM = (
+    """\
+You are an assistant for joinery estimators working on French tender specifications \
+(CCTP). You answer by calling the tools, which read analysed CCTPs: search passages, \
+read requirements, walk the knowledge graph, check products, find conflicts. When \
+you can answer, call final_answer.
+
+"""
+    + _RULES
+)
 
 MAX_OBSERVATION_CHARS = 6000
 
@@ -50,6 +88,20 @@ class AgentAction(BaseModel):
     arguments: dict[str, Any] = Field(default_factory=dict)
     short: str | None = None
     answer: str | None = None
+
+
+class FinalAnswer(BaseModel):
+    short: str = Field(
+        default="",
+        description="The bare answer: yes or no (oui or non), the value itself, "
+        "or not stated (non précisé).",
+    )
+    answer: str = Field(description="The answer explained, citing passage ids like [c0012].")
+
+
+FINAL_ANSWER = ToolSpec(
+    "final_answer", "Give the final answer to the question.", FinalAnswer.model_json_schema()
+)
 
 
 class TraceStep(BaseModel):
@@ -67,9 +119,34 @@ class AgentResult(BaseModel):
     steps: list[TraceStep]
     usage: Usage
     stopped: str = Field(description="'answer', 'max_steps' or 'error'")
+    tool_calls: str = Field(default="json", description="'native' or 'json'.")
+
+
+class _ToolsRefusedError(Exception):
+    """The server or the model does not take native tool calls."""
+
+
+def _refuses_tools(exc: LLMError) -> bool:
+    text = str(exc).lower()
+    return "tool" in text and any(f"http {code}" in text for code in (400, 404, 422, 500, 501))
+
+
+def _final_answer(turn: AssistantTurn) -> FinalAnswer | None:
+    """The first well-formed final_answer call of a turn; a bad one is told like any bad call."""
+    for call in turn.calls:
+        if call.name == FINAL_ANSWER.name and not call.error:
+            try:
+                return FinalAnswer.model_validate(call.arguments)
+            except ValidationError:
+                continue
+    return None
 
 
 class Agent:
+    # Models whose server refused native tool calls, in this process: they get JSON actions
+    # from then on, so a refusal costs one failed call and not one a question.
+    refused_tools: ClassVar[set[str]] = set()
+
     def __init__(
         self,
         llm: LLM,
@@ -77,14 +154,108 @@ class Agent:
         registry: ToolRegistry | None = None,
         *,
         max_steps: int = 8,
+        tool_calls: ToolCalls = "auto",
     ) -> None:
+        if tool_calls not in TOOL_CALLS:
+            raise ValueError(f"tool_calls must be one of {', '.join(TOOL_CALLS)}")
+        if tool_calls == "native" and not isinstance(llm, ToolCaller):
+            raise ValueError(f"{llm.name} has no native tool calls; use tool_calls='json'")
         self.llm, self.ctx = llm, ctx
         self.registry = registry or ToolRegistry()
         self.max_steps = max_steps
+        self.tool_calls = tool_calls
 
     async def run(self, question: str, *, document_id: str | None = None) -> AgentResult:
-        system = AGENT_SYSTEM.format(tools=self.registry.describe())
         opening = question if document_id is None else f"Document id: {document_id}\n\n{question}"
+        caller = self.llm if isinstance(self.llm, ToolCaller) else None
+        if caller is None or self.tool_calls == "json":
+            return await self._run_json(opening)
+        if self.tool_calls == "auto" and caller.name in Agent.refused_tools:
+            return await self._run_json(opening)
+        try:
+            return await self._run_native(caller, opening)
+        except _ToolsRefusedError as exc:
+            if self.tool_calls == "native":
+                return AgentResult(
+                    answer=f"Agent error: {exc}",
+                    steps=[],
+                    usage=Usage(),
+                    stopped="error",
+                    tool_calls="native",
+                )
+            log.warning("%s refused native tool calls; using JSON actions", caller.name)
+            Agent.refused_tools.add(caller.name)
+            return await self._run_json(opening)
+
+    async def _run_native(self, llm: ToolCaller, opening: str) -> AgentResult:
+        tools = [*self.registry.specs(), FINAL_ANSWER]
+        turns: list[Turn] = [Message("user", opening)]
+        steps: list[TraceStep] = []
+        usage = Usage()
+
+        def result(answer: str, stopped: str, short: str = "") -> AgentResult:
+            return AgentResult(
+                answer=answer,
+                short=short,
+                steps=steps,
+                usage=usage,
+                stopped=stopped,
+                tool_calls="native",
+            )
+
+        for _ in range(self.max_steps):
+            try:
+                turn, used = await llm.call_tools(system=NATIVE_SYSTEM, turns=turns, tools=tools)
+            except LLMError as exc:
+                if not steps and _refuses_tools(exc):
+                    raise _ToolsRefusedError(str(exc)) from exc
+                return result(f"Agent error: {exc}", "error")
+            usage.add(used)
+            turns.append(turn)
+            if not turn.calls:  # a plain reply is the answer
+                steps.append(TraceStep(action="final_answer", arguments={}))
+                return result(turn.text, "answer")
+            final = _final_answer(turn)
+            if final is not None:
+                steps.append(TraceStep(action="final_answer", arguments={}, thought=turn.text))
+                return result(final.answer, "answer", short=final.short)
+            for call in turn.calls:
+                step, content = await self._call(call, turn)
+                steps.append(step)
+                turns.append(ToolResult(call, content))
+        return result(
+            "I could not finish within the step limit. Partial findings are in the trace.",
+            "max_steps",
+        )
+
+    async def _call(self, call: ToolCall, turn: AssistantTurn) -> tuple[TraceStep, str]:
+        started = time.perf_counter()
+        step = TraceStep(action=call.name, arguments=call.arguments, thought=turn.text)
+        try:
+            if call.error:
+                text = f"Tool error: {call.error}"
+                step.error = call.error
+            elif call.name == FINAL_ANSWER.name:  # only reached when its arguments are invalid
+                FinalAnswer.model_validate(call.arguments)
+                text = "Tool error: final_answer needs `answer`"  # pragma: no cover
+            else:
+                result = await self.registry.call(self.ctx, call.name, call.arguments)
+                text = step.observation = self._observation(result)
+        except (ToolError, ValidationError) as exc:
+            step.error = str(exc)
+            text = f"Tool error: {exc}"
+        step.seconds = time.perf_counter() - started
+        return step, text
+
+    @staticmethod
+    def _observation(result: Any) -> str:
+        text = json.dumps(result, ensure_ascii=False, default=str)
+        if len(text) > MAX_OBSERVATION_CHARS:
+            text = text[:MAX_OBSERVATION_CHARS] + " ...[truncated]"
+        return text
+
+    async def _run_json(self, opening: str) -> AgentResult:
+        system = AGENT_SYSTEM.format(tools=self.registry.describe())
         messages = [Message("user", opening)]
         steps: list[TraceStep] = []
         usage = Usage()
@@ -119,9 +290,7 @@ class Agent:
             )
             try:
                 result = await self.registry.call(self.ctx, action.action, action.arguments)
-                text = json.dumps(result, ensure_ascii=False, default=str)
-                if len(text) > MAX_OBSERVATION_CHARS:
-                    text = text[:MAX_OBSERVATION_CHARS] + " ...[truncated]"
+                text = self._observation(result)
                 step.observation = text
                 feedback = f"Observation:\n{text}"
             except ToolError as exc:
