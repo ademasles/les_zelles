@@ -96,6 +96,20 @@ ANSWER_WITH_TOOL = (
 )
 # An agent step writes a short action or answer; more is a model running away.
 MAX_STEP_TOKENS = 2048
+OUT_OF_STEPS = "I could not finish within the step limit. Partial findings are in the trace."
+# When the steps run out with no answer, one last request without tools answers from
+# the tool results, the latest first kept up to this size.
+MAX_CONCLUDE_CHARS = 24_000
+CONCLUDE_SYSTEM = """\
+You assist joinery estimators working on French tender specifications (CCTP). The \
+searches are over: answer the question now, from the tool results below and nothing else.
+Reply with one JSON object: {"short": "...", "answer": "...", "passages": ["..."]}.
+- `short`: oui or non for a yes-no question, otherwise the value itself; non précisé \
+when the results do not state it.
+- `answer`: one or two sentences, citing the passages that state it as [c0012].
+- `passages`: the ids of those passages.
+Answer in the language of the question.
+"""
 
 
 _REQ = re.compile(r"\breq:(\d+)\b")
@@ -289,10 +303,7 @@ class Agent:
                 step, content = await self._call(call, turn)
                 steps.append(step)
                 turns.append(ToolResult(call, content))
-        return result(
-            "I could not finish within the step limit. Partial findings are in the trace.",
-            "max_steps",
-        )
+        return await self._out_of_steps(opening, steps, usage, document_id, "native")
 
     async def _call(self, call: ToolCall, turn: AssistantTurn) -> tuple[TraceStep, str]:
         started = time.perf_counter()
@@ -398,9 +409,51 @@ class Agent:
             steps.append(step)
             messages.append(Message("user", feedback))
 
+        return await self._out_of_steps(opening, steps, usage, document_id, "json")
+
+    async def _out_of_steps(
+        self,
+        opening: str,
+        steps: list[TraceStep],
+        usage: Usage,
+        document_id: str | None,
+        tool_calls: str,
+    ) -> AgentResult:
+        """The steps ran out with no answer: one last request, without tools, answers
+        from what the tools returned, or says that it is not stated. The result still
+        says that the agent stopped at the step limit."""
+        found = "\n\n".join(
+            f"{s.action} {json.dumps(s.arguments, ensure_ascii=False, default=str)}\n{s.observation}"
+            for s in steps
+            if s.observation
+        )[-MAX_CONCLUDE_CHARS:]
+        prompt = f"{opening}\n\nTOOL RESULTS\n\n{found or '(none)'}"
+        try:
+            completion = await self.llm.complete(
+                system=CONCLUDE_SYSTEM,
+                messages=[Message("user", prompt)],
+                schema=FinalAnswer,
+                max_tokens=MAX_STEP_TOKENS,
+            )
+        except LLMError as exc:
+            log.warning("no answer at the step limit: %s", exc)
+            completion = None
+        final = FinalAnswer(answer=OUT_OF_STEPS)
+        if completion is not None:
+            usage.add(completion.usage)
+            if completion.parsed is not None:
+                final = completion.parsed
+                steps.append(
+                    TraceStep(
+                        action="final_answer", arguments={}, thought="Answered at the step limit."
+                    )
+                )
         return AgentResult(
-            answer="I could not finish within the step limit. Partial findings are in the trace.",
+            answer=final.answer,
+            short=final.short,
             steps=steps,
             usage=usage,
             stopped="max_steps",
+            tool_calls=tool_calls,
+            passages=await self._sources(final.passages, final.answer, steps, document_id),
         )
