@@ -11,6 +11,7 @@ from zelles.evaluation.questions import (
     QUESTIONS_FILE,
     Question,
     Reply,
+    check_questions,
     cited_passages,
     load_questions,
     run_questions,
@@ -66,11 +67,42 @@ def test_question_needs_terms_and_evidence() -> None:
     Question(id="x", question="?", kind="absent")
 
 
-async def test_golden_questions_have_their_evidence_in_the_tender(settings: Settings) -> None:
-    analysis = await analyze(_sample(), "cctp.md", settings=settings, summarize=False)
-    for question in load_questions(SAMPLE_QUESTIONS):
-        for quote in question.evidence:
-            assert _holder(analysis, quote), (question.id, quote)
+async def test_golden_question_keys_check_clean(settings: Settings) -> None:
+    checked, problems = await check_questions(GOLDEN, settings)
+    assert checked == len(load_questions(SAMPLE_QUESTIONS))
+    assert problems == []
+
+
+BAD_KEY = {
+    "id": "q1",
+    "question": "Quel Uw ?",
+    "kind": "value",
+    "answer": "Uw ≤ 1,4",
+    "must": ["1,3"],
+    "evidence": ["Uw ≤ 1,3 W/m².K", "une phrase que le CCTP ne contient pas"],
+}
+
+
+async def test_check_finds_bad_keys(settings: Settings, tmp_path: Path) -> None:
+    _case(tmp_path, [BAD_KEY])
+    checked, problems = await check_questions(tmp_path / "corpus", settings)
+    assert checked == 1
+    assert [(p.error, p.problem) for p in problems] == [
+        (True, "evidence not in the tender"),
+        (False, "must term not in the answer"),
+    ]
+
+
+def test_cli_checks_keys_without_a_model(tmp_path: Path) -> None:
+    _case(tmp_path, [BAD_KEY])
+    result = CliRunner().invoke(app, ["eval-questions", str(tmp_path / "corpus"), "--check"])
+    assert result.exit_code == 1
+    assert (
+        "evidence not in the tender" in result.output and "1 errors · 1 warnings" in result.output
+    )
+    blind = ["eval-questions", str(tmp_path / "corpus"), "--check", "--blind"]
+    result = CliRunner().invoke(app, blind)
+    assert "ne contient pas" not in result.output and "1 errors" in result.output
 
 
 async def test_score_reply_right_cited_and_reasons(settings: Settings) -> None:
@@ -131,25 +163,18 @@ async def test_run_questions_with_the_agent_and_blind_report(settings: Settings)
 
 
 async def test_run_questions_with_the_one_shot_qa(settings: Settings, tmp_path: Path) -> None:
-    case = tmp_path / "corpus" / "tender"
-    case.mkdir(parents=True)
-    (case / "cctp.md").write_bytes(_sample())
-    (case / QUESTIONS_FILE).write_text(
-        json.dumps(
+    _case(
+        tmp_path,
+        [
             {
-                "questions": [
-                    {
-                        "id": "q1",
-                        "question": "Quel Uw pour les fenêtres ?",
-                        "kind": "value",
-                        "must": ["1,3"],
-                        "evidence": ["Uw ≤ 1,3 W/m².K"],
-                    },
-                    {"id": "q2", "question": "Quel délai ?", "kind": "absent"},
-                ]
-            }
-        ),
-        encoding="utf-8",
+                "id": "q1",
+                "question": "Quel Uw pour les fenêtres ?",
+                "kind": "value",
+                "must": ["1,3"],
+                "evidence": ["Uw ≤ 1,3 W/m².K"],
+            },
+            {"id": "q2", "question": "Quel délai ?", "kind": "absent"},
+        ],
     )
 
     def responder(system: str, messages: list[Message], schema: type[Any] | None) -> Any:
@@ -175,6 +200,13 @@ def test_cli_refuses_without_a_model() -> None:
     result = CliRunner().invoke(app, ["eval-questions", str(GOLDEN), "--model", "none"])
     assert result.exit_code == 2
     assert "needs a model" in result.output
+
+
+def _case(root: Path, questions: list[dict[str, Any]]) -> None:
+    case = root / "corpus" / "tender"
+    case.mkdir(parents=True)
+    (case / "cctp.md").write_bytes(_sample())
+    (case / QUESTIONS_FILE).write_text(json.dumps({"questions": questions}), encoding="utf-8")
 
 
 def _sample() -> bytes:

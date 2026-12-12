@@ -362,6 +362,81 @@ def qa_answerer(llm: LLM, *, k: int = 6) -> Answerer:
 ANSWERERS = ("agent", "qa")
 
 
+def question_cases(folder: Path) -> list[tuple[str, Path, Path]]:
+    """The cases of a folder that hold a tender and a questions file: (name, source, questions)."""
+    cases = []
+    for case_dir in sorted(p for p in folder.iterdir() if p.is_dir()):
+        source = next((case_dir / n for n in SOURCE_NAMES if (case_dir / n).exists()), None)
+        if source is not None and (case_dir / QUESTIONS_FILE).exists():
+            cases.append((case_dir.name, source, case_dir / QUESTIONS_FILE))
+    return cases
+
+
+class KeyProblem(BaseModel):
+    case: str
+    id: str
+    error: bool = Field(description="An error makes the question unscorable; a warning may not.")
+    problem: str
+    detail: str = ""
+
+
+async def check_questions(folder: Path, settings: Settings) -> tuple[int, list[KeyProblem]]:
+    """Check question keys without a model, as an annotator finishes them.
+
+    Errors: an evidence quote the scorer cannot find in the tender as the rules
+    read it. Warnings: a ``must`` term missing from the reference answer, or from
+    every evidence quote (often a typo, sometimes a composed answer).
+    """
+    from zelles.pipeline import analyze  # noqa: PLC0415
+
+    checked, problems = 0, []
+    for case, source, questions_file in question_cases(folder):
+        analysis = await analyze(
+            source.read_bytes(),
+            source.name,
+            settings=settings,
+            summarize=False,
+        )
+        for question in load_questions(questions_file):
+            checked += 1
+            for quote in question.evidence:
+                if not any(locate_quote(quote, c.text) >= FUZZY_THRESHOLD for c in analysis.chunks):
+                    problems.append(
+                        KeyProblem(
+                            case=case,
+                            id=question.id,
+                            error=True,
+                            problem="evidence not in the tender",
+                            detail=quote,
+                        )
+                    )
+            answer, quoted = comparable(question.answer), comparable(" ".join(question.evidence))
+            for term in question.must:
+                options = [term] if isinstance(term, str) else term
+                wanted = " | ".join(options)
+                if question.answer and not any(comparable(o) in answer for o in options):
+                    problems.append(
+                        KeyProblem(
+                            case=case,
+                            id=question.id,
+                            error=False,
+                            problem="must term not in the answer",
+                            detail=wanted,
+                        )
+                    )
+                if question.evidence and not any(comparable(o) in quoted for o in options):
+                    problems.append(
+                        KeyProblem(
+                            case=case,
+                            id=question.id,
+                            error=False,
+                            problem="must term in no evidence quote",
+                            detail=wanted,
+                        )
+                    )
+    return checked, problems
+
+
 async def run_questions(
     folder: Path,
     settings: Settings,
@@ -391,12 +466,9 @@ async def run_questions(
     files: list[Path] = []
     results: list[QuestionResult] = []
     try:
-        for case_dir in sorted(p for p in folder.iterdir() if p.is_dir()):  # noqa: ASYNC240
-            source = next((case_dir / n for n in SOURCE_NAMES if (case_dir / n).exists()), None)
-            if source is None or not (case_dir / QUESTIONS_FILE).exists():
-                continue
-            files.append(case_dir / QUESTIONS_FILE)
-            questions = load_questions(case_dir / QUESTIONS_FILE)
+        for case, source, questions_file in question_cases(folder):
+            files.append(questions_file)
+            questions = load_questions(questions_file)
             analysis = await analyze(
                 source.read_bytes(),
                 source.name,
@@ -406,7 +478,7 @@ async def run_questions(
             )
             for question in questions:
                 reply = await answer(analysis, question)
-                results.append(score_reply(case_dir.name, question, reply, analysis.chunks))
+                results.append(score_reply(case, question, reply, analysis.chunks))
     finally:
         await llm.aclose()
         if embedder is not None:
