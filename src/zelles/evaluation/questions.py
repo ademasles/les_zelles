@@ -44,6 +44,7 @@ from zelles.llm.registry import create_embedder, create_llm
 from zelles.retrieval.text import comparable
 
 if TYPE_CHECKING:
+    from zelles.agent.loop import ToolCalls
     from zelles.pipeline import Analysis
 
 QUESTIONS_FILE = "questions.json"
@@ -101,6 +102,9 @@ class Reply(BaseModel):
     seconds: float = 0.0
     cost_usd: float | None = None
     stopped: str = Field(default="answer", description="'answer', 'max_steps' or 'error'.")
+    tool_calls_mode: str = Field(
+        default="", description="How the agent called tools: 'native' or 'json'."
+    )
 
 
 def verdict(short: str) -> Kind:
@@ -230,6 +234,9 @@ class QuestionManifest(BaseModel):
     questions: int
     model: str
     answerer: str
+    tool_calls: str | None = Field(
+        default=None, description="How the agent called tools: native, json or both."
+    )
     embedding_model: str
     started_at: datetime
 
@@ -303,7 +310,7 @@ def summarize(results: Sequence[QuestionResult], manifest: QuestionManifest) -> 
 Answerer = Callable[["Analysis", Question], Awaitable[Reply]]
 
 
-def agent_answerer(llm: LLM, *, max_steps: int = 8) -> Answerer:
+def agent_answerer(llm: LLM, *, max_steps: int = 8, tool_calls: ToolCalls = "auto") -> Answerer:
     """The tool-using agent, on one analysed tender."""
     from zelles.agent.loop import Agent  # noqa: PLC0415
     from zelles.agent.tools import ToolContext, ToolError  # noqa: PLC0415
@@ -318,17 +325,21 @@ def agent_answerer(llm: LLM, *, max_steps: int = 8) -> Answerer:
             return [{"id": analysis.document_id, "filename": analysis.document.filename}]
 
         started = time.perf_counter()
-        result = await Agent(llm, ToolContext(load, listing), max_steps=max_steps).run(
-            question.question, document_id=analysis.document_id
-        )
+        agent = Agent(llm, ToolContext(load, listing), max_steps=max_steps, tool_calls=tool_calls)
+        result = await agent.run(question.question, document_id=analysis.document_id)
         return Reply(
             short=result.short,
             text=result.answer,
-            cited=cited_passages(f"{result.short} {result.answer}"),
+            cited=list(
+                dict.fromkeys(
+                    [*result.passages, *cited_passages(f"{result.short} {result.answer}")]
+                )
+            ),
             tool_calls=sum(1 for s in result.steps if s.action != "final_answer"),
             seconds=time.perf_counter() - started,
             cost_usd=result.usage.cost_usd,
             stopped=result.stopped,
+            tool_calls_mode=result.tool_calls,
         )
 
     return answer
@@ -443,6 +454,7 @@ async def run_questions(
     *,
     answerer: str = "agent",
     max_steps: int = 8,
+    tool_calls: ToolCalls = "auto",
     llm: LLM | None = None,
 ) -> QuestionReport:
     """Ask every case's questions: the rules read the tender, the model only answers.
@@ -458,13 +470,14 @@ async def run_questions(
         raise ValueError("answering questions needs a model, e.g. --model ollama:qwen3:8b")
     embedder = create_embedder(settings.embedding_model, settings)
     answer = (
-        agent_answerer(llm, max_steps=max_steps)
+        agent_answerer(llm, max_steps=max_steps, tool_calls=tool_calls)
         if answerer == "agent"
         else qa_answerer(llm, k=settings.retrieval_top_k)
     )
     started = datetime.now(UTC)
     files: list[Path] = []
     results: list[QuestionResult] = []
+    modes: set[str] = set()
     try:
         for case, source, questions_file in question_cases(folder):
             files.append(questions_file)
@@ -478,6 +491,7 @@ async def run_questions(
             )
             for question in questions:
                 reply = await answer(analysis, question)
+                modes.add(reply.tool_calls_mode)
                 results.append(score_reply(case, question, reply, analysis.chunks))
     finally:
         await llm.aclose()
@@ -490,6 +504,7 @@ async def run_questions(
         questions=len(results),
         model=llm.name,
         answerer=answerer,
+        tool_calls=", ".join(sorted(m for m in modes if m)) or None,
         embedding_model=settings.embedding_model,
         started_at=started,
     )

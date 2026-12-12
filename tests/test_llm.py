@@ -6,7 +6,15 @@ import respx
 from pydantic import BaseModel
 
 from zelles.config import Settings
-from zelles.llm.base import LLMError, Message
+from zelles.llm.base import (
+    AssistantTurn,
+    LLMError,
+    Message,
+    ToolCall,
+    ToolCaller,
+    ToolResult,
+    ToolSpec,
+)
 from zelles.llm.ollama import OllamaLLM
 from zelles.llm.openai_compat import OpenAICompatibleLLM, extract_json
 from zelles.llm.registry import create_llm, split_spec
@@ -145,3 +153,98 @@ async def test_ollama_falls_back_to_json_format() -> None:
     result = await llm.complete(system="s", messages=[Message("user", "u")], schema=Out)
     assert result.parsed == Out(value=1)
     assert json.loads(route.calls[1].request.read())["format"] == "json"
+
+
+LOOKUP = ToolSpec(
+    "lookup",
+    "Find a value.",
+    {"type": "object", "properties": {"field": {"type": "string"}}, "required": ["field"]},
+)
+
+
+@respx.mock
+async def test_native_tool_calls_round_trip() -> None:
+    route = respx.post(URL).mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": None,
+                            "tool_calls": [
+                                {
+                                    "id": "call_9",
+                                    "type": "function",
+                                    "function": {"name": "lookup", "arguments": '{"field": "uw"}'},
+                                },
+                                {
+                                    "id": "call_10",
+                                    "type": "function",
+                                    "function": {"name": "lookup", "arguments": "{oops"},
+                                },
+                            ],
+                        }
+                    }
+                ],
+                "usage": {"prompt_tokens": 30, "completion_tokens": 8},
+            },
+        )
+    )
+    llm = OpenAICompatibleLLM("llamacpp", "qwen3.5-4b", base_url="http://llm.test/v1")
+    assert isinstance(llm, ToolCaller)
+    asked = ToolCall("call_1", "lookup", {"field": "aev"})
+    turns = [
+        Message("user", "Quel Uw ?"),
+        AssistantTurn("", (asked,)),
+        ToolResult(asked, '{"value": "A*4"}'),
+    ]
+    turn, usage = await llm.call_tools(system="s", turns=turns, tools=[LOOKUP])
+    assert turn.text == ""
+    assert turn.calls[0] == ToolCall("call_9", "lookup", {"field": "uw"})
+    assert turn.calls[1].error.startswith("arguments are not valid JSON")
+    assert (usage.input_tokens, usage.output_tokens) == (30, 8)
+    sent = json.loads(route.calls[0].request.read())
+    assert sent["tools"][0]["function"]["name"] == "lookup" and sent["tool_choice"] == "auto"
+    assert sent["messages"][0] == {"role": "system", "content": "s"}
+    assistant, result = sent["messages"][2:]
+    assert assistant["content"] is None
+    assert json.loads(assistant["tool_calls"][0]["function"]["arguments"]) == {"field": "aev"}
+    assert result == {"role": "tool", "tool_call_id": "call_1", "content": '{"value": "A*4"}'}
+
+
+@respx.mock
+async def test_refused_tools_raise() -> None:
+    respx.post(URL).mock(
+        return_value=httpx.Response(400, json={"error": "model does not support tools"})
+    )
+    llm = OpenAICompatibleLLM("ollama", "tiny", base_url="http://llm.test/v1")
+    with pytest.raises(LLMError, match=r"HTTP 400.*tools"):
+        await llm.call_tools(system="s", turns=[Message("user", "u")], tools=[LOOKUP])
+
+
+@respx.mock
+async def test_ollama_native_tool_calls() -> None:
+    route = respx.post(OLLAMA_CHAT).mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "message": {
+                    "content": "Je cherche.",
+                    "tool_calls": [{"function": {"name": "lookup", "arguments": {"field": "uw"}}}],
+                },
+                "prompt_eval_count": 40,
+                "eval_count": 6,
+            },
+        )
+    )
+    llm = OllamaLLM("qwen3.5:9b", base_url="http://ollama.test")
+    asked = ToolCall("call_0", "lookup", {"field": "aev"})
+    turns = [Message("user", "u"), AssistantTurn("", (asked,)), ToolResult(asked, "A*4")]
+    turn, usage = await llm.call_tools(system="s", turns=turns, tools=[LOOKUP])
+    assert turn == AssistantTurn("Je cherche.", (ToolCall("call_0", "lookup", {"field": "uw"}),))
+    assert (usage.input_tokens, usage.output_tokens) == (40, 6)
+    sent = json.loads(route.calls[0].request.read())
+    assert sent["stream"] is False and sent["think"] is False
+    assert sent["messages"][2]["tool_calls"][0]["function"]["arguments"] == {"field": "aev"}
+    assert sent["messages"][3] == {"role": "tool", "content": "A*4", "tool_name": "lookup"}

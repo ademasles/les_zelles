@@ -6,9 +6,10 @@ from collections.abc import Callable
 from typing import Any
 
 from zelles.domain.spec import Usage
-from zelles.llm.base import Completion, Message, T
+from zelles.llm.base import AssistantTurn, Completion, Message, T, ToolSpec, Turn
 
 Responder = Callable[[str, list[Message], type[Any] | None], Any]
+ToolResponder = Callable[[str, list[Turn], list[ToolSpec]], AssistantTurn]
 
 
 class FakeLLM:
@@ -45,6 +46,40 @@ class FakeLLM:
 
     async def aclose(self) -> None:
         return None
+
+
+def _no_json(system: str, messages: list[Message], schema: type[Any] | None) -> Any:
+    raise AssertionError("this fake model only calls tools natively")
+
+
+class FakeToolLLM(FakeLLM):
+    """A :class:`FakeLLM` that also calls tools natively.
+
+    ``tool_responder(system, turns, tools)`` returns the model's turn; it may raise
+    :class:`~zelles.llm.base.LLMError` to play a server that refuses tools.
+    """
+
+    def __init__(
+        self,
+        tool_responder: ToolResponder,
+        responder: Responder = _no_json,
+        name: str = "fake:tools",
+    ) -> None:
+        super().__init__(responder, name)
+        self.tool_responder = tool_responder
+        self.turns: list[list[Turn]] = []
+
+    async def call_tools(
+        self,
+        *,
+        system: str,
+        turns: list[Turn],
+        tools: list[ToolSpec],
+        max_tokens: int | None = None,
+    ) -> tuple[AssistantTurn, Usage]:
+        self.turns.append(list(turns))
+        turn = self.tool_responder(system, list(turns), tools)
+        return turn, Usage(calls=1, cost_usd=0.0)
 
 
 class HashEmbedder:

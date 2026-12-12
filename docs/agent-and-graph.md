@@ -37,7 +37,7 @@ Exports: `GET /api/v1/documents/{id}/graph?fmt=json` (node-link, for D3 or netwo
 | Built-in agent | `zelles agent "question" --doc <id> --trace`, `POST /api/v1/agent` |
 | HTTP | `GET /api/v1/tools` (JSON schemas), `POST /api/v1/tools/{name}` |
 | MCP | `zelles mcp` (stdio) |
-| Native function calling | `registry.openai_tools()`, `registry.anthropic_tools()` |
+| Native function calling | `registry.specs()` (the built-in agent), `registry.openai_tools()`, `registry.anthropic_tools()` |
 
 Tools: `list_documents`, `outline`, `search_passages`, `read_passage`, `get_requirements`, `graph_find`, `graph_neighbors`, `find_conflicts`, `check_product`, `clarification_questions`.
 
@@ -45,7 +45,12 @@ Tools only read analysed documents; they never modify them. Inputs are validated
 
 ## Agent loop
 
-`agent/loop.py` is a small ReAct-style loop. At each step the model returns one JSON action (`thought`, `action`, `arguments`, or `answer`), validated with Pydantic. This JSON protocol works with any model that can produce JSON, including 7B to 14B local models that do not support native tool calling reliably. The loop stops on an answer, after `max_steps` (8 by default), or on an error, and returns the full trace with token usage.
+`agent/loop.py` is a small ReAct-style loop with two ways to call tools:
+
+- **Native function calling** (`--tool-calls native`). The tools' JSON schemas go through the API, the model asks for one or more tools in a step, and it answers by calling `final_answer` (`short`, `answer`, `passages`). Ollama, llama.cpp (`--jinja`), vLLM, LM Studio and the cloud APIs offer it for recent models such as Qwen 3.5. Tool arguments that are not valid JSON, unknown tools and invalid arguments are told to the model as tool errors, and it tries again.
+- **JSON actions** (`--tool-calls json`). At each step the model returns one JSON object (`thought`, `action`, `arguments`, or `short`, `answer` and `passages`), validated with Pydantic. It works with any model that can produce JSON, including older local models that do not call tools reliably.
+
+The default, `auto`, uses native calls where the client has them and falls back to JSON actions when the server refuses tools (an HTTP error that names them). The refusal is remembered for that model until the process ends, so it costs one call. The Anthropic client has no native calls here yet and uses JSON actions. `passages` lists the passages that state the answer; a requirement the model names instead (`req:3`) stands for the passage it was read from, so an answer always points to the tender's words. Some local models answer in prose or write the `final_answer` call out as text: a call written out is read as one, and prose gets one request to answer with the tool. On the last step the model is asked for its answer (natively, `final_answer` is the only tool left), so a question the tender does not answer ends with "not stated" rather than a search to the step limit. Either way the loop stops on an answer, after `max_steps` (8 by default), or on an error, and returns the full trace with token usage; `AgentResult.tool_calls` says which way was used, and `zelles eval-questions` records it in its manifest.
 
 ## MCP server
 

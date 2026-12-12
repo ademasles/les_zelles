@@ -83,9 +83,12 @@ nothing. It is right when the verdict fits the question's kind and holds every
 holds one of the question's evidence quotes and no passage that does not exist.
 A question passes when its answer is right and, unless the tender says nothing,
 cited. The pass rate comes with a 95% Wilson interval; the question agent's
-gate is 85%. `--blind` keeps counts only, and a sealed folder is always blind
+gate is 85%. `--tool-calls native|json|auto` picks how the agent calls tools
+(see [the agent loop](agent-and-graph.md#agent-loop)), and the manifest records
+the way it used. `--blind` keeps counts only, and a sealed folder is always blind
 and logs each run. `--check` only checks the keys, without a model (see the
-[annotation guide](annotation.md#questions)). `evals/golden/residence_tilleuls/questions.json` holds 14
+[annotation guide](annotation.md#questions)).
+`evals/golden/residence_tilleuls/questions.json` holds 14
 questions on the synthetic case, a sample of the format.
 
 ## Adding a case
