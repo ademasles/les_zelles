@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import time
 from typing import Any, ClassVar, Literal
 
@@ -41,9 +42,12 @@ TOOL_CALLS: tuple[ToolCalls, ...] = ("auto", "native", "json")
 
 _RULES = """\
 Rules:
-- Ground every claim in tool results and cite passage ids like [c0012].
+- Ground every claim in tool results. With final_answer, list in `passages` the ids of \
+the passages that state the answer (a search hit's `chunk_id`, a requirement's \
+`passage`, like c0012), and cite them in `answer` as [c0012].
 - Prefer get_requirements and the graph for structured facts, search_passages for wording.
-- Stop as soon as you can answer. If the documents do not say, say so.
+- Stop as soon as you can answer. If the documents do not say, say so: when two \
+searches find nothing on the subject, answer that it is not stated.
 - With final_answer, `short` is the bare answer: yes or no (oui or non in French) for a \
 yes-no question, otherwise the value itself; "not stated" ("non précisé") when the \
 documents do not say. `answer` explains it, with the passage ids.
@@ -58,7 +62,8 @@ requirements, walk the knowledge graph, check products, find conflicts.
 
 Work step by step. At each step reply with one JSON object:
 {{"thought": "<one short sentence>", "action": "<tool name or final_answer>", \
-"arguments": {{...}}, "short": "<only with final_answer>", "answer": "<only with final_answer>"}}
+"arguments": {{...}}, "short": "<only with final_answer>", "answer": "<only with final_answer>", \
+"passages": ["<only with final_answer>"]}}
 
 """
     + _RULES.replace("{", "{{").replace("}", "}}")
@@ -80,6 +85,14 @@ you can answer, call final_answer.
 )
 
 MAX_OBSERVATION_CHARS = 6000
+LAST_STEP = (
+    "This is your last step: give the final answer now, from what you found. If you "
+    "found nothing on the subject, say that it is not stated (non précisé)."
+)
+
+
+_REQ = re.compile(r"\breq:(\d+)\b")
+_PASSAGE = re.compile(r"\b(c\d{4})\b")
 
 
 class AgentAction(BaseModel):
@@ -88,6 +101,7 @@ class AgentAction(BaseModel):
     arguments: dict[str, Any] = Field(default_factory=dict)
     short: str | None = None
     answer: str | None = None
+    passages: list[str] | None = None
 
 
 class FinalAnswer(BaseModel):
@@ -97,6 +111,11 @@ class FinalAnswer(BaseModel):
         "or not stated (non précisé).",
     )
     answer: str = Field(description="The answer explained, citing passage ids like [c0012].")
+    passages: list[str] = Field(
+        default_factory=list,
+        description="Ids of the passages that state the answer, like c0012: a search hit's "
+        "chunk_id or a requirement's passage.",
+    )
 
 
 FINAL_ANSWER = ToolSpec(
@@ -120,6 +139,10 @@ class AgentResult(BaseModel):
     usage: Usage
     stopped: str = Field(description="'answer', 'max_steps' or 'error'")
     tool_calls: str = Field(default="json", description="'native' or 'json'.")
+    passages: list[str] = Field(
+        default_factory=list,
+        description="Passages the answer gives, each requirement named replaced by its passage.",
+    )
 
 
 class _ToolsRefusedError(Exception):
@@ -169,11 +192,11 @@ class Agent:
         opening = question if document_id is None else f"Document id: {document_id}\n\n{question}"
         caller = self.llm if isinstance(self.llm, ToolCaller) else None
         if caller is None or self.tool_calls == "json":
-            return await self._run_json(opening)
+            return await self._run_json(opening, document_id)
         if self.tool_calls == "auto" and caller.name in Agent.refused_tools:
-            return await self._run_json(opening)
+            return await self._run_json(opening, document_id)
         try:
-            return await self._run_native(caller, opening)
+            return await self._run_native(caller, opening, document_id)
         except _ToolsRefusedError as exc:
             if self.tool_calls == "native":
                 return AgentResult(
@@ -185,15 +208,19 @@ class Agent:
                 )
             log.warning("%s refused native tool calls; using JSON actions", caller.name)
             Agent.refused_tools.add(caller.name)
-            return await self._run_json(opening)
+            return await self._run_json(opening, document_id)
 
-    async def _run_native(self, llm: ToolCaller, opening: str) -> AgentResult:
+    async def _run_native(
+        self, llm: ToolCaller, opening: str, document_id: str | None
+    ) -> AgentResult:
         tools = [*self.registry.specs(), FINAL_ANSWER]
         turns: list[Turn] = [Message("user", opening)]
         steps: list[TraceStep] = []
         usage = Usage()
 
-        def result(answer: str, stopped: str, short: str = "") -> AgentResult:
+        def result(
+            answer: str, stopped: str, short: str = "", passages: list[str] | None = None
+        ) -> AgentResult:
             return AgentResult(
                 answer=answer,
                 short=short,
@@ -201,11 +228,16 @@ class Agent:
                 usage=usage,
                 stopped=stopped,
                 tool_calls="native",
+                passages=passages or [],
             )
 
-        for _ in range(self.max_steps):
+        for n in range(self.max_steps):
+            offered = tools
+            if n and n == self.max_steps - 1:  # only final_answer is left to call
+                turns.append(Message("user", LAST_STEP))
+                offered = [FINAL_ANSWER]
             try:
-                turn, used = await llm.call_tools(system=NATIVE_SYSTEM, turns=turns, tools=tools)
+                turn, used = await llm.call_tools(system=NATIVE_SYSTEM, turns=turns, tools=offered)
             except LLMError as exc:
                 if not steps and _refuses_tools(exc):
                     raise _ToolsRefusedError(str(exc)) from exc
@@ -214,11 +246,13 @@ class Agent:
             turns.append(turn)
             if not turn.calls:  # a plain reply is the answer
                 steps.append(TraceStep(action="final_answer", arguments={}))
-                return result(turn.text, "answer")
+                passages = await self._sources([], turn.text, steps, document_id)
+                return result(turn.text, "answer", passages=passages)
             final = _final_answer(turn)
             if final is not None:
                 steps.append(TraceStep(action="final_answer", arguments={}, thought=turn.text))
-                return result(final.answer, "answer", short=final.short)
+                passages = await self._sources(final.passages, final.answer, steps, document_id)
+                return result(final.answer, "answer", short=final.short, passages=passages)
             for call in turn.calls:
                 step, content = await self._call(call, turn)
                 steps.append(step)
@@ -247,6 +281,34 @@ class Agent:
         step.seconds = time.perf_counter() - started
         return step, text
 
+    async def _sources(
+        self, given: list[str], answer: str, steps: list[TraceStep], document_id: str | None
+    ) -> list[str]:
+        """The passages an answer gives. A requirement it names (req:3) stands for the
+        passage that states it, read from the one document the agent looked at."""
+        documents = {
+            d
+            for d in (document_id, *(s.arguments.get("document_id") for s in steps))
+            if isinstance(d, str) and d
+        }
+        sheet = None
+        if len(documents) == 1:
+            try:
+                sheet = (await self.ctx.load(documents.pop())).sheet
+            except (ToolError, LookupError):
+                sheet = None
+        named = [*given, *(m.group(0) for m in _REQ.finditer(answer)), *_PASSAGE.findall(answer)]
+        out: list[str] = []
+        for raw in named:
+            pid = raw.strip().strip("[]").removeprefix("chunk:")
+            req = _REQ.fullmatch(pid)
+            if req and sheet is not None and int(req.group(1)) < len(sheet.requirements):
+                citation = sheet.requirements[int(req.group(1))].citation
+                pid = citation.chunk_id if citation else pid
+            if pid:
+                out.append(pid)
+        return list(dict.fromkeys(out))
+
     @staticmethod
     def _observation(result: Any) -> str:
         text = json.dumps(result, ensure_ascii=False, default=str)
@@ -254,13 +316,15 @@ class Agent:
             text = text[:MAX_OBSERVATION_CHARS] + " ...[truncated]"
         return text
 
-    async def _run_json(self, opening: str) -> AgentResult:
+    async def _run_json(self, opening: str, document_id: str | None) -> AgentResult:
         system = AGENT_SYSTEM.format(tools=self.registry.describe())
         messages = [Message("user", opening)]
         steps: list[TraceStep] = []
         usage = Usage()
 
-        for _ in range(self.max_steps):
+        for n in range(self.max_steps):
+            if n and n == self.max_steps - 1:
+                messages[-1] = Message("user", f"{messages[-1].content}\n\n{LAST_STEP}")
             try:
                 completion = await self.llm.complete(
                     system=system, messages=messages, schema=AgentAction
@@ -276,12 +340,14 @@ class Agent:
 
             if action.action == "final_answer":
                 steps.append(TraceStep(action="final_answer", arguments={}, thought=action.thought))
+                answer = action.answer or ""
                 return AgentResult(
-                    answer=action.answer or "",
+                    answer=answer,
                     short=action.short or "",
                     steps=steps,
                     usage=usage,
                     stopped="answer",
+                    passages=await self._sources(action.passages or [], answer, steps, document_id),
                 )
 
             started = time.perf_counter()
