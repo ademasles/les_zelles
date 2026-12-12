@@ -71,6 +71,23 @@ Recall barely moves; precision falls because near-duplicate values (shutters, ha
 
 **Labelling choices.** Answer keys follow the estimator's reading where a value could go to two fields: shutter-box Dn,e,w ratings are acoustic requirements (apart from facade and air-inlet ratings), quality labels such as SNFQ are certifications, and a lacquered finish is a finish, not a colour.
 
+## Questions
+
+`zelles eval-questions <folder> -m <model>` asks each case's `questions.json`
+(written as the [annotation guide](annotation.md#questions) says) of the
+question agent, or with `--answerer qa` of the one-shot cited Q&A. The rules
+read the tender, so only the answering changes between runs. An answer opens
+with a short verdict: yes, no, the value, or "non précisé" when the tender says
+nothing. It is right when the verdict fits the question's kind and holds every
+`must` term, folded as key values are. It is cited when it names a passage that
+holds one of the question's evidence quotes and no passage that does not exist.
+A question passes when its answer is right and, unless the tender says nothing,
+cited. The pass rate comes with a 95% Wilson interval; the question agent's
+gate is 85%. `--blind` keeps counts only, and a sealed folder is always blind
+and logs each run. `--check` only checks the keys, without a model (see the
+[annotation guide](annotation.md#questions)). `evals/golden/residence_tilleuls/questions.json` holds 14
+questions on the synthetic case, a sample of the format.
+
 ## Adding a case
 
 New cases come from public tenders: `zelles corpus find` lists them, `zelles corpus split` assigns them to train, validation or a sealed test set (one buyer per split), and keys are written by the [annotation guide](annotation.md). A folder holding a `SEALED` file is always scored blind, and each run is logged in that file. A case can be shared publicly only once it is anonymised (no project, client or address).

@@ -359,6 +359,92 @@ def evaluate(
         raise typer.Exit(1)
 
 
+def _check_question_keys(folder: Path, settings: Settings, *, blind: bool) -> None:
+    from zelles.evaluation.questions import check_questions  # noqa: PLC0415
+
+    checked, problems = asyncio.run(check_questions(folder, settings))
+    errors = sum(p.error for p in problems)
+    for p in problems if not blind else []:
+        mark = "[red]error[/]" if p.error else "[yellow]warning[/]"
+        console.print(f"  {mark} {p.case} {p.id}: {p.problem}: {p.detail}")
+    console.print(
+        f"{checked} questions checked · {errors} errors · {len(problems) - errors} warnings"
+    )
+    if errors:
+        raise typer.Exit(1)
+
+
+@app.command("eval-questions")
+def evaluate_questions(
+    folder: Annotated[Path, typer.Argument(file_okay=False)] = Path("evals/golden"),
+    *,
+    model: ModelOpt = None,
+    embeddings: EmbedOpt = None,
+    answerer: Annotated[
+        str, typer.Option(help="agent (tools, several steps) or qa (one search, one call)")
+    ] = "agent",
+    max_steps: Annotated[int, typer.Option(help="Agent steps a question at most")] = 8,
+    blind: Annotated[
+        bool, typer.Option(help="Counts only: hide case names, questions and answers.")
+    ] = False,
+    json_out: Annotated[
+        Path | None, typer.Option("--json", help="Also write the full report as JSON.")
+    ] = None,
+    check: Annotated[
+        bool,
+        typer.Option(help="Only check the keys, without a model: evidence quotes in the tender."),
+    ] = False,
+) -> None:
+    """Score answers to estimator questions: right, and citing the passage that says it."""
+    from zelles.corpus.split import SEAL_FILE  # noqa: PLC0415
+    from zelles.evaluation.questions import ANSWERERS, run_questions  # noqa: PLC0415
+
+    if answerer not in ANSWERERS:
+        raise typer.BadParameter(f"one of {', '.join(ANSWERERS)}", param_hint="--answerer")
+    settings = _settings(model, embeddings)
+    if check:
+        _check_question_keys(folder, settings, blind=blind or (folder / SEAL_FILE).exists())
+        return
+    try:
+        report = asyncio.run(
+            run_questions(folder, settings, answerer=answerer, max_steps=max_steps)
+        )
+    except ValueError as error:
+        raise typer.BadParameter(str(error)) from error
+    sealed = (folder / SEAL_FILE).exists()
+    if sealed:
+        # As for extraction: a sealed set reports counts only, and every look is logged.
+        with (folder / SEAL_FILE).open("a", encoding="utf-8") as log:
+            log.write(
+                f"{report.manifest.model_dump_json()} questions_passed={report.pass_rate:.4f}\n"
+            )
+    if blind or sealed:
+        report = report.blinded()
+    if json_out is not None:
+        json_out.write_text(report.model_dump_json(indent=2), encoding="utf-8")
+    table = Table(title=f"Questions · {report.manifest.answerer} · {report.manifest.model}")
+    for col in ("Kind", "Questions", "Right", "Passed"):
+        table.add_column(col)
+    for kind, counts in report.kinds.items():
+        table.add_row(kind, str(counts.total), str(counts.right), str(counts.passed))
+    console.print(table)
+    m = report.manifest
+    console.print(
+        f"scorer v{m.scorer_version} · code {m.git_commit or 'unknown'} · "
+        f"questions {m.questions_sha256} ({m.questions} in {m.cases} cases)"
+    )
+    lo, hi = report.pass_ci
+    console.print(
+        f"passed {report.passed}/{report.total} ({report.pass_rate:.0%}, 95% CI "
+        f"{lo:.0%}-{hi:.0%}) · right {report.right}/{report.total} · "
+        f"{report.tool_calls:.1f} tool calls and {report.seconds:.1f} s a question"
+    )
+    for r in report.results:
+        if not r.passed:
+            detail = f" {r.detail}" if r.detail else ""
+            console.print(f"  [yellow]{r.case} {r.id}[/] {r.reason}{detail}  {r.question}")
+
+
 corpus = typer.Typer(help="Grow the evaluation corpus from public tenders.", no_args_is_help=True)
 app.add_typer(corpus, name="corpus")
 
