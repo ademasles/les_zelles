@@ -330,7 +330,11 @@ def agent_answerer(llm: LLM, *, max_steps: int = 8, tool_calls: ToolCalls = "aut
         return Reply(
             short=result.short,
             text=result.answer,
-            cited=cited_passages(f"{result.short} {result.answer}"),
+            cited=list(
+                dict.fromkeys(
+                    [*result.passages, *cited_passages(f"{result.short} {result.answer}")]
+                )
+            ),
             tool_calls=sum(1 for s in result.steps if s.action != "final_answer"),
             seconds=time.perf_counter() - started,
             cost_usd=result.usage.cost_usd,

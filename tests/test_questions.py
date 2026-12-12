@@ -179,7 +179,8 @@ async def test_run_questions_with_native_tool_calls(settings: Settings) -> None:
             final = {"short": "non précisé", "answer": "Rien."}
         else:
             short = {"yes": "oui", "no": "non"}.get(question.kind, question.answer)
-            final = {"short": short, "answer": f"[{_holder(analysis, question.evidence[0])}]"}
+            holder = _holder(analysis, question.evidence[0])
+            final = {"short": short, "answer": "Voir le passage.", "passages": [holder]}
         return AssistantTurn("", (ToolCall("f", "final_answer", final),))
 
     report = await run_questions(

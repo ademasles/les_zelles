@@ -64,7 +64,10 @@ class Tool[In: BaseModel]:
             parsed = self.input_model.model_validate(arguments or {})
         except ValidationError as exc:
             raise ToolError(f"invalid arguments for {self.name}: {exc}") from exc
-        return await self.fn(ctx, parsed)
+        try:
+            return await self.fn(ctx, parsed)
+        except LookupError as exc:  # an unknown document, passage or node: tell the model
+            raise ToolError(f"{self.name}: not found: {exc}") from exc
 
 
 # ------------------------------------------------------------------ inputs
@@ -156,7 +159,10 @@ async def _requirements(ctx: ToolContext, args: RequirementsInput) -> Any:
             continue
         if args.verified_only and req.status != RequirementStatus.VERIFIED:
             continue
-        out.append({"id": f"req:{i}", **req.model_dump(mode="json", exclude={"notes"})})
+        passage = req.citation.chunk_id if req.citation else None
+        out.append(
+            {"id": f"req:{i}", "passage": passage, **req.model_dump(mode="json", exclude={"notes"})}
+        )
     return out
 
 

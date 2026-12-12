@@ -2,8 +2,8 @@ from typing import Any
 
 import pytest
 
-from zelles.agent.loop import Agent
-from zelles.agent.tools import ToolContext, ToolRegistry
+from zelles.agent.loop import LAST_STEP, Agent
+from zelles.agent.tools import ToolContext, ToolError, ToolRegistry
 from zelles.config import Settings
 from zelles.llm.base import (
     AssistantTurn,
@@ -37,6 +37,7 @@ async def test_tools_registry(sample_bytes: bytes, settings: Settings) -> None:
     doc = analysis.document_id
     reqs = await registry.call(ctx, "get_requirements", {"document_id": doc, "field": "aev"})
     assert {r["value"] for r in reqs} == {"A*3 E*7B V*A2", "A*4 E*9A V*C3"}
+    assert all(r["passage"] == r["citation"]["chunk_id"] for r in reqs)
     hits = await registry.call(
         ctx, "search_passages", {"document_id": doc, "query": "entrées d'air hygroréglables"}
     )
@@ -50,6 +51,14 @@ async def test_tools_registry(sample_bytes: bytes, settings: Settings) -> None:
     assert any(n["relation"] == "GOVERNS" for n in neighbors)
     assert len(registry.openai_tools()) == len(registry.anthropic_tools()) == 10
     assert [s.name for s in registry.specs()] == list(registry.tools)
+
+    async def missing(document_id: str) -> Analysis:
+        raise KeyError(document_id)
+
+    with pytest.raises(ToolError, match="not found"):  # told to the model, not raised
+        await registry.call(
+            ToolContext(missing, ctx.list_documents), "outline", {"document_id": "x"}
+        )
 
 
 async def test_agent_loop(sample_bytes: bytes, settings: Settings) -> None:
@@ -79,6 +88,7 @@ async def test_agent_loop(sample_bytes: bytes, settings: Settings) -> None:
     result = await Agent(FakeLLM(responder), ctx).run("Quel Uw ?", document_id=analysis.document_id)
     assert result.stopped == "answer"
     assert "1,3" in result.answer
+    assert result.passages == ["c0005", "c0008"]
     assert [s.action for s in result.steps] == ["get_requirements", "no_such_tool", "final_answer"]
     assert result.steps[0].observation and "1.3" in result.steps[0].observation
     assert result.steps[1].error
@@ -87,6 +97,9 @@ async def test_agent_loop(sample_bytes: bytes, settings: Settings) -> None:
 async def test_native_agent_loop(sample_bytes: bytes, settings: Settings) -> None:
     ctx, analysis = await _ctx(sample_bytes, settings)
     doc = analysis.document_id
+    reqs = analysis.sheet.requirements
+    i, uw_req = next((i, r) for i, r in enumerate(reqs) if r.field == "uw" and r.citation)
+    assert uw_req.citation is not None
     uw = ToolCall("a", "get_requirements", {"document_id": doc, "field": "uw"})
     script = iter(
         [
@@ -105,7 +118,11 @@ async def test_native_agent_loop(sample_bytes: bytes, settings: Settings) -> Non
                     ToolCall(
                         "e",
                         "final_answer",
-                        {"short": "1,3 W/m².K", "answer": "Uw ≤ 1,3 W/m².K [c0005]."},
+                        {
+                            "short": "1,3 W/m².K",
+                            "answer": "Uw ≤ 1,3 W/m².K [c0005].",
+                            "passages": [f"req:{i}", "chunk:c0005"],
+                        },
                     ),
                 ),
             ),
@@ -122,6 +139,8 @@ async def test_native_agent_loop(sample_bytes: bytes, settings: Settings) -> Non
     result = await Agent(FakeToolLLM(respond), ctx).run("Quel Uw ?", document_id=doc)
     assert (result.stopped, result.tool_calls, result.short) == ("answer", "native", "1,3 W/m².K")
     assert "[c0005]" in result.answer
+    # a requirement named stands for its passage; ids come once each
+    assert result.passages == list(dict.fromkeys([uw_req.citation.chunk_id, "c0005"]))
     assert [s.action for s in result.steps] == [
         "get_requirements",
         "no_such_tool",
@@ -151,12 +170,40 @@ async def test_native_plain_reply_and_step_limit(sample_bytes: bytes, settings: 
         "answer",
     )
 
+    offered: list[list[str]] = []
+
     def forever(system: str, turns: list[Turn], tools: list[ToolSpec]) -> AssistantTurn:
+        offered.append([t.name for t in tools])
+        if len(offered) == 3:  # the last step offers final_answer alone, and says so
+            assert turns[-1] == Message("user", LAST_STEP)
         call = ToolCall(f"c{len(turns)}", "list_documents", {})
         return AssistantTurn("", (call,))
 
     result = await Agent(FakeToolLLM(forever), ctx, max_steps=3).run("?")
     assert result.stopped == "max_steps" and len(result.steps) == 3
+    assert len(offered[0]) == 11 and offered[2] == ["final_answer"]
+
+
+async def test_last_step_asks_for_the_answer(sample_bytes: bytes, settings: Settings) -> None:
+    ctx, analysis = await _ctx(sample_bytes, settings)
+    search = {"document_id": analysis.document_id, "query": "délai d'exécution"}
+
+    def native(system: str, turns: list[Turn], tools: list[ToolSpec]) -> AssistantTurn:
+        if len(tools) > 1:
+            return AssistantTurn("", (ToolCall(f"s{len(turns)}", "search_passages", search),))
+        final = {"short": "non précisé", "answer": "Le CCTP ne le dit pas."}
+        return AssistantTurn("", (ToolCall("f", "final_answer", final),))
+
+    result = await Agent(FakeToolLLM(native), ctx, max_steps=3).run("Quel délai ?")
+    assert (result.stopped, result.short, len(result.steps)) == ("answer", "non précisé", 3)
+
+    def json_action(system: str, messages: list[Message], schema: type[Any] | None) -> Any:
+        if not messages[-1].content.endswith(LAST_STEP):
+            return {"action": "search_passages", "arguments": search}
+        return {"action": "final_answer", "short": "non précisé", "answer": "Rien."}
+
+    result = await Agent(FakeLLM(json_action), ctx, max_steps=2).run("Quel délai ?")
+    assert (result.stopped, result.short, len(result.steps)) == ("answer", "non précisé", 2)
 
 
 async def test_refused_tools_fall_back_to_json(sample_bytes: bytes, settings: Settings) -> None:
