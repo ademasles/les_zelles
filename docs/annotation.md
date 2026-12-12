@@ -31,6 +31,7 @@ is applied to **every** split at once, with a note in the change log at the end.
 <split>/<idweb>/
   cctp.pdf | cctp.docx | cctp.md      the joinery CCTP, as downloaded
   expected.json                       {"description": "...", "requirements": [...]}
+  questions.json                      optional: estimator questions, see below
   NOTES.md                            optional: doubts, pages read, time spent
 ```
 
@@ -194,6 +195,39 @@ Settled while keying the 12 train tenders. Each one is now a rule.
   finish, function), cut at the first clause that adds another part or a
   location: `crémone pompier Vachette`, not the whole sentence.
 
+## Questions
+
+`questions.json` holds questions an estimator asks about the tender before
+pricing it, with the answer the tender gives. `zelles eval-questions` asks them
+of the question agent and checks each answer (see
+[evaluation](evaluation.md#questions)). The annotator reads the tender, never an
+answer from the tool, and for `validation` and `test` only the CCTP, as for keys.
+
+```json
+{"questions": [
+  {"id": "q01", "question": "Quel Uw maximal pour les fenêtres des logements ?",
+   "kind": "value", "answer": "Uw ≤ 1,3 W/m².K", "must": ["1,3"],
+   "evidence": ["Uw ≤ 1,3 W/m².K"]},
+  {"id": "q02", "question": "Les volets roulants sont-ils motorisés ?", "kind": "yes",
+   "answer": "Oui, manœuvre électrique filaire.",
+   "evidence": ["manœuvre électrique filaire avec interrupteur"]},
+  {"id": "q03", "question": "La dépose des menuiseries existantes est-elle au lot ?",
+   "kind": "absent", "answer": "Le CCTP n'en parle pas."}
+]}
+```
+
+- **Question.** Asked as an estimator would, in French, about one thing. Name
+  the part when the tender has several (the dwellings' windows, the hall).
+- **Kind.** `yes` or `no` for a yes-no question, `value` for anything else the
+  tender states, `absent` when it says nothing about it after a full read.
+- **Answer.** The reference answer, for people: what the tender says, briefly.
+- **Must.** For a value, the fewest terms that any right answer contains
+  (`1,3`, `RC2`, `applique`); a list inside gives alternatives
+  (`["RAL 7016", "gris anthracite"]`). Terms are folded like key values.
+- **Evidence.** For every kind but `absent`, one or more short quotes copied
+  word for word from the tender, each where the answer is stated. A cited
+  passage must hold one of them.
+
 ## Process
 
 1. **Draft.** For `train`, start from the rules' sheet
@@ -214,6 +248,7 @@ Settled while keying the 12 train tenders. Each one is now a rule.
 
 ## Change log
 
+- **2026-12-12:** questions for the question agent (`questions.json`).
 - **2026-11-24:** the validation annotator's doubts settled (certification
   classes, partial thermal values, drives, thresholds, one value in two
   notations), and the three fields where two annotators agreed least on a
