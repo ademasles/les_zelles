@@ -14,12 +14,15 @@ is applied to **every** split at once, with a note in the change log at the end.
   (`zelles corpus find`). The documents are third-party works: they stay on
   the annotator's machine, outside any repository. The public corpus is keyed
   by Claude sessions, so a tender's text goes through Anthropic's service
-  while it is keyed, and to no other cloud service. Company tenders are never
-  sent.
+  while it is keyed. A public train or validation tender may also go to a
+  free model on OpenRouter, to measure a large model or to label training
+  data (see [models](models.md)); no other cloud service gets it. Company
+  tenders are never sent.
 - **Splits:** `zelles corpus split manifest.csv -o splits.json` draws
   `train` (40 %), `validation` (20 %) and `test` (40 %), with all the tenders
   of one buyer in the same split. Re-running it with more tenders keeps every
-  earlier assignment.
+  earlier assignment. With `--train-only`, new buyers' tenders all go to
+  train, to be labelled by a teacher model.
   - `train`: read freely, tune rules and prompts on it.
   - `validation`: scores and per-field counts only; read a miss only to
     decide whether a change generalises, and never write a rule from it.

@@ -69,6 +69,24 @@ zelles eval corpus/train -m ollama:hf.co/numind/NuExtract3-GGUF:Q4_K_M --json re
 
 Not measured yet. It is kept only if, on blind validation, it beats the rules by a paired interval above zero (`zelles compare`), reaches a strict F1 of 0.50 with a precision no lower than the rules', and reads a tender in under ten minutes.
 
+## Teaching the reader from a large model
+
+The small reader can learn from a large model's answers (distillation). The large model, the teacher, labels public train tenders; its labels become NuExtract3's training data.
+
+- **Teacher:** a model whose author allows training on its answers (OpenRouter's distillable flag) and whose license sets no limit on them (Apache 2.0, MIT or OpenMDW), such as NVIDIA's Nemotron 3 Ultra, free on OpenRouter. Never Claude: keys written with Claude are evaluation keys only, and `corpus label` and `corpus silver` refuse an Anthropic model or sheet.
+- **Tenders:** train only. `zelles corpus split --train-only` puts the tenders of new buyers in train, to be labelled; a tender whose buyer is already in validation or test follows its buyer there, so no buyer's template reaches a score through the training data.
+- **`zelles corpus label`** runs the teacher over each tender folder. It reads the lot whole and alone: no rule candidates in its prompt, no rule values in its sheet. It saves one sheet per tender, skips the tenders already labelled, and stops at the first failed call, so a free quota (50 calls a day, about five tenders) labels a folder over several days. The sheets have the layout of `zelles eval --save-predictions`, so `zelles eval corpus/train --predictions runs/teacher` scores the teacher on the keyed train tenders without calling it.
+- **`zelles corpus silver`** writes one JSON line per article the reader would read: its text, and for each free-text field the teacher's values in the article's own words, with their offsets. A value goes to every article that states it, and an article with no value is kept with empty fields, so the student learns to leave it alone. A value that no article states word for word is dropped, as is a span the reader would refuse; both are counted. `--pairs` writes instead the reader's prompt, without worked examples, and the answer: the student learns the task, so its prompts are shorter and faster to read.
+
+```bash
+zelles corpus split manifest.csv -o splits.json --train-only
+export ZELLES_LLM_CONTEXT_TOKENS=1000000 ZELLES_LLM_CONCURRENCY=2
+zelles corpus label corpus/train -m openrouter:nvidia/nemotron-3-ultra-550b-a55b:free --save-to runs/teacher
+zelles corpus silver corpus/train runs/teacher --out silver.jsonl --pairs
+```
+
+The lines hold tender text: keep them out of any repository.
+
 ## Cost per document
 
 Reading a 40-page lot whole is about 25k input tokens written once to the cache and read back nine times, about 10k tokens of task prompts, and about 15k tokens of answers over the ten calls. Current Claude models also think before they answer, and thinking is billed as output: at the model's default effort it can add as much again, so the estimates are ranges. Every analysis records its real token counts and cost in the spec sheet (`usage`): measure one tender before a large run.

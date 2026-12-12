@@ -657,6 +657,14 @@ def corpus_agree(
     console.print(table)
 
 
+def _train_only(folder: Path, why: str) -> None:
+    """Refuse a validation or test folder: what is read there would leak into its score."""
+    from zelles.corpus.split import SEAL_FILE  # noqa: PLC0415
+
+    if {"validation", "test"} & set(folder.resolve().parts) or (folder / SEAL_FILE).exists():
+        raise typer.BadParameter(why, param_hint="TRAIN_DIR")
+
+
 @corpus.command("examples")
 def corpus_examples(
     train_dir: Annotated[Path, typer.Argument(exists=True, file_okay=False)],
@@ -672,7 +680,6 @@ def corpus_examples(
     free-text fields. Only train tenders may give one: an example from a
     validation or test tender would put its key into the prompt that it scores.
     """
-    from zelles.corpus.split import SEAL_FILE  # noqa: PLC0415
     from zelles.domain.spec import SpecField  # noqa: PLC0415
     from zelles.evaluation.harness import SOURCE_NAMES, Expected  # noqa: PLC0415
     from zelles.extraction.article_reader import (  # noqa: PLC0415
@@ -685,8 +692,7 @@ def corpus_examples(
     from zelles.ingest.chunking import chunk_document  # noqa: PLC0415
     from zelles.ingest.parsers import parse_document  # noqa: PLC0415
 
-    if {"validation", "test"} & set(train_dir.resolve().parts) or (train_dir / SEAL_FILE).exists():
-        raise typer.BadParameter("examples come from train tenders only", param_hint="TRAIN_DIR")
+    _train_only(train_dir, "examples come from train tenders only")
     settings = _settings(None, None)
     candidates: list[Example] = []
     cases = 0
@@ -720,3 +726,107 @@ def corpus_examples(
         f"{len(chosen)} examples from {len({e.case for e in chosen})} tenders → {out}"
     )
     console.print(f"fields shown: {', '.join(fields) or 'none'}")
+
+
+@corpus.command("label")
+def corpus_label(
+    train_dir: Annotated[Path, typer.Argument(exists=True, file_okay=False)],
+    save_to: Annotated[Path, typer.Option("--save-to", help="Folder for the teacher's sheets")],
+    model: Annotated[str, typer.Option("--model", "-m", help="The teacher, as provider:model")],
+    limit: Annotated[int | None, typer.Option(help="Label at most this many tenders")] = None,
+) -> None:
+    """Label train tenders with a teacher model, for the article reader's training data.
+
+    The teacher reads each joinery lot whole and alone, without the rules. Tenders
+    already labelled are skipped, and the run stops at the first tender with a failed
+    model call: a free daily quota is spent, and the next run goes on from there.
+    """
+    from zelles.corpus.distil import label_cases  # noqa: PLC0415
+
+    _train_only(train_dir, "a teacher labels train tenders only")
+    settings = _settings(model, "none")
+    try:
+        outcomes = asyncio.run(label_cases(train_dir, settings, save_to, limit=limit))
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc), param_hint="--model") from exc
+    for outcome in outcomes:
+        if outcome.already:
+            continue
+        failed = f", {outcome.failed_calls} failed calls" if outcome.failed_calls else ""
+        console.print(f"{outcome.case}: {outcome.values} values in {outcome.seconds:.0f} s{failed}")
+    done = sum(1 for o in outcomes if not o.failed_calls)
+    console.print(f"{done} tenders labelled in {save_to}")
+    if outcomes and outcomes[-1].failed_calls:
+        console.print("[yellow]stopped at a failed call: run again once the quota resets[/]")
+
+
+@corpus.command("silver")
+def corpus_silver(
+    train_dir: Annotated[Path, typer.Argument(exists=True, file_okay=False)],
+    sheets: Annotated[
+        Path,
+        typer.Argument(exists=True, file_okay=False, help="The teacher's sheets (corpus label)"),
+    ],
+    out: Annotated[
+        Path, typer.Option("--out", "-o", help="JSON Lines to write, outside any repository")
+    ] = Path("silver.jsonl"),
+    fields: Annotated[
+        str | None, typer.Option(help="Comma-separated reader fields (default: all)")
+    ] = None,
+    pairs: Annotated[
+        bool,
+        typer.Option("--pairs/--records", help="Write NuExtract3 prompt and completion pairs"),
+    ] = False,
+) -> None:
+    """Turn a teacher's sheets into training data for the article reader.
+
+    One line per article the reader would read in a labelled train tender: its text
+    and the teacher's values in its own words, or with --pairs the prompt the reader
+    sends and the answer it should give.
+    """
+    from zelles.corpus.distil import (  # noqa: PLC0415
+        DROP_CAUSES,
+        SilverStats,
+        silver_records,
+        training_pair,
+    )
+    from zelles.evaluation.harness import SOURCE_NAMES  # noqa: PLC0415
+    from zelles.extraction.article_reader import reader_fields  # noqa: PLC0415
+    from zelles.extraction.scope import focus_on_joinery  # noqa: PLC0415
+    from zelles.pipeline import document_id_for, read_chunks  # noqa: PLC0415
+
+    _train_only(train_dir, "training data comes from train tenders only")
+    settings = _settings(None, None)
+    chosen = reader_fields(fields)
+    stats = SilverStats()
+    cases = 0
+    with out.open("w", encoding="utf-8") as f:
+        for case_dir in sorted(p for p in train_dir.iterdir() if p.is_dir()):
+            source = next((case_dir / n for n in SOURCE_NAMES if (case_dir / n).exists()), None)
+            saved = sheets / f"{case_dir.name}.json"
+            if source is None or not saved.exists():
+                continue
+            sheet = SpecSheet.model_validate_json(saved.read_text(encoding="utf-8"))
+            data = source.read_bytes()
+            if sheet.document_id != document_id_for(data):
+                console.print(f"[yellow]{case_dir.name}: the sheet is of another file, skipped[/]")
+                continue
+            chunks = read_chunks(data, source.name, settings)
+            if settings.joinery_focus:
+                chunks = focus_on_joinery(chunks).chunks
+            try:
+                records = list(silver_records(case_dir.name, chunks, sheet, chosen, stats))
+            except ValueError as exc:
+                raise typer.BadParameter(str(exc), param_hint="SHEETS") from exc
+            cases += 1
+            for record in records:
+                line = training_pair(record, chosen) if pairs else record.model_dump(mode="json")
+                f.write(json.dumps(line, ensure_ascii=False) + "\n")
+    console.print(
+        f"{stats.records} articles from {cases} tenders, {stats.with_values} with values → {out}"
+    )
+    kept = " · ".join(f"{name} {n}" for name, n in stats.kept.most_common())
+    console.print(f"spans kept: {kept or 'none'}")
+    if stats.dropped:
+        dropped = " · ".join(f"{n} {DROP_CAUSES[c]}" for c, n in stats.dropped.most_common())
+        console.print(f"teacher values dropped: {dropped}")
