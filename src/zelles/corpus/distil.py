@@ -204,7 +204,8 @@ def training_pair(record: SilverRecord, fields: Sequence[SpecField]) -> dict[str
         record.text, template=template_for(fields), instructions=instructions_for(fields)
     )
     answer = {f.value: record.output.get(f.value, []) for f in fields}
-    return {"prompt": prompt, "completion": json.dumps(answer, ensure_ascii=False) + STOP[0]}
+    completion = json.dumps(answer, ensure_ascii=False) + STOP[0]
+    return {"case": record.case, "prompt": prompt, "completion": completion}
 
 
 @dataclass

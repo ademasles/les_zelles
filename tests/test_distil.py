@@ -244,7 +244,7 @@ def test_cli_writes_silver_records_and_pairs(settings: Settings, tmp_path: Path)
     result = runner.invoke(app, [*args, "--pairs", "--fields", "hardware"], env={"COLUMNS": "200"})
     assert result.exit_code == 0, result.output
     pairs = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
-    assert all(set(p) == {"prompt", "completion"} for p in pairs)
+    assert all(set(p) == {"case", "prompt", "completion"} for p in pairs)
     assert any('"hardware": ["Crémone à came"]' in p["completion"] for p in pairs)
 
 
