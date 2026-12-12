@@ -190,6 +190,11 @@ def worth_reading(chunk: Chunk, fields: Sequence[SpecField]) -> bool:
     return any(mentions_field(f, chunk.text) for f in fields)
 
 
+def articles_to_read(chunks: Sequence[Chunk], fields: Sequence[SpecField]) -> list[Chunk]:
+    """The articles the reader sends to the model: not existing joinery, and on its subject."""
+    return [c for c in chunks if not describes_existing(c) and worth_reading(c, fields)]
+
+
 def _sentence_with(text: str, span: str) -> str:
     folded = normalize_for_match(span)
     for start, end in sentences(text):
@@ -261,6 +266,14 @@ def _states_requirement(spec_field: SpecField, line: str) -> bool:
     return exclude is None or not exclude.search(line)
 
 
+def keeps_span(spec_field: SpecField, text: str, span: str) -> bool:
+    """Whether the reader keeps a span its article contains: one that names a value of its
+    field, on a line that states a requirement."""
+    return names_value(spec_field, span.strip()) and _states_requirement(
+        spec_field, _line_of(text, span)
+    )
+
+
 def spans_to_requirements(chunk: Chunk, reply: dict[str, list[str]]) -> list[Requirement]:
     """Keep the spans the article really contains, one requirement each."""
     body = normalize_for_match(chunk.text)
@@ -272,9 +285,7 @@ def spans_to_requirements(chunk: Chunk, reply: dict[str, list[str]]) -> list[Req
             folded = normalize_for_match(value)
             if len(folded) < 2 or folded not in body or (spec_field, folded) in seen:
                 continue
-            if not names_value(spec_field, value.strip()):
-                continue
-            if not _states_requirement(spec_field, _line_of(chunk.text, value)):
+            if not keeps_span(spec_field, chunk.text, value):
                 continue
             seen.add((spec_field, folded))
             out.append(
@@ -338,7 +349,7 @@ class ArticleReader:
 
     async def read(self, chunks: Sequence[Chunk]) -> ReaderOutcome:
         examples = self.examples_for(chunks)
-        chosen = [c for c in chunks if not describes_existing(c) and worth_reading(c, self.fields)]
+        chosen = articles_to_read(chunks, self.fields)
         outcome = ReaderOutcome(requirements=[], articles_read=len(chosen))
         results = await asyncio.gather(*(self._read_one(c, examples, outcome) for c in chosen))
         seen: set[tuple[str, str, str]] = set()
