@@ -20,7 +20,16 @@ import httpx
 from pydantic import BaseModel, ValidationError
 
 from zelles.domain.spec import Usage
-from zelles.llm.base import Completion, LLMError, Message, T
+from zelles.llm.base import (
+    AssistantTurn,
+    Completion,
+    LLMError,
+    Message,
+    T,
+    ToolCall,
+    ToolSpec,
+    Turn,
+)
 from zelles.llm.pricing import Price, cost_usd, price_for
 
 log = logging.getLogger(__name__)
@@ -61,6 +70,28 @@ def extract_json(text: str) -> Any:
         if start >= 0 and end > start:
             return json.loads(cleaned[start : end + 1])
         raise
+
+
+def tool_call(call_id: str, name: str, arguments: Any) -> ToolCall:
+    """A tool call from a reply, whose arguments come as a JSON string or an object."""
+    if isinstance(arguments, str):
+        try:
+            arguments = json.loads(arguments) if arguments.strip() else {}
+        except json.JSONDecodeError as exc:
+            return ToolCall(call_id, name, {}, error=f"arguments are not valid JSON: {exc}")
+    if not isinstance(arguments, dict):
+        return ToolCall(call_id, name, {}, error="arguments must be a JSON object")
+    return ToolCall(call_id, name, arguments)
+
+
+def function_tools(tools: list[ToolSpec]) -> list[dict[str, Any]]:
+    return [
+        {
+            "type": "function",
+            "function": {"name": t.name, "description": t.description, "parameters": t.parameters},
+        }
+        for t in tools
+    ]
 
 
 class OpenAICompatibleLLM:
@@ -172,6 +203,73 @@ class OpenAICompatibleLLM:
             usage.seconds = time.perf_counter() - started
             return Completion(text=text, parsed=parsed, usage=usage, model=self.name)
         raise LLMError(f"{self.name}: no valid output")  # pragma: no cover
+
+    async def call_tools(
+        self,
+        *,
+        system: str,
+        turns: list[Turn],
+        tools: list[ToolSpec],
+        max_tokens: int | None = None,
+    ) -> tuple[AssistantTurn, Usage]:
+        """One step of native function calling: the model answers or asks for tools."""
+        chat = [{"role": "system", "content": system}, *self._tool_messages(turns)]
+        usage = Usage()
+        started = time.perf_counter()
+        data = await self._post(
+            self._tools_payload(chat, tools, max_tokens or self.max_output_tokens)
+        )
+        self._account(usage, data)
+        usage.seconds = time.perf_counter() - started
+        return self._assistant_turn(data), usage
+
+    def _tools_payload(
+        self, chat: list[dict[str, Any]], tools: list[ToolSpec], max_tokens: int
+    ) -> dict[str, Any]:
+        return {
+            "model": self.model,
+            "messages": chat,
+            "tools": function_tools(tools),
+            "tool_choice": "auto",
+            "max_tokens": max_tokens,
+            "temperature": 0,
+        }
+
+    def _tool_messages(self, turns: list[Turn]) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        for turn in turns:
+            if isinstance(turn, Message):
+                out.append({"role": turn.role, "content": turn.content})
+            elif isinstance(turn, AssistantTurn):
+                message: dict[str, Any] = {"role": "assistant", "content": turn.text or None}
+                if turn.calls:
+                    message["tool_calls"] = [
+                        {
+                            "id": c.id,
+                            "type": "function",
+                            "function": {
+                                "name": c.name,
+                                "arguments": json.dumps(c.arguments, ensure_ascii=False),
+                            },
+                        }
+                        for c in turn.calls
+                    ]
+                out.append(message)
+            else:
+                out.append({"role": "tool", "tool_call_id": turn.call.id, "content": turn.content})
+        return out
+
+    def _assistant_turn(self, data: dict[str, Any]) -> AssistantTurn:
+        message = (data.get("choices") or [{}])[0].get("message") or {}
+        calls = [
+            tool_call(
+                raw.get("id") or f"call_{i}",
+                str((raw.get("function") or {}).get("name") or ""),
+                (raw.get("function") or {}).get("arguments"),
+            )
+            for i, raw in enumerate(message.get("tool_calls") or [])
+        ]
+        return AssistantTurn(text=str(message.get("content") or ""), calls=tuple(calls))
 
     def _payload(
         self, chat: list[dict[str, str]], schema: type[BaseModel] | None, max_tokens: int

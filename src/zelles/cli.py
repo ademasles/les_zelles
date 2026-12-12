@@ -20,6 +20,7 @@ from zelles.llm.registry import create_embedder, create_llm
 from zelles.observability import configure_logging
 
 if TYPE_CHECKING:
+    from zelles.agent.loop import ToolCalls
     from zelles.pipeline import Analysis
 
 app = typer.Typer(
@@ -33,6 +34,20 @@ ModelOpt = Annotated[
 EmbedOpt = Annotated[
     str | None, typer.Option("--embeddings", "-e", help="provider:model for hybrid search")
 ]
+ToolCallsOpt = Annotated[
+    str,
+    typer.Option(
+        help="How the agent calls tools: auto (native where the server takes it), native or json"
+    ),
+]
+
+
+def _tool_calls(value: str) -> ToolCalls:
+    from zelles.agent.loop import TOOL_CALLS  # noqa: PLC0415
+
+    if value not in TOOL_CALLS:
+        raise typer.BadParameter(f"one of {', '.join(TOOL_CALLS)}", param_hint="--tool-calls")
+    return value
 
 
 def _settings(model: str | None, embeddings: str | None) -> Settings:
@@ -222,13 +237,16 @@ def ask(
 @app.command()
 def agent(
     question: Annotated[str, typer.Argument()],
+    *,
     document_id: Annotated[str | None, typer.Option("--doc", "-d")] = None,
     model: ModelOpt = None,
     max_steps: int = 8,
+    tool_calls: ToolCallsOpt = "auto",
     trace: Annotated[bool, typer.Option(help="Print every tool call")] = False,
 ) -> None:
     """Let the agent answer using the tools (search, requirements, graph, product checks)."""
     settings = _settings(model, None)
+    mode = _tool_calls(tool_calls)
 
     async def run() -> None:
         from zelles.agent.loop import Agent  # noqa: PLC0415
@@ -243,9 +261,13 @@ def agent(
         async def list_docs() -> list[dict[str, object]]:
             return workspace.list_documents()
 
-        result = await Agent(llm, ToolContext(workspace.load, list_docs), max_steps=max_steps).run(
-            question, document_id=document_id
+        agent = Agent(
+            llm,
+            ToolContext(workspace.load, list_docs),
+            max_steps=max_steps,
+            tool_calls=mode,
         )
+        result = await agent.run(question, document_id=document_id)
         if trace:
             for i, step in enumerate(result.steps, 1):
                 console.print(
@@ -384,6 +406,7 @@ def evaluate_questions(
         str, typer.Option(help="agent (tools, several steps) or qa (one search, one call)")
     ] = "agent",
     max_steps: Annotated[int, typer.Option(help="Agent steps a question at most")] = 8,
+    tool_calls: ToolCallsOpt = "auto",
     blind: Annotated[
         bool, typer.Option(help="Counts only: hide case names, questions and answers.")
     ] = False,
@@ -401,13 +424,20 @@ def evaluate_questions(
 
     if answerer not in ANSWERERS:
         raise typer.BadParameter(f"one of {', '.join(ANSWERERS)}", param_hint="--answerer")
+    mode = _tool_calls(tool_calls)
     settings = _settings(model, embeddings)
     if check:
         _check_question_keys(folder, settings, blind=blind or (folder / SEAL_FILE).exists())
         return
     try:
         report = asyncio.run(
-            run_questions(folder, settings, answerer=answerer, max_steps=max_steps)
+            run_questions(
+                folder,
+                settings,
+                answerer=answerer,
+                max_steps=max_steps,
+                tool_calls=mode,
+            )
         )
     except ValueError as error:
         raise typer.BadParameter(str(error)) from error
@@ -422,13 +452,14 @@ def evaluate_questions(
         report = report.blinded()
     if json_out is not None:
         json_out.write_text(report.model_dump_json(indent=2), encoding="utf-8")
-    table = Table(title=f"Questions · {report.manifest.answerer} · {report.manifest.model}")
+    m = report.manifest
+    how = f" ({m.tool_calls} tool calls)" if m.tool_calls else ""
+    table = Table(title=f"Questions · {m.answerer}{how} · {m.model}")
     for col in ("Kind", "Questions", "Right", "Passed"):
         table.add_column(col)
     for kind, counts in report.kinds.items():
         table.add_row(kind, str(counts.total), str(counts.right), str(counts.passed))
     console.print(table)
-    m = report.manifest
     console.print(
         f"scorer v{m.scorer_version} · code {m.git_commit or 'unknown'} · "
         f"questions {m.questions_sha256} ({m.questions} in {m.cases} cases)"
