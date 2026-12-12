@@ -547,6 +547,14 @@ def corpus_split(
     salt: Annotated[
         str | None, typer.Option(help="Seed of the draw; kept from --out when it exists")
     ] = None,
+    train_only: Annotated[
+        bool,
+        typer.Option(
+            "--train-only",
+            help="Put new buyers' tenders in train, for a teacher to label; a buyer "
+            "already placed keeps its split.",
+        ),
+    ] = False,
 ) -> None:
     """Assign downloaded tenders to train, validation and sealed test, one buyer per split.
 
@@ -555,12 +563,20 @@ def corpus_split(
     """
     import secrets  # noqa: PLC0415
 
-    from zelles.corpus.split import SPLITS, Split, assign, read_manifest  # noqa: PLC0415
+    from zelles.corpus.split import (  # noqa: PLC0415
+        DEFAULT_SHARES,
+        SPLITS,
+        Split,
+        assign,
+        read_manifest,
+    )
 
     existing = Split.model_validate_json(out.read_text()) if out.exists() else None
+    shares = {"test": 0.0, "validation": 0.0, "train": 1.0} if train_only else DEFAULT_SHARES
     split = assign(
         read_manifest(manifest),
         salt=salt or (existing.salt if existing else secrets.token_hex(8)),
+        shares=shares,
         existing=existing,
     )
     out.write_text(split.model_dump_json(indent=2), encoding="utf-8")

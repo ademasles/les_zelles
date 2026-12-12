@@ -48,3 +48,19 @@ def test_manifest_keeps_downloaded_rows_only(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     assert read_manifest(manifest) == [("26-1", "Ville A")]
+
+
+def test_a_train_only_split_sends_new_buyers_to_train() -> None:
+    first = assign([(f"26-{i}", f"Commune {i}") for i in range(10)], salt="s")
+    test_buyer = next(c for c, s in first.cases.items() if s == "test")
+    pool = [(f"27-{i}", f"Ville {i}") for i in range(6)]
+    pool.append(("27-99", f"Commune {test_buyer.removeprefix('26-')}"))
+    grown = assign(
+        [*[(c, f"Commune {c.removeprefix('26-')}") for c in first.cases], *pool],
+        salt="s",
+        shares={"test": 0.0, "validation": 0.0, "train": 1.0},
+        existing=first,
+    )
+    assert all(grown.cases[c] == s for c, s in first.cases.items())
+    assert all(grown.cases[f"27-{i}"] == "train" for i in range(6))
+    assert grown.cases["27-99"] == "test"  # its buyer's tenders are sealed
