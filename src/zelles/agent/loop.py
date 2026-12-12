@@ -103,13 +103,17 @@ MAX_CONCLUDE_CHARS = 24_000
 CONCLUDE_SYSTEM = """\
 You assist joinery estimators working on French tender specifications (CCTP). The \
 searches are over: answer the question now, from the tool results below and nothing else.
-Reply with one JSON object: {"short": "...", "answer": "...", "passages": ["..."]}.
-- `short`: oui or non for a yes-no question, otherwise the value itself; non précisé \
-when the results do not state it.
+Reply with one JSON object: \
+{"stated": true, "short": "...", "answer": "...", "passages": ["..."]}.
+- `stated`: false when the results do not state the answer.
+- `short`: when stated, the bare answer, a few words at most: oui or non for a yes-no \
+question, otherwise the value itself.
 - `answer`: one or two sentences, citing the passages that state it as [c0012].
 - `passages`: the ids of those passages.
 Answer in the language of the question.
 """
+# The short answer of a question the tool results do not answer, in the tenders' language.
+NOT_STATED = "non précisé"
 
 
 _REQ = re.compile(r"\breq:(\d+)\b")
@@ -142,6 +146,16 @@ class FinalAnswer(BaseModel):
 FINAL_ANSWER = ToolSpec(
     "final_answer", "Give the final answer to the question.", FinalAnswer.model_json_schema()
 )
+
+
+class _Conclusion(BaseModel):
+    """The answer asked for when the steps run out: whether the results state it comes
+    first, so that a small model need not word "not stated" in the short answer."""
+
+    stated: bool = Field(description="False when the tool results do not state the answer.")
+    short: str = Field(default="", description="When stated: oui, non or the value itself.")
+    answer: str = Field(description="One or two sentences, citing passage ids like [c0012].")
+    passages: list[str] = Field(default_factory=list)
 
 
 class TraceStep(BaseModel):
@@ -432,7 +446,7 @@ class Agent:
             completion = await self.llm.complete(
                 system=CONCLUDE_SYSTEM,
                 messages=[Message("user", prompt)],
-                schema=FinalAnswer,
+                schema=_Conclusion,
                 max_tokens=MAX_STEP_TOKENS,
             )
         except LLMError as exc:
@@ -441,8 +455,12 @@ class Agent:
         final = FinalAnswer(answer=OUT_OF_STEPS)
         if completion is not None:
             usage.add(completion.usage)
-            if completion.parsed is not None:
-                final = completion.parsed
+            if (concluded := completion.parsed) is not None:
+                final = FinalAnswer(
+                    short=concluded.short.strip() if concluded.stated else NOT_STATED,
+                    answer=concluded.answer,
+                    passages=concluded.passages,
+                )
                 steps.append(
                     TraceStep(
                         action="final_answer", arguments={}, thought="Answered at the step limit."

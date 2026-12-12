@@ -6,9 +6,9 @@ from zelles.agent.loop import (
     ANSWER_WITH_TOOL,
     CONCLUDE_SYSTEM,
     LAST_STEP,
+    NOT_STATED,
     OUT_OF_STEPS,
     Agent,
-    FinalAnswer,
 )
 from zelles.agent.tools import ToolContext, ToolError, ToolRegistry
 from zelles.config import Settings
@@ -193,17 +193,14 @@ async def test_native_plain_reply_and_step_limit(sample_bytes: bytes, settings: 
         return AssistantTurn("", (call,))
 
     def conclude(system: str, messages: list[Message], schema: type[Any] | None) -> Any:
-        assert (system, schema) == (CONCLUDE_SYSTEM, FinalAnswer)
+        assert system == CONCLUDE_SYSTEM and schema is not None
         assert messages[0].content.count("list_documents {}") == 3  # what each step found
-        return {"short": "non précisé", "answer": "Rien sur ce sujet.", "passages": []}
+        # a small model may word "not stated" as a sentence: the flag decides the short answer
+        return {"stated": False, "short": "Le CCTP ne le précise pas.", "answer": "Rien."}
 
     result = await Agent(FakeToolLLM(forever, conclude), ctx, max_steps=3).run("?")
     assert len(offered[0]) == 11 and offered[2] == ["final_answer"]
-    assert (result.stopped, result.short, result.answer) == (
-        "max_steps",
-        "non précisé",
-        "Rien sur ce sujet.",
-    )
+    assert (result.stopped, result.short, result.answer) == ("max_steps", NOT_STATED, "Rien.")
     assert [s.action for s in result.steps] == ["list_documents"] * 3 + ["final_answer"]
     assert result.usage.calls == 4
 
@@ -215,9 +212,9 @@ async def test_out_of_steps_answers_from_the_results(
     search = {"document_id": analysis.document_id, "query": "délai d'exécution"}
 
     def json_action(system: str, messages: list[Message], schema: type[Any] | None) -> Any:
-        if schema is FinalAnswer:  # the steps ran out: one request without tools
+        if system == CONCLUDE_SYSTEM:  # the steps ran out: one request without tools
             assert "TOOL RESULTS" in messages[0].content and len(messages) == 1
-            return {"short": "8 semaines", "answer": "Délai de 8 semaines [c0003].", "passages": []}
+            return {"stated": True, "short": " 8 semaines", "answer": "8 semaines [c0003]."}
         return {"action": "search_passages", "arguments": search}
 
     result = await Agent(FakeLLM(json_action), ctx, max_steps=2).run("Quel délai ?")
@@ -225,7 +222,7 @@ async def test_out_of_steps_answers_from_the_results(
     assert (result.tool_calls, len(result.steps)) == ("json", 3)
 
     def refuse(system: str, messages: list[Message], schema: type[Any] | None) -> Any:
-        if schema is FinalAnswer:
+        if system == CONCLUDE_SYSTEM:
             raise LLMError("fake: no valid JSON")
         return {"action": "search_passages", "arguments": search}
 
