@@ -1,9 +1,16 @@
-"""LLM extraction by field group, grounded on retrieved passages."""
+"""LLM extraction by field group, grounded on the passages the model reads.
+
+When the joinery lot fits the model's context window, the model reads all of it: the
+lot goes into a system prompt shared by every call (providers cache it) and each call
+asks for a few fields. Extraction is exhaustive, and retrieval reads a fraction of a
+long CCTP, so retrieved passages are only the fallback for small windows.
+"""
 
 from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from pydantic import BaseModel, Field
@@ -43,14 +50,32 @@ FIELD_GROUPS: dict[str, list[SpecField]] = {
     "compliance": [F.STANDARDS, F.CERTIFICATIONS, F.REGULATION],
 }
 
-# Below this size the whole document goes into the (cached) system prompt.
+# With the whole lot in a cached prompt, one call per small group costs little more than
+# one per large group, and keeps each answer short and each field in view.
+FINE_GROUPS: dict[str, list[SpecField]] = {
+    "materials": [F.FRAME_MATERIAL, F.PROFILE_SYSTEM, F.OPENING_TYPE],
+    "appearance": [F.COLOR, F.FINISH],
+    "glazing": [F.GLAZING_COMPOSITION, F.GLAZING_TYPE, F.SAFETY_GLAZING, F.SPACER],
+    "thermal": [F.UW, F.UG, F.UJN, F.SW, F.TLW],
+    "performance": [F.AEV, F.ACOUSTIC, F.SECURITY_CLASS, F.FIRE_RATING],
+    "hardware": [F.HARDWARE],
+    "shutters": [F.SHUTTERS, F.AIR_INLETS],
+    "installation": [F.INSTALLATION, F.ACCESSIBILITY],
+    "standards": [F.STANDARDS],
+    "compliance": [F.CERTIFICATIONS, F.REGULATION],
+}
+
+# When the model's window is unknown, only a short document is read whole.
 WHOLE_DOCUMENT_CHARS = 24_000
 MAX_CONTEXT_CHARS = 14_000
-# For models with a known context window (local servers): French CCTP text runs
-# at about 3.2 characters per token; keep room for the answer and the task.
+# French CCTP text runs at about 3.2 characters per token; keep room for the answer
+# and the task.
 CHARS_PER_TOKEN = 3
 OUTPUT_RESERVE_TOKENS = 2048
 TASK_RESERVE_CHARS = 3_000
+# A window this large reads a whole lot with room to spare: small groups, long answers.
+LARGE_CONTEXT_TOKENS = 64_000
+WHOLE_LOT_OUTPUT_TOKENS = 16_000
 
 
 class ExtractedItem(BaseModel):
@@ -80,26 +105,44 @@ class LLMExtractor:
         self.semaphore = asyncio.Semaphore(max(1, concurrency))
         self.whole_document_chars = WHOLE_DOCUMENT_CHARS
         self.max_context_chars = MAX_CONTEXT_CHARS
+        self.large_context = False
         context_tokens: int | None = getattr(llm, "context_tokens", None)
         if context_tokens:
-            room = (context_tokens - OUTPUT_RESERVE_TOKENS) * CHARS_PER_TOKEN
+            self.large_context = context_tokens >= LARGE_CONTEXT_TOKENS
+            reserve = WHOLE_LOT_OUTPUT_TOKENS if self.large_context else OUTPUT_RESERVE_TOKENS
+            room = (context_tokens - reserve) * CHARS_PER_TOKEN
             room -= len(EXTRACTION_SYSTEM) + TASK_RESERVE_CHARS
-            self.whole_document_chars = min(WHOLE_DOCUMENT_CHARS, room)
+            # A known window decides alone: a cloud model reads a 70-page lot whole.
+            self.whole_document_chars = room
             self.max_context_chars = max(2_000, min(MAX_CONTEXT_CHARS, room))
 
     async def extract(
-        self, index: DocumentIndex, candidates: list[Requirement]
+        self,
+        index: DocumentIndex,
+        candidates: list[Requirement],
+        chunks: Sequence[Chunk] | None = None,
     ) -> list[GroupOutcome]:
-        total_chars = sum(len(c.text) for c in index.chunks)
+        """Extract every field group from ``chunks`` (the joinery lot; default: all)."""
+        read = list(chunks) if chunks is not None else index.chunks
+        total_chars = sum(len(c.text) for c in read)
         whole = total_chars <= self.whole_document_chars
         system = EXTRACTION_SYSTEM
         if whole:  # identical prefix for every group: providers can cache it
-            system += "\n\nSOURCE DOCUMENT\n\n" + format_passages(index.chunks)
+            system += "\n\nSOURCE DOCUMENT\n\n" + format_passages(read)
+        groups = FINE_GROUPS if whole and self.large_context else FIELD_GROUPS
+        allowed = {c.id for c in read}
         tasks = [
-            self._run_group(name, fields, index, candidates, system=system, whole=whole)
-            for name, fields in FIELD_GROUPS.items()
+            self._run_group(
+                name, fields, index, candidates, system=system, whole=whole, allowed=allowed
+            )
+            for name, fields in groups.items()
         ]
-        return list(await asyncio.gather(*tasks))
+        if not whole:
+            return list(await asyncio.gather(*tasks))
+        # The first call writes the shared prefix to the provider's cache; the others,
+        # started after it, read it back at a tenth of the price.
+        first = await tasks[0]
+        return [first, *await asyncio.gather(*tasks[1:])]
 
     async def _run_group(
         self,
@@ -110,18 +153,21 @@ class LLMExtractor:
         *,
         system: str,
         whole: bool,
+        allowed: set[str],
     ) -> GroupOutcome:
         group_candidates = [c for c in candidates if c.field in fields]
         prompt = extraction_task(fields, group_candidates)
         if not whole:
-            passages = await self._passages(fields, index, group_candidates)
+            passages = await self._passages(fields, index, group_candidates, allowed)
             prompt = f"PASSAGES\n\n{format_passages(passages)}\n\n{prompt}"
+        max_tokens = WHOLE_LOT_OUTPUT_TOKENS if whole and self.large_context else None
         async with self.semaphore:
             try:
                 result = await self.llm.complete(
                     system=system,
                     messages=[Message("user", prompt)],
                     schema=ExtractionResult,
+                    max_tokens=max_tokens,
                 )
             except LLMError as exc:
                 log.warning("group %s failed: %s", name, exc)
@@ -149,10 +195,16 @@ class LLMExtractor:
         return GroupOutcome(name, requirements, result.usage)
 
     async def _passages(
-        self, fields: list[SpecField], index: DocumentIndex, candidates: list[Requirement]
+        self,
+        fields: list[SpecField],
+        index: DocumentIndex,
+        candidates: list[Requirement],
+        allowed: set[str],
     ) -> list[Chunk]:
         query = " ".join(term for f in fields for term in FIELD_CATALOG[f].search_terms)
-        hits = await index.search(query, k=self.top_k)
+        # Search the whole document, keep the passages of the lot being read.
+        hits = await index.search(query, k=self.top_k * 3)
+        hits = [h for h in hits if h.chunk.id in allowed][: self.top_k]
         by_id = {c.id: c for c in index.chunks}
         chosen: dict[str, Chunk] = {h.chunk.id: h.chunk for h in hits}
         for cand in candidates:  # always show the model where the rules found something

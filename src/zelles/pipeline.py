@@ -101,7 +101,8 @@ async def analyze(
 
     await progress("rules", 0.4, "Extracting values with domain rules")
     focus = focus_on_joinery(chunks) if settings.joinery_focus else None
-    rule_reqs = extract_with_rules(focus.chunks if focus else chunks)
+    lot = focus.chunks if focus else chunks
+    rule_reqs = extract_with_rules(lot) if settings.rules_enabled else []
 
     usage = Usage(cost_usd=0.0 if llm is None else None)
     warnings = list(document.warnings)
@@ -117,7 +118,7 @@ async def analyze(
         extractor = LLMExtractor(
             llm, top_k=settings.retrieval_top_k, concurrency=settings.llm_concurrency
         )
-        for outcome in await extractor.extract(index, rule_reqs):
+        for outcome in await extractor.extract(index, rule_reqs, lot):
             usage.add(outcome.usage)
             llm_reqs.extend(outcome.requirements)
             if outcome.error:

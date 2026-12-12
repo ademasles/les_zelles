@@ -124,6 +124,15 @@ def test_llm_extractor_fits_the_context_window() -> None:
     assert prompt_tokens + 2048 < 8192
 
 
+def test_every_field_has_a_writing_convention() -> None:
+    from zelles.domain.spec import FIELD_CATALOG
+    from zelles.extraction.prompts import FIELD_CONVENTIONS, extraction_task
+
+    assert set(FIELD_CONVENTIONS) == set(FIELD_CATALOG)
+    task = extraction_task([SpecField.HARDWARE], [])
+    assert "one item per part named" in task
+
+
 def test_llm_value_codes_must_be_quoted(sample_bytes: bytes) -> None:
     chunks = {c.id: c for c in _chunks(sample_bytes)}
     aev = next(c for c in chunks.values() if "A*3" in c.text)

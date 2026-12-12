@@ -16,13 +16,15 @@ class Price:
     input: float
     output: float
     cached_input: float | None = None
+    cache_write: float | None = None  # writing the prompt cache (5-minute)
 
 
-# Anthropic first-party rates, as published in October 2026.
+# Anthropic first-party rates, as published on platform.claude.com in December 2026.
 KNOWN_PRICES: dict[str, Price] = {
-    "anthropic:claude-opus-5-5": Price(4.0, 20.0, 0.20),
-    "anthropic:claude-sonnet-5-5": Price(2.0, 10.0, 0.20),
-    "anthropic:claude-haiku-5-5": Price(0.10, 0.50),
+    "anthropic:claude-fable-5-2": Price(8.0, 40.0, 0.20, 10.0),
+    "anthropic:claude-opus-5-5": Price(4.0, 20.0, 0.20, 5.0),
+    "anthropic:claude-sonnet-5-5": Price(2.0, 10.0, 0.10, 2.50),
+    "anthropic:claude-haiku-5-5": Price(0.10, 0.50, 0.01, 0.125),
 }
 
 
@@ -35,10 +37,23 @@ def price_for(provider: str, model: str, *, override: Price | None = None) -> Pr
 
 
 def cost_usd(
-    price: Price | None, input_tokens: int, output_tokens: int, cached: int = 0
+    price: Price | None,
+    input_tokens: int,
+    output_tokens: int,
+    cached: int = 0,
+    *,
+    written: int = 0,
 ) -> float | None:
+    """USD for one call. ``input_tokens`` counts every input token, cached or written."""
     if price is None:
         return None
     cached_rate = price.cached_input if price.cached_input is not None else price.input
-    fresh = max(input_tokens - cached, 0)
-    return (fresh * price.input + cached * cached_rate + output_tokens * price.output) / 1_000_000
+    write_rate = price.cache_write if price.cache_write is not None else price.input
+    fresh = max(input_tokens - cached - written, 0)
+    total = (
+        fresh * price.input
+        + cached * cached_rate
+        + written * write_rate
+        + output_tokens * price.output
+    )
+    return total / 1_000_000

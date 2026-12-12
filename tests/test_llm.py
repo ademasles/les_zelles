@@ -90,12 +90,12 @@ async def test_retries_then_fails() -> None:
         await llm.complete(system="s", messages=[Message("user", "u")])
 
 
-def test_local_servers_get_a_longer_timeout() -> None:
+def test_replies_get_minutes_unless_the_timeout_is_pinned() -> None:
     settings = Settings(llm_model="none")
     local = create_llm("llamacpp:local", settings)
     cloud = create_llm("openai:m", settings)
     assert isinstance(local, OpenAICompatibleLLM) and local.timeout_s == 600
-    assert isinstance(cloud, OpenAICompatibleLLM) and cloud.timeout_s == 180
+    assert isinstance(cloud, OpenAICompatibleLLM) and cloud.timeout_s == 600
     pinned = create_llm("ollama:m", Settings(llm_model="none", llm_timeout_s=30))
     assert isinstance(pinned, OpenAICompatibleLLM) and pinned.timeout_s == 30
 
@@ -145,3 +145,24 @@ async def test_ollama_falls_back_to_json_format() -> None:
     result = await llm.complete(system="s", messages=[Message("user", "u")], schema=Out)
     assert result.parsed == Out(value=1)
     assert json.loads(route.calls[1].request.read())["format"] == "json"
+
+
+def test_cache_writes_and_reads_are_priced_apart() -> None:
+    from zelles.llm.pricing import cost_usd, price_for
+
+    price = price_for("anthropic", "claude-opus-5-5")
+    assert price is not None
+    # 1,000 fresh, 2,000 read from the cache, 3,000 written to it, 100 out.
+    cost = cost_usd(price, 6_000, 100, 2_000, written=3_000)
+    expected = (1_000 * 4.0 + 2_000 * 0.20 + 3_000 * 5.0 + 100 * 20.0) / 1_000_000
+    assert cost is not None and abs(cost - expected) < 1e-12
+
+
+def test_cloud_models_declare_a_window_that_holds_a_whole_lot() -> None:
+    pytest.importorskip("anthropic")
+    claude = create_llm("anthropic:claude-opus-5-5", Settings(llm_model="none", llm_api_key="k"))
+    assert getattr(claude, "context_tokens", 0) >= 200_000
+    unknown = create_llm("openai:m", Settings(llm_model="none"))
+    assert getattr(unknown, "context_tokens", None) is None
+    told = create_llm("openai:m", Settings(llm_model="none", llm_context_tokens=128_000))
+    assert getattr(told, "context_tokens", None) == 128_000
