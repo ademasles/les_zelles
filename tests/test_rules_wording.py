@@ -940,3 +940,85 @@ def test_no_air_inlet_from_a_box_without_one_or_a_facade_rating() -> None:
         "Isolement de façade DnT,A,tr = 35 dB, menuiserie et entrées d'air comprises."
     )
     assert not _values(reqs, F.AIR_INLETS), _values(reqs, F.AIR_INLETS)
+
+
+@pytest.mark.parametrize(
+    ("sentence", "heading", "want"),
+    [
+        (
+            "Caisson isolé R=1,8 m²K/W, manœuvre manuelle par treuil, coulisses en aluminium laqué.",
+            "3.4 Volets roulants",
+            {
+                "Caisson isolé R=1,8 m2K/W",
+                "manœuvre manuelle par treuil",
+                "coulisses en aluminium laqué",
+            },
+        ),
+        (
+            "Mécanisme d'enroulement par moteur filaire 230 V, compris raccordement sur attente.",
+            "3.4 Volets roulants",
+            {"moteur filaire 230 V"},
+        ),
+        (
+            "Les stores seront équipés d'un anémomètre et d'un luxmètre.",
+            "5.2 Protections solaires",
+            {"anémomètre", "luxmètre"},
+        ),
+        (
+            "Pilotage par commande centralisée et télécommande radio individuelle.",
+            "5.2 Protections solaires",
+            {"commande centralisée", "télécommande radio individuelle"},
+        ),
+        (
+            "Brise-soleil à lames fixes de chez ACME type HELIOS 80 ou techniquement équivalent.",
+            "5.3 Protections solaires",
+            {"Brise-soleil à lames fixes", "type HELIOS 80 ou techniquement équivalent"},
+        ),
+        (
+            "Fourniture de stores vénitiens de chez ACME modèle ORION.",
+            "5.4 Stores intérieurs",
+            {"stores vénitiens", "ACME", "ORION"},
+        ),
+        (
+            "Les volets seront posés sur gonds et pentures à l'ancienne.",
+            "5.5 Volets en bois",
+            {"gonds", "pentures"},
+        ),
+        (
+            "Mise en œuvre d'un système anti-soulèvement.",
+            "3.4 Volets roulants",
+            {"système anti-soulèvement"},
+        ),
+        ("Secours par manivelle amovible.", "3.4 Volets roulants", {"manivelle amovible"}),
+        ("Coefficient du caisson Uc ≤ 0,9 W/m².K.", "3.4 Volets roulants", {"Uc ≤ 0,9 W/m2.K"}),
+    ],
+)
+def test_shutter_parts_drive_controls_and_models(
+    sentence: str, heading: str, want: set[str]
+) -> None:
+    assert want <= _values(_extract(sentence, heading=heading), F.SHUTTERS)
+
+
+def test_a_shutter_is_read_from_its_article_heading() -> None:
+    reqs = _extract("Fourniture et pose sur mesure.", heading="6.1 Stores bannes motorisés")
+    assert _values(reqs, F.SHUTTERS) == {"Stores bannes motorisés"}
+
+
+def test_the_heading_names_the_shutter_only_when_the_body_does_not() -> None:
+    reqs = _extract("Stores vénitiens en aluminium.", heading="6.2 Stores intérieurs")
+    assert _values(reqs, F.SHUTTERS) == {"Stores vénitiens en aluminium"}
+
+
+def test_a_long_article_s_next_part_has_no_heading_to_read() -> None:
+    filler = "Texte de remplissage sans objet. " * 75
+    reqs = _extract(f"{filler}\n\nStores du hall selon le plan de façade.", heading="6.3 Divers")
+    assert not _values(reqs, F.SHUTTERS), _values(reqs, F.SHUTTERS)
+
+
+def test_no_shutter_part_outside_a_shutter_article() -> None:
+    reqs = _extract(
+        "Les coulisses de la porte de garage sont exclues.\n\n"
+        "Moteur de la porte automatique hors lot.\n\n"
+        "Commande centralisée de l'éclairage."
+    )
+    assert not _values(reqs, F.SHUTTERS), _values(reqs, F.SHUTTERS)

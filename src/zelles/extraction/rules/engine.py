@@ -199,6 +199,10 @@ def _keep(
         f"{sentence} {headings}"
     ):
         return False
+    if rule.near_requires is not None and not rule.near_requires.search(
+        " ".join([sentence, *headings.split(" > ")[-2:]])
+    ):
+        return False
     before = body[max(0, match.start() - _BEFORE) : match.start()]
     if rule.before_excludes is not None and rule.before_excludes.search(before):
         return False
@@ -264,6 +268,7 @@ def extract_with_rules(chunks: list[Chunk]) -> list[Requirement]:
     """Run every rule over every chunk and return cited requirements."""
     found: dict[tuple[str, str, str], Requirement] = {}
     per_slot: dict[tuple[SpecField, str], list[tuple[str, str, str]]] = {}
+    headed: set[tuple[str, str, str]] = set()  # values read from a heading line
     for chunk in chunks:
         # free-text spans kept in this chunk, so a value inside a longer one of its field is
         # not repeated
@@ -282,7 +287,10 @@ def extract_with_rules(chunks: list[Chunk]) -> list[Requirement]:
             if rule.heading_requires is not None and not rule.heading_requires.search(headings):
                 continue
             for match in rule.pattern.finditer(body):
-                if match.start() < skip and not rule.in_heading:
+                in_heading = match.start() < skip
+                if (in_heading and not (rule.in_heading or rule.heading_only)) or (
+                    rule.heading_only and not in_heading
+                ):
                     continue
                 sentence = _sentence_around(body, match.start())
                 if not _keep(
@@ -337,19 +345,42 @@ def extract_with_rules(chunks: list[Chunk]) -> list[Requirement]:
                     spans.append((rule.field, start, end, key))
                 if rule.field in _ONE_PER_ARTICLE:
                     slot = (rule.field, f"{chunk.id}:{_slot_word(value)}")
-                    kept = [k for k in per_slot.get(slot, []) if k in found]
-                    same = next((k for k in kept if _same_part(found[k], req)), None)
-                    if same is not None:
-                        # Keep the most informative value for this part.
-                        if _informative(req) <= _informative(found[same]):
-                            continue
-                        del found[same]
-                        kept.remove(same)
-                    if key not in found:
-                        kept.append(key)
-                    per_slot[slot] = kept
+                    kept = per_slot[slot] = [k for k in per_slot.get(slot, []) if k in found]
+                    if not _take_slot(kept, key, req, found, headed, in_heading=in_heading):
+                        continue
                 found.setdefault(key, req)
     return _drop_repeated_standards(_drop_bare_parts(list(found.values())))
+
+
+def _take_slot(
+    kept: list[tuple[str, str, str]],
+    key: tuple[str, str, str],
+    req: Requirement,
+    found: dict[tuple[str, str, str], Requirement],
+    headed: set[tuple[str, str, str]],
+    *,
+    in_heading: bool,
+) -> bool:
+    """Whether a value takes its part's place in the article, dropping the one it betters.
+
+    The most informative value of a part is kept, but a value read from the heading line
+    never displaces one read in the body: the heading names what the body describes.
+    """
+    same = next((k for k in kept if _same_part(found[k], req)), None)
+    if same is not None:
+        if (in_heading and same not in headed) or (
+            _informative(req) <= _informative(found[same]) and (same in headed) == in_heading
+        ):
+            return False
+        del found[same]
+        kept.remove(same)
+    if key not in found:
+        kept.append(key)
+        if in_heading:
+            headed.add(key)
+        else:
+            headed.discard(key)
+    return True
 
 
 # What makes an installation value specific: a size, a material, a sealant.
