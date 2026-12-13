@@ -226,7 +226,8 @@ answer from the tool, and for `validation` and `test` only the CCTP, as for keys
 - **Answer.** The reference answer, for people: what the tender says, briefly.
 - **Must.** For a value, the fewest terms that any right answer contains
   (`1,3`, `RC2`, `applique`); a list inside gives alternatives
-  (`["RAL 7016", "gris anthracite"]`). Terms are folded like key values.
+  (`["RAL 7016", "gris anthracite"]`). Terms are folded like key values, and
+  an AEV class may keep or drop its star (`A*4` or `A4`).
 - **Evidence.** For every kind but `absent`, one or more short quotes copied
   word for word from the tender, each where the answer is stated. A cited
   passage must hold one of them.

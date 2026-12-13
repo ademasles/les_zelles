@@ -14,6 +14,7 @@ from zelles.evaluation.questions import (
     check_questions,
     cited_passages,
     load_questions,
+    missing_terms,
     run_questions,
     score_reply,
     verdict,
@@ -46,6 +47,23 @@ SAMPLE_QUESTIONS = GOLDEN / "residence_tilleuls" / QUESTIONS_FILE
 )
 def test_verdict_reads_the_short_answer(short: str, kind: str) -> None:
     assert verdict(short) == kind
+
+
+@pytest.mark.parametrize(
+    ("must", "said", "right"),
+    [
+        (["A4", "E7B", "VA2"], "A*4 E*7B V*A2", True),
+        (["A*4", "E*9A", "V*C3"], "classes A4, E9A et VC3", True),
+        (["A*4"], "A * 4", True),
+        (["A*4"], "A*3 E*7B V*A4", False),
+        (["E*7B"], "E*7A", False),
+    ],
+)
+def test_must_terms_ignore_the_star_of_an_aev_class(
+    must: list[str], said: str, right: bool
+) -> None:
+    question = Question(id="q", question="AEV ?", kind="value", must=must, evidence=["AEV"])
+    assert (missing_terms(question, Reply(short=said)) == []) is right
 
 
 def test_cited_passages_keep_order_and_drop_repeats() -> None:
