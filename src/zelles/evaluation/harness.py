@@ -42,6 +42,7 @@ from pydantic import BaseModel, Field
 
 from zelles import __version__
 from zelles.config import Settings
+from zelles.domain.documents import Chunk
 from zelles.domain.spec import Requirement, SpecField, SpecSheet
 from zelles.domain.validators import parse_aev
 from zelles.llm.registry import create_embedder, create_llm
@@ -138,6 +139,31 @@ class ItemCounts(BaseModel):
         return _ratio(self.values_found, self.values_shown)
 
 
+class SizeCounts(BaseModel):
+    """The sizes the CCTP gives the items, against the sizes the tender's DPGF lines give.
+
+    The DPGF is an answer key that costs nothing: a size a DPGF line of the item gives
+    too is right, unless both documents are wrong the same way.
+    """
+
+    items: int = 0
+    sized: int = Field(default=0, description="Items with a size from the CCTP.")
+    priced: int = Field(default=0, description="Items whose DPGF lines give a size.")
+    both: int = Field(default=0, description="Items with a size from each.")
+    checked: int = Field(
+        default=0, description="CCTP sizes on the items whose DPGF lines give a size."
+    )
+    agreed: int = Field(default=0, description="Of those, sizes a DPGF line of the item gives.")
+
+    def add(self, other: SizeCounts) -> None:
+        for name in type(self).model_fields:
+            setattr(self, name, getattr(self, name) + getattr(other, name))
+
+    @property
+    def agreement(self) -> float:
+        return _ratio(self.agreed, self.checked)
+
+
 class CaseReport(BaseModel):
     name: str
     predicted: int
@@ -161,6 +187,7 @@ class CaseReport(BaseModel):
     fields: dict[str, FieldCounts] = Field(default_factory=dict)
     rules: dict[str, RuleCounts] = Field(default_factory=dict)
     items: ItemCounts | None = Field(default=None, description="Against the case's item key.")
+    sizes: SizeCounts | None = Field(default=None, description="Against the case's DPGF.")
     failed_groups: int = Field(default=0, description="Model calls that failed.")
 
 
@@ -210,6 +237,9 @@ class EvalReport(BaseModel):
     )
     items: ItemCounts | None = Field(
         default=None, description="Summed over the cases that have an item key."
+    )
+    sizes: SizeCounts | None = Field(
+        default=None, description="Summed over the cases that have a DPGF."
     )
 
     def blinded(self) -> EvalReport:
@@ -464,6 +494,16 @@ def sum_items(cases: Sequence[CaseReport]) -> ItemCounts | None:
     return total
 
 
+def sum_sizes(cases: Sequence[CaseReport]) -> SizeCounts | None:
+    priced = [c.sizes for c in cases if c.sizes is not None]
+    if not priced:
+        return None
+    total = SizeCounts()
+    for counts in priced:
+        total.add(counts)
+    return total
+
+
 def sum_fields(cases: Sequence[CaseReport]) -> dict[str, FieldCounts]:
     total: dict[str, FieldCounts] = {}
     for case in cases:
@@ -595,6 +635,29 @@ def reader_label(settings: Settings) -> str:
     return label
 
 
+def _book_counts(
+    case_dir: Path,
+    source: Path,
+    sheet: SpecSheet,
+    chunks: Sequence[Chunk] | None,
+    settings: Settings,
+) -> tuple[ItemCounts | None, SizeCounts | None]:
+    """A case's item counts, when it has an item key, and size counts, when it has a DPGF.
+
+    A saved sheet comes without its chunks: the source is parsed again, once for both.
+    """
+    from zelles.evaluation.items import ITEMS_FILE, case_items  # noqa: PLC0415
+    from zelles.evaluation.sizes import case_dpgf, case_sizes  # noqa: PLC0415
+    from zelles.pipeline import read_chunks  # noqa: PLC0415
+
+    dpgf = case_dpgf(case_dir)
+    if chunks is None and (dpgf or (case_dir / ITEMS_FILE).exists()):
+        chunks = read_chunks(source.read_bytes(), source.name, settings)
+    items = case_items(case_dir, source, sheet, chunks, settings)
+    sizes = case_sizes(dpgf, sheet, chunks) if dpgf and chunks is not None else None
+    return items, sizes
+
+
 async def run_eval(
     golden_dir: Path,
     settings: Settings,
@@ -611,7 +674,7 @@ async def run_eval(
     succeeded and runs only the other cases, so a free API with a daily quota
     can finish a set over several days.
     """
-    from zelles.evaluation.items import ITEMS_FILE, case_items  # noqa: PLC0415
+    from zelles.evaluation.items import ITEMS_FILE  # noqa: PLC0415
     from zelles.pipeline import analyze, failed_groups  # noqa: PLC0415
 
     started = datetime.now(UTC)
@@ -652,8 +715,13 @@ async def run_eval(
             models.add(sheet.model)
             report = score_case(case_dir.name, sheet, expected)
             report.failed_groups = failed_groups(sheet.warnings)
-            report.items = await asyncio.to_thread(
-                case_items, case_dir, source, sheet, analysis.chunks if analysis else None, settings
+            report.items, report.sizes = await asyncio.to_thread(
+                _book_counts,
+                case_dir,
+                source,
+                sheet,
+                analysis.chunks if analysis else None,
+                settings,
             )
             if report.items is not None:
                 item_files.append(case_dir / ITEMS_FILE)
@@ -704,4 +772,5 @@ async def run_eval(
         fields=sum_fields(cases),
         rules=sum_rules(cases),
         items=sum_items(cases),
+        sizes=sum_sizes(cases),
     )
