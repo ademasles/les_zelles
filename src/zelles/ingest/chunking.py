@@ -27,6 +27,8 @@ _PAGE_NUMBER = re.compile(r"\s+\d{1,3}$")
 # measure in capitals ("0,90 PASSAGE LIBRE").
 _NUMBER_LEAD = re.compile(r"^\s*(\d{1,2})((?:[.,]\d{1,4})+)\.?\s")
 _CHAPTER = re.compile(r"^\s*(\d{1,2})(?:[.,\s]|$)")
+# An unnumbered title that says it opens a chapter: "CHAPITRE B : SERRURERIE".
+_CHAPTER_TITLE = re.compile(r"^\s*(?:chapitre|partie|titre)\b", re.IGNORECASE)
 
 
 def _key(text: str) -> str:
@@ -70,9 +72,9 @@ def _level(block: Block, heading: Heading | None, stack: list[tuple[int, str]]) 
             # numbered all the same: as deep as its number, beside "1.04", not under it
             return 2 * (lead.group(2).count(".") + lead.group(2).count(",") + 1)
         # "STORES" after "4.3 Protections solaires" belongs to that article and closes
-        # with it: the next "4.4" does not nest under it.
+        # with it: the next "4.4" does not nest under it. A chapter's title does not.
         article_level = next((lv for lv, label in reversed(stack) if label[:1].isdigit()), None)
-        if article_level is not None:
+        if article_level is not None and not _CHAPTER_TITLE.match(block.text):
             return article_level + 1
     # levels are doubled so an unnumbered heading can sit between two numbered ones
     return 2 * (block.heading_level if block.heading_level is not None else 1)

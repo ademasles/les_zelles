@@ -397,6 +397,26 @@ def _paragraph(text: str) -> Block:
     return Block(text=text)
 
 
+def test_a_chapter_title_after_an_article_opens_a_chapter() -> None:
+    doc = ParsedDocument(
+        filename="cctp.pdf",
+        media_type="application/pdf",
+        blocks=[
+            _heading("3.5 Brise-soleil", 2),
+            _paragraph("Lames orientables."),
+            _heading("CHAPITRE B : SERRURERIE", 1),
+            _paragraph("Ouvrages en acier galvanisé."),
+            _heading("3.6 Garde-corps", 2),
+            _paragraph("Garde-corps à barreaux."),
+        ],
+    )
+    assert [c.section_path for c in chunk_document(doc)] == [
+        ["3.5 Brise-soleil"],
+        ["CHAPITRE B : SERRURERIE"],
+        ["CHAPITRE B : SERRURERIE", "3.6 Garde-corps"],
+    ]
+
+
 def test_a_title_the_next_heading_closes_keeps_its_text() -> None:
     doc = ParsedDocument(
         filename="cctp.pdf",
