@@ -361,6 +361,10 @@ class ItemBook(BaseModel):
         default_factory=dict,
         description="Where an article held apart says it applies, by heading.",
     )
+    price_list: dict[str, list[Requirement]] = Field(
+        default_factory=dict,
+        description="Values read in a price list bound into the CCTP, by heading: no item's.",
+    )
 
 
 _NUMBER = re.compile(r"^\s*(\d+(?:\.\d+)*)\.?\s")
@@ -578,7 +582,8 @@ def build_items(
     """
     place = _Place(chunks)
     reqs = sorted(sheet.requirements, key=place.position)
-    bare = _bare_titles(chunks or ())
+    priced = _price_list(chunks or ())
+    bare = _bare_titles(chunks or ()) | priced
     # every heading of the outline, with its path, in reading order
     outline: dict[str, list[str]] = {}
     lots: dict[str, str | None] = {}
@@ -619,6 +624,7 @@ def build_items(
         place=place,
         check=check,
         localised=localised,
+        priced=priced,
     )
     for scope in _contents_twins(items):
         del items[scope]
@@ -649,6 +655,7 @@ def build_items(
         other_work=sorted_.other_work,
         held=_by_field(sorted_.held),
         located={r.scope: localised[r.scope] for r in sorted_.held if r.scope in localised},
+        price_list=sorted_.price_list,
     )
 
 
@@ -663,6 +670,7 @@ class _Sorted:
         self.accessories: dict[str, list[Requirement]] = {}
         self.outside: dict[str, list[Requirement]] = {}
         self.other_work: dict[str, list[Requirement]] = {}
+        self.price_list: dict[str, list[Requirement]] = {}
 
 
 def _sort(
@@ -674,6 +682,7 @@ def _sort(
     place: _Place,
     check: Collection[str],
     localised: Collection[str] = (),
+    priced: Collection[str] = (),
 ) -> _Sorted:
     """Give each item its own values; sort the rest by what they bind.
 
@@ -683,7 +692,9 @@ def _sort(
     out = _Sorted()
     for req in reqs:
         where = req.scope or ""
-        if where and _OTHER_TRADE.search(where) and _states(req, where, place):
+        if where in priced:
+            out.price_list.setdefault(where, []).append(req)
+        elif where and _OTHER_TRADE.search(where) and _states(req, where, place):
             out.outside.setdefault(where, []).append(req)
         elif where and _ACCESSORY.search(where):
             out.accessories.setdefault(where, []).append(req)
@@ -722,6 +733,47 @@ def _localised(chunks: Sequence[Chunk], *, keep: Collection[str]) -> dict[str, s
                 where = where.strip(" .;")
                 found.setdefault(scope, where if len(where) <= 160 else f"{where[:157]}…")
     return found
+
+
+# The column heads of a price list bound into the CCTP: "N° DESIGNATION U. Q. P.U. TOTAL".
+_PRICE_COLUMN = re.compile(
+    r"n\s?°|num[ée]ros?|d[ée]signations?|u\.?|unit[ée]s?|q\.?|qt[ée]s?\.?|quantit[ée]s?|p\.?|"
+    r"p\.?\s?u\.?|prix|unitaires?|montants?|totaux|totals?|h\.?t\.?|t\.?t\.?c\.?|€|euros?|"
+    r"art(?:icles?)?\.?|r[ée]f\.?|rep[èe]res?",
+    _I,
+)
+_UNIT_PRICE = re.compile(r"\bp\.?\s?u\b\.?|\bprix\s+unitaires?\b", _I)
+_QUANTITY_COLUMN = re.compile(r"\bq(?:t[ée]s?|uantit[ée]s?)?\b\.?", _I)
+
+
+def _price_head(line: str) -> bool:
+    """Whether a line is the column heads of a price list, not a sentence about prices."""
+    words = [w for w in re.split(r"[\s|]+", line.strip()) if w]
+    if not 3 <= len(words) <= 12:
+        return False
+    if not (_UNIT_PRICE.search(line) and _QUANTITY_COLUMN.search(line)):
+        return False
+    return sum(bool(_PRICE_COLUMN.fullmatch(w)) for w in words) >= 0.7 * len(words)
+
+
+def _price_list(chunks: Sequence[Chunk]) -> set[str]:
+    """The headings of a price list bound into the CCTP, after its column heads, to the end
+    of its lot: they price the works, they describe no item."""
+    ordered = sorted(chunks, key=lambda c: c.index)
+    start = next(
+        (k for k, c in enumerate(ordered) if any(map(_price_head, c.text.splitlines()))), None
+    )
+    if start is None:
+        return set()
+    before = {c.scope for c in ordered[:start]}
+    lot = _lot_key(ordered[start].lot)
+    priced: set[str] = set()
+    for chunk in ordered[start:]:
+        if _lot_key(chunk.lot) != lot:
+            break
+        if chunk.scope and chunk.scope not in before:
+            priced.add(chunk.scope)
+    return priced
 
 
 _SIZED_TITLE = re.compile(r"\d\s*[x×]\s*\d", re.IGNORECASE)

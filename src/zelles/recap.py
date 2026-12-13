@@ -222,6 +222,9 @@ class Recap(BaseModel):
         default_factory=dict,
         description="Values of articles on joinery the lot removes, keeps or fits inside.",
     )
+    price_list: dict[str, list[tuple[SpecField, RecapValue]]] = Field(
+        default_factory=dict, description="Values read in a price list bound into the CCTP."
+    )
     unlinked: list[DpgfLine] = Field(
         default_factory=list, description="DPGF lines that price no item of the book."
     )
@@ -415,6 +418,10 @@ def draft_recap(
         other_work={
             heading: [(r.field, _value(r, check=check)) for r in reqs]
             for heading, reqs in book.other_work.items()
+        },
+        price_list={
+            heading: [(r.field, _value(r, check=check)) for r in reqs]
+            for heading, reqs in book.price_list.items()
         },
         unlinked=links.unlinked,
         has_dpgf=dpgf is not None,
@@ -697,7 +704,8 @@ def _sources(ws: object, recap: Recap) -> None:
 
 
 def _not_on_an_item(ws: object, recap: Recap) -> None:
-    """The values of accessory, other-trade and other-work articles, which no item takes."""
+    """The values of accessory, other-trade and other-work articles and of a price list
+    bound into the CCTP, which no item takes."""
     from openpyxl.worksheet.worksheet import Worksheet  # noqa: PLC0415
 
     assert isinstance(ws, Worksheet)
@@ -706,6 +714,7 @@ def _not_on_an_item(ws: object, recap: Recap) -> None:
         ("Accessory", recap.accessories),
         ("Other trade", recap.outside),
         ("Other work", recap.other_work),
+        ("Price list", recap.price_list),
     )
     for where, groups in groups_by_kind:
         for heading, found in groups.items():

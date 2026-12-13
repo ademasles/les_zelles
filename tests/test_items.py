@@ -962,3 +962,27 @@ def test_the_frames_colour_and_lacquer_bind_no_blind_or_gate() -> None:
     assert F.FINISH not in shutter.values and _shown(shutter, F.COLOR) == ["RAL 9010"]
     gate = items["6.3 Portail d'entrée"]
     assert F.FINISH not in gate.values and F.COLOR not in gate.values
+
+
+def test_a_price_list_bound_into_the_cctp_makes_no_item() -> None:
+    sheet, chunks = _read(
+        "# Lot 4 - Menuiseries extérieures\n\n"
+        "## 4.1 Fenêtre F1\n\n"
+        "Fenêtre en aluminium oscillo-battante.\n\n"
+        "Les prix unitaires (P.U.) et les quantités (Q) sont portés au cadre de prix.\n\n"
+        "## 4.2 Porte P1\n\n"
+        "Porte en acier à un vantail.\n\n"
+        "N° DESIGNATION U. Q. P.U. TOTAL\n\n"
+        "4,10 MENUISERIES EXTERIEURES\n\n"
+        "BATIMENT NORD\n\n"
+        "Châssis fixe en aluminium U 2\n\n"
+        "4,20 PSE 1 PORTAIL COULISSANT\n\n"
+        "Portail coulissant en acier U 1\n"
+    )
+    book = build_items(sheet, chunks)
+    assert [i.name for i in book.items] == ["4.1 Fenêtre F1", "4.2 Porte P1"]
+    assert "4,20 PSE 1 PORTAIL COULISSANT" in book.price_list
+    window = book.items[0]
+    assert all(
+        v.requirement.scope not in book.price_list for vs in window.values.values() for v in vs
+    )
