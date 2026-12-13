@@ -1091,6 +1091,7 @@ def _inherit(
         bound.append((req, len(chapter), None))
     if item.kind is ItemKind.DOOR and not fire and not gate:
         bound = _unrated(bound)
+    bound = _products(bound)
     nearest: dict[SpecField, int] = {}
     for req, depth, _ in bound:
         if req.field in _CLASSES:
@@ -1123,6 +1124,45 @@ def _unrated(
 
 
 _UNRATED = "the door gives no fire rating of its own"
+
+
+def _products(
+    bound: list[tuple[Requirement, int, str | None]],
+) -> list[tuple[Requirement, int, str | None]]:
+    """The safety glass of the products a general chapter lists under their own titles
+    ("Vitrage isolant 2 faces feuilletées", then its description) is offered to check
+    when it lists two or more: each item takes one, and nothing says which. A sentence
+    ("Prévoir des vitrages feuilletés 2 faces pour les portes") still binds."""
+    titled = {comparable(r.value) for r, _, _ in bound if r.field in _PRODUCT_FIELDS and _titled(r)}
+    if len(titled) < 2:
+        return bound
+    return [
+        (r, depth, _PRODUCT) if r.field in _PRODUCT_FIELDS and _titled(r) else (r, depth, why)
+        for r, depth, why in bound
+    ]
+
+
+_PRODUCT_FIELDS = frozenset({F.SAFETY_GLAZING})
+_PRODUCT = "one of the products its general chapter lists"
+# A verb, which a product's bare title lacks.
+_VERB = re.compile(
+    r"\b(?:ser(?:a|ont)|sont|est|doi(?:t|vent)|devr(?:a|ont)|pr[ée]voir|pr[ée]vue?s?|"
+    r"comprend\w*|assur\w*|permet\w*|r[ée]pond\w*|exig\w*|requis\w*|impos\w*|utilis\w*)\b",
+    _I,
+)
+_LIST_LINE = re.compile(r"^\s*(?:[-–—•*·▪●○►]|[a-z0-9]\))", _I)
+
+
+def _titled(req: Requirement) -> bool:
+    """Whether a value comes from a product's bare title: a short line with no verb, no
+    bullet and no closing stop."""
+    quote = req.citation.quote.strip() if req.citation else ""
+    return (
+        0 < len(quote.split()) <= 8
+        and not quote.endswith((".", ";", ":"))
+        and not _LIST_LINE.match(quote)
+        and not _VERB.search(quote)
+    )
 
 
 def _joinery_kinds(item: JoineryItem, openings: set[str], *, fire: bool) -> set[str]:

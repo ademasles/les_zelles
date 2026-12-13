@@ -1114,3 +1114,25 @@ def test_a_door_with_no_fire_rating_takes_the_class_said_for_every_door(clause: 
     (door,) = build_items(sheet, chunks).items
     assert [v.requirement.value for v in door.values[F.FIRE_RATING]] == ["EI 60"]
     assert not door.held
+
+
+@pytest.mark.parametrize("titles", [1, 2])
+def test_safety_glass_of_products_listed_by_title_is_offered_to_check(titles: int) -> None:
+    products = ["Vitrage isolant une face feuilletée", "Vitrage isolant deux faces feuilletées"]
+    listed = "".join(f"{p}\n\nFourniture et pose en feuillure.\n\n" for p in products[:titles])
+    sheet, chunks = _read(
+        f"# 5 Menuiseries extérieures\n\n## 5.1 Vitrages\n\n{listed}"
+        "Les portes vitrées recevront un vitrage feuilleté 2 faces.\n\n"
+        "## 5.2 Fenêtres F1\n\nFenêtre aluminium deux vantaux.\n"
+    )
+    (window,) = build_items(sheet, chunks).items
+    shown = [v.requirement.value for v in window.values[F.SAFETY_GLAZING]]
+    held = window.held.get(F.SAFETY_GLAZING, [])
+    if titles == 1:  # one product: the chapter's glass, as before
+        assert shown == ["une face feuilletée", "vitrage feuilleté 2 faces"] and not held
+    else:  # several: each item takes one of them, and nothing says which
+        assert shown == ["vitrage feuilleté 2 faces"]
+        assert [(v.requirement.value, v.held_for) for v in held] == [
+            ("une face feuilletée", "one of the products its general chapter lists"),
+            ("deux faces feuilletées", "one of the products its general chapter lists"),
+        ]
