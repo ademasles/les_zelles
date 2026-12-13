@@ -5,7 +5,7 @@ Please report vulnerabilities privately through [GitHub security advisories](htt
 ## Deployment notes
 
 - Set `ZELLES_API_KEY` whenever the API is reachable by anyone other than you. Without it the API is open.
-- The key is read from the `X-API-Key` header only, never from a URL, where server logs and browser history would keep it. The web UI keeps it in the browser's local storage and gets a signed, HttpOnly, SameSite=Strict session cookie (12 hours) that opens downloads, page images and progress events; every write still needs the header. Changing the key ends every session. Behind an HTTPS proxy, run uvicorn with `--proxy-headers` so the cookie is marked Secure.
+- The key is read from the `X-API-Key` header only, never from a URL, where server logs and browser history would keep it. The web UI keeps it in the browser's local storage and gets a signed, HttpOnly, SameSite=Strict session cookie (12 hours) that opens downloads, page images and progress events; every write still needs the header. Changing the key ends every session. Behind an HTTPS reverse proxy on the same machine, `zelles serve` trusts the proxy's `X-Forwarded-Proto` header, so the cookie is marked Secure; for a proxy on another machine, set `FORWARDED_ALLOW_IPS` to its address.
 - Tender documents can be confidential. With `ZELLES_LLM_MODEL=none` or a local provider, no document content leaves the machine. With a cloud provider, passages are sent to that provider under its data policy.
 - Uploaded files are size-limited (`ZELLES_MAX_UPLOAD_MB`), type-checked from their bytes, and stored under a content hash; document ids are validated before any file path is built.
 - Never commit `.env`. Secrets are read from the environment only.
