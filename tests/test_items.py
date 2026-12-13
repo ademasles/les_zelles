@@ -1087,3 +1087,19 @@ def test_a_class_several_lines_give_binds_each_kind_and_fire_doors_apart() -> No
     assert _shown(fire_door, F.UW) == ["Uw ≤ 1,9 W/m2.K"]
     for item in (window, door, fire_door):
         assert _shown(item, F.AEV) == ["A*4 E*9A V*A2"]
+
+
+def test_a_door_with_no_fire_rating_is_offered_classes_said_for_some_doors() -> None:
+    sheet, chunks = _read(
+        "# 6 Portes intérieures\n\n"
+        "## 6.1 Généralités\n\n"
+        "Blocs-portes EI 120 pour les locaux techniques.\n\n"
+        "Blocs-portes EI 60 pour les circulations du sous-sol.\n\n"
+        "## 6.2 Porte P7 des bureaux\n\n"
+        "Porte vitrée à un vantail.\n"
+    )
+    (door,) = build_items(sheet, chunks).items
+    assert F.FIRE_RATING not in door.values
+    held = door.held[F.FIRE_RATING]
+    assert sorted(v.requirement.value for v in held) == ["EI 120", "EI 60"]
+    assert {v.held_for for v in held} == {"the door gives no fire rating of its own"}

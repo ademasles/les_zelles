@@ -244,12 +244,17 @@ def _value(
     check: Mapping[str, RuleRecord] | None = None,
     where: str | None = None,
     label: str | None = None,
+    held_for: str | None = None,
 ) -> RecapValue:
     """A recap line; ``where`` is where its article says it applies, if it is held for
-    that, and ``label`` what it is for on its item."""
+    that, ``label`` what it is for on its item and ``held_for`` why it is held there."""
     citation = req.citation
     record = check.get(req.rule) if check and req.rule else None
-    why = [f"its article applies to: {where}" if where else "", record.note() if record else ""]
+    why = [
+        f"its article applies to: {where}" if where else "",
+        held_for or "",
+        record.note() if record else "",
+    ]
     return RecapValue(
         value=req.value,
         field=req.field,
@@ -387,6 +392,7 @@ def draft_recap(
                     inherited=v.inherited,
                     check=check,
                     label=v.label,
+                    held_for=v.held_for,
                 )
                 for v in held
             ]

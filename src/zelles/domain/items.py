@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field
 
 from zelles.domain.documents import Chunk, is_price_head
 from zelles.domain.qualifiers import kinds_named, line_kinds, names_fire
+from zelles.domain.qualifiers import label as label_of
 from zelles.domain.sizes import size_matches
 from zelles.domain.spec import FIELD_CATALOG, Requirement, SpecField, SpecSheet
 from zelles.retrieval.text import comparable
@@ -300,6 +301,9 @@ class ItemValue(BaseModel):
         default=None,
         description="What the value is for on this item, as the lines that bind it say: a"
         " window's 'Fenêtres' of a class the list gives windows and doors alike.",
+    )
+    held_for: str | None = Field(
+        default=None, description="Why the value is only offered to check on this item."
     )
 
 
@@ -1047,7 +1051,7 @@ def _inherit(
     fire = F.FIRE_RATING in own or names_fire(f"{item.name}\n{text}")
     kinds = set() if gate else _joinery_kinds(item, openings, fire=fire)
     named_apart = _apart(general)
-    bound: list[tuple[Requirement, int]] = []
+    bound: list[tuple[Requirement, int, str | None]] = []
     for req in general:
         field = req.field
         # A parent item's description adds to its children's ("Brise-soleil orientable"
@@ -1084,19 +1088,39 @@ def _inherit(
             continue  # "Menuiseries bois" clauses do not bind an aluminium door
         if field == F.FRAME_MATERIAL and not same_material(_materials([req.value]), material):
             continue  # the lot's "PVC" is not the frame of "3.2 Fenêtres aluminium"
-        bound.append((req, len(chapter)))
+        bound.append((req, len(chapter), None))
+    if item.kind is ItemKind.DOOR and not fire and not gate:
+        bound = _unrated(bound)
     nearest: dict[SpecField, int] = {}
-    for req, depth in bound:
+    for req, depth, _ in bound:
         if req.field in _CLASSES:
             nearest[req.field] = max(nearest.get(req.field, depth), depth)
-    into = item.held if offer else item.values
-    for req, depth in bound:
+    for req, depth, held_for in bound:
         if req.field in _CLASSES and depth < nearest[req.field]:
             continue  # a nearer heading states this class or material
+        into = item.held if offer or held_for else item.values
         label = _label_on(req, kinds, named_apart.get(req.field, set()))
         into.setdefault(req.field, []).append(
-            ItemValue(requirement=req, inherited=True, label=label)
+            ItemValue(requirement=req, inherited=True, label=label, held_for=held_for)
         )
+
+
+def _unrated(
+    bound: list[tuple[Requirement, int, str | None]],
+) -> list[tuple[Requirement, int, str | None]]:
+    """A door that gives no fire rating of its own takes its chapter's only when the
+    chapter gives one for all its doors; classes said for some of them ("EI 120 pour les
+    locaux techniques") or several classes are offered to check."""
+    ratings = {comparable(r.value) for r, _, _ in bound if r.field == F.FIRE_RATING}
+    return [
+        (r, depth, _UNRATED)
+        if r.field == F.FIRE_RATING and (len(ratings) > 1 or label_of(r))
+        else (r, depth, why)
+        for r, depth, why in bound
+    ]
+
+
+_UNRATED = "the door gives no fire rating of its own"
 
 
 def _joinery_kinds(item: JoineryItem, openings: set[str], *, fire: bool) -> set[str]:
