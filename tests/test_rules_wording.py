@@ -1547,3 +1547,15 @@ def test_a_choice_line_gives_way_to_the_part_the_text_below_supplies() -> None:
     # a part named in passing beside described ones is still no requirement
     passing = "Paumelles en acier inoxydable.\n\nLes serrures seront livrées avec une crémone.\n"
     assert _values(_extract(passing), F.HARDWARE) == {"Paumelles en acier inoxydable"}
+
+
+def test_installation_skips_other_lots_work_and_how_a_part_is_fitted() -> None:
+    other = "La membrane d'étanchéité à l'air des doublages sera à la charge du lot cloisons."
+    assert not _values(_extract(other), F.INSTALLATION)
+    done_by = "Bandes d'étanchéité périphériques fournies et posées par le lot gros œuvre."
+    assert not _values(_extract(done_by), F.INSTALLATION)
+    ours = "Le calfeutrement par mousse imprégnée sera à la charge du lot menuiseries extérieures."
+    assert _values(_extract(ours), F.INSTALLATION)
+    part = "Verrou à levier en aluminium, pose en applique sur l'ouvrant."
+    assert not _values(_extract(part), F.INSTALLATION)
+    assert _values(_extract("Les fenêtres seront en pose en applique intérieure."), F.INSTALLATION)

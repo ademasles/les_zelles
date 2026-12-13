@@ -15,11 +15,20 @@ from zelles.extraction.rules.base import (
 
 # Sash-to-frame weatherstrips are part of the window, not of its installation.
 _WEATHERSTRIP = re.compile(r"\bouvrants?\b|\bvantaux\b|brosses?|de\s+frappe|co-?extrud|clips", _I)
-# Price scope, options and bans say what is paid or forbidden, not how to install.
+# Work another lot does is none of the joinery's: "… sera à la charge du lot plâtrerie",
+# "réalisés par le lot gros œuvre"; the joinery's own lot is still this one.
+_OTHER_LOT = (
+    r"(?:à\s+(?:la\s+)?charge\s+d[ue]s?|réalisée?s?\s+par\s+les?"
+    r"|fournie?s?\s+(?:et\s+posée?s?\s+)?par\s+les?|incomb(?:e|ent)\s+aux?|relèvent?\s+d[ue]s?)"
+    r"\s+lots?\b(?![^.;,\n]{0,25}?(?:menuiser|serrurer|métallerie|occultation|fermeture|vitrerie))"
+)
+# Price scope, options, bans and other lots' work say what is paid, forbidden or done by
+# others, not how to install.
 _NO_INSTALL_SPEC = re.compile(
     r"compris\s+dans\s+(?:le|les)\s+prix|inclus\s+dans\s+(?:le|les)\s+prix|prix\s+unitaires?|"
     r"\bnécessaires?\b|le\s+cas\s+échéant|interdite?s?|proscrite?s?|"
-    r"(?:ne|n['’])\s*(?:sera|seront|est|sont)\s+pas\s+(?:admise?s?|autorisée?s?)",
+    r"(?:ne|n['’])\s*(?:sera|seront|est|sont)\s+pas\s+(?:admise?s?|autorisée?s?)|"
+    rf"{_OTHER_LOT}",
     _I,
 )
 
@@ -34,6 +43,8 @@ RULES: list[Rule] = [
         0.75,
         # a standard's title in a reference list: "DTU 37.2 : … en rénovation sur dormant existant"
         excludes=re.compile(r"\bD\.?\s?T\.?\s?U\.?\s*(?:N°\s*)?\d+(?:\.\d+)?\s*[:/–]", _I),
+        # how a part is fixed to the leaf: "verrou à levier, pose en applique sur l'ouvrant"
+        before_excludes=re.compile(rf"(?:{_HARDWARE_SUBJECT.pattern}|verrous?)[^.;:\n]*$", _I),
     ),
     Rule(  # removal of the old joinery: "La dépose des portes, fenêtres ou volets existants"
         F.INSTALLATION,
