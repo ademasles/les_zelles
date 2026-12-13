@@ -340,7 +340,7 @@ def test_lines_of_rules_often_wrong_are_offered_to_check_not_shown() -> None:
     assert not any("serrure" in v for v in shown if isinstance(v, str))
 
 
-def test_a_general_clause_to_check_is_read_once_a_parent_headings_on_each_item() -> None:
+def test_a_clause_several_items_inherit_is_read_once() -> None:
     cctp = (
         "# 2 Menuiseries extérieures\n\n"
         "## 2.1 Généralités\n\n"
@@ -361,17 +361,23 @@ def test_a_general_clause_to_check_is_read_once_a_parent_headings_on_each_item()
     recap = draft_recap(build_items(sheet, chunks, check=check), filename="cctp.md", check=check)
     f1, f2 = "2.2.1 Fenêtre F1", "2.2.2 Fenêtre F2"
     # both windows would inherit the general Uw: it is read once, in the general clauses;
-    # the material stated under their parent heading is offered on each window
+    # the material stated under their parent heading is read once too, on the first window
     once = [(recap.columns[c].title, v.value, v.inherited) for c, _, v in offered_once(recap)]
     assert once == [
         (GENERAL_COLUMN, "Uw ≤ 1,4 W/m2.K", False),
         (f1, "Aluminium", True),
-        (f2, "Aluminium", True),
         (f2, "Uw ≤ 1,3 W/m2.K", False),
     ]
+    # the second window still holds its copy, which a take on the first one reaches
+    assert any(v.value == "Aluminium" for cell in recap.columns[2].to_check for v in cell)
     listed = load_workbook(io.BytesIO(recap_to_xlsx(recap)))["To check"]
-    rows = [(r[0], r[2], r[4]) for r in listed.iter_rows(min_row=2, values_only=True)]
-    assert rows == [(column, value, "yes" if up else None) for column, value, up in once]
+    rows = [(r[0], r[2], r[4], r[7]) for r in listed.iter_rows(min_row=2, values_only=True)]
+    both = f"2: {f1}; {f2}"
+    assert rows == [
+        (GENERAL_COLUMN, "Uw ≤ 1,4 W/m2.K", None, both),
+        (f1, "Aluminium", "yes", both),
+        (f2, "Uw ≤ 1,3 W/m2.K", None, None),
+    ]
 
 
 def test_a_line_to_check_the_cell_already_says_is_not_offered() -> None:

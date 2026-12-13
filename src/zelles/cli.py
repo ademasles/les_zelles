@@ -434,7 +434,7 @@ def _print_items(it: ItemCounts) -> None:
             console.print(f"  {title}: " + " · ".join(f"{n} {labels[c]}" for c, n in ranked))
     if it.values_to_check or it.lines_to_check:
         console.print(
-            f"  to check: {it.lines_to_check} lines offered apart, a general clause once · "
+            f"  to check: {it.lines_to_check} lines offered apart, a shared clause once · "
             f"{it.values_to_check} values on the items found, "
             f"{it.found_to_check} of them right on their own item"
         )

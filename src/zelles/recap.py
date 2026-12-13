@@ -430,12 +430,23 @@ def _safe(value: object) -> object:
     return _ILLEGAL_XML.sub("", value) if isinstance(value, str) else value
 
 
+def same_clause(a: RecapValue, b: RecapValue) -> bool:
+    """Two items' copies of one inherited clause: the same line, read from the same passage."""
+    return (
+        a.inherited
+        and b.inherited
+        and a.chunk_id is not None
+        and (a.field, a.value, a.chunk_id) == (b.field, b.value, b.chunk_id)
+    )
+
+
 def offered_once(recap: Recap) -> list[tuple[int, int, RecapValue]]:
     """The lines to check the estimator reads, as (column, row, line), column by column.
 
     A general clause is offered once, in the general clauses, for all the items it binds:
     its copies on those items are left out, and taking it there takes it on them. A clause
-    an item inherits from its parent heading is offered on the item itself.
+    several items inherit from their parent heading is offered once too, on the first of
+    them, and taking it there takes it on the others.
     """
     general = {
         (v.field, v.value)
@@ -444,20 +455,48 @@ def offered_once(recap: Recap) -> list[tuple[int, int, RecapValue]]:
         for offered in column.to_check
         for v in offered
     }
-    return [
-        (c, r, value)
-        for c, column in enumerate(recap.columns)
-        for r, offered in enumerate(column.to_check)
-        for value in offered
-        if column.title == GENERAL_COLUMN
-        or not (value.inherited and (value.field, value.value) in general)
+    once: list[tuple[int, int, RecapValue]] = []
+    for c, column in enumerate(recap.columns):
+        for r, offered in enumerate(column.to_check):
+            for value in offered:
+                if column.title != GENERAL_COLUMN and value.inherited:
+                    if (value.field, value.value) in general:
+                        continue
+                    if any(same_clause(value, seen) for _, _, seen in once):
+                        continue
+                once.append((c, r, value))
+    return once
+
+
+def offered_on(recap: Recap, column: int, line: RecapValue) -> list[str]:
+    """The items whose copy of a line to check it stands for: none for an item's own line."""
+    if recap.columns[column].title == GENERAL_COLUMN:
+
+        def copy(v: RecapValue) -> bool:
+            return v.inherited and (v.field, v.value) == (line.field, line.value)
+
+    elif line.inherited and line.chunk_id is not None:
+
+        def copy(v: RecapValue) -> bool:
+            return same_clause(v, line)
+
+    else:
+        return []
+    holders = [
+        c.title
+        for c in recap.columns
+        if c.title != GENERAL_COLUMN and any(copy(v) for cell in c.to_check for v in cell)
     ]
+    return holders if len(holders) > 1 or recap.columns[column].title == GENERAL_COLUMN else []
 
 
-def _offered(recap: Recap) -> list[tuple[str, str, RecapValue]]:
-    """The lines to check, as (column, row, line): a general clause once."""
+def _offered(recap: Recap) -> list[tuple[str, str, RecapValue, list[str]]]:
+    """The lines to check, as (column, row, line, items it stands for): a clause once."""
     rows = recap.template.rows()
-    return [(recap.columns[c].title, rows[r].label, v) for c, r, v in offered_once(recap)]
+    return [
+        (recap.columns[c].title, rows[r].label, v, offered_on(recap, c, v))
+        for c, r, v in offered_once(recap)
+    ]
 
 
 def recap_to_xlsx(recap: Recap) -> bytes:
@@ -529,7 +568,12 @@ def recap_to_xlsx(recap: Recap) -> bytes:
 
     if offered:
         _to_check(wb.create_sheet("To check", 1), offered)
-        _header(wb["To check"], head_font, head_fill, {"A": 30, "B": 28, "C": 40, "F": 90, "G": 40})
+        _header(
+            wb["To check"],
+            head_font,
+            head_fill,
+            {"A": 30, "B": 28, "C": 40, "F": 90, "G": 40, "H": 50},
+        )
     _not_on_an_item(wb.create_sheet("Not on an item"), recap)
     _header(wb["Not on an item"], head_font, head_fill, {"B": 36, "C": 24, "D": 40, "F": 90})
 
@@ -555,16 +599,17 @@ def recap_to_xlsx(recap: Recap) -> bytes:
     return buffer.getvalue()
 
 
-def _to_check(ws: object, offered: list[tuple[str, str, RecapValue]]) -> None:
-    """The lines to check, each with its quote and why it is not in the cells."""
+def _to_check(ws: object, offered: list[tuple[str, str, RecapValue, list[str]]]) -> None:
+    """The lines to check, each with its quote, why it is not in the cells, and its items."""
     from openpyxl.worksheet.worksheet import Worksheet  # noqa: PLC0415
 
     assert isinstance(ws, Worksheet)
-    ws.append(["Column", "Row", "Value", "Page", "Inherited", "Quote", "Why"])
-    for title, label, v in offered:
+    ws.append(["Column", "Row", "Value", "Page", "Inherited", "Quote", "Why", "Items"])
+    for title, label, v, items in offered:
+        on = f"{len(items)}: " + "; ".join(items) if items else ""
         ws.append(
             [_safe(title), _safe(label), _safe(v.value), v.page,
-             "yes" if v.inherited else "", _safe(v.quote), _safe(v.check or "")]
+             "yes" if v.inherited else "", _safe(v.quote), _safe(v.check or ""), _safe(on)]
         )  # fmt: skip
 
 
