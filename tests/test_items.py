@@ -37,6 +37,10 @@ F = SpecField
         ("8.1 Signalétique du bâtiment", None),
         ("1.4.1 MENUISERIES BOIS", None),
         ("3.7 Calfeutrements des fenêtres et portes", None),
+        ("4.3 Fenêtres de toit avec store intérieur", ItemKind.WINDOW),
+        ("4.4 Châssis fixes équipés de brise-soleil", ItemKind.WINDOW),
+        ("5.2 Store avec coffre", ItemKind.SHUTTER),
+        ("5.3 Volets roulants avec moteur radio", ItemKind.SHUTTER),
     ],
 )
 def test_kind_of_a_heading(heading: str, kind: ItemKind | None) -> None:

@@ -270,13 +270,24 @@ _SENTENCE_END = re.compile(r"(?<=[.;!?])(?<!\b[A-Z]\.)\s+(?=[A-ZÀ-Ÿ0-9])|\n")
 
 
 def kind_of(heading: str) -> ItemKind | None:
-    """The kind of joinery item a heading names, or None for a general heading."""
+    """The kind of joinery item a heading names, or None for a general heading.
+
+    What it is fitted with does not make its kind: "Fenêtres de toit avec store intérieur"
+    is a window, unless the heading names nothing else ("Store avec coffre").
+    """
     if _GENERAL.search(heading) or _ACCESSORY.search(heading) or _OTHER_TRADE.search(heading):
         return None
-    for kind, pattern in _KINDS:
-        if pattern.search(heading):
-            return kind
+    for named in dict.fromkeys((_FITTED.sub("", heading), heading)):
+        for kind, pattern in _KINDS:
+            if pattern.search(named):
+                return kind
     return ItemKind.WINDOW if _CODE.search(heading) else None
+
+
+# What a heading says the item is fitted with: "avec store intérieur", "équipée de volets".
+_FITTED = re.compile(
+    r"\s(?:avec|équipée?s?\s+d[e'’]|munie?s?\s+d[e'’]|y\s+compris)\b.*$", _I | re.S
+)
 
 
 _WHOLE_MARK = re.compile(rf"(?-i:{_MARK})")
