@@ -1559,3 +1559,14 @@ def test_installation_skips_other_lots_work_and_how_a_part_is_fitted() -> None:
     part = "Verrou à levier en aluminium, pose en applique sur l'ouvrant."
     assert not _values(_extract(part), F.INSTALLATION)
     assert _values(_extract("Les fenêtres seront en pose en applique intérieure."), F.INSTALLATION)
+
+
+def test_installation_reads_the_air_tightness_membrane_fitted_with_the_frame() -> None:
+    membrane = (
+        "Les châssis seront posés avec une membrane assurant l'étanchéité à l'air entre "
+        "dormant et gros œuvre."
+    )
+    want = {"membrane assurant l'étanchéité à l'air"}
+    assert _values(_extract(membrane), F.INSTALLATION) == want
+    roof = "La membrane d'étanchéité à l'air de la toiture sera posée sous les chevrons."
+    assert not _values(_extract(roof), F.INSTALLATION)

@@ -173,4 +173,16 @@ RULES: list[Rule] = [
             _I,
         ),
     ),
+    Rule(  # the air-tightness membrane fitted with the frame, whatever words lead to it
+        F.INSTALLATION,
+        re.compile(r"\bmembranes?\b[^.;\n]{0,60}?\bétanchéité\s+à\s+l['’]air\b", _I),
+        0.6,
+        requires=re.compile(
+            r"menuiser|ch[âa]ssis|fenêtres?|portes?|dormants?|\bbaies?\b|\bpos(?:e|ée?s?)\b|calfeutr",
+            _I,
+        ),
+        excludes=re.compile(
+            rf"{_GLASS_SUBJECT.pattern}|toitures?|terrasses?|{_NO_INSTALL_SPEC.pattern}", _I
+        ),
+    ),
 ]
