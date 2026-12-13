@@ -1257,3 +1257,27 @@ def test_no_bare_radio_and_no_size_as_a_heading_kind() -> None:
     assert "radio" not in _values(reqs, F.SHUTTERS)
     reqs = _extract("Fourniture et pose.", heading="4.6 Stores 1200 x 1500")
     assert _values(reqs, F.SHUTTERS) == set()
+
+
+@pytest.mark.parametrize(
+    ("text", "colour"),
+    [
+        (
+            "Les profilés seront de teinte RAL au choix de l'architecte.",
+            "RAL au choix de l'architecte",
+        ),
+        ("Couleur RAL suivant choix de l’architecte.", "RAL au choix de l'architecte"),
+        ("Teinte RAL et aspect au choix de l'architecte.", "RAL au choix de l'architecte"),
+        (
+            "Coloris des lames au choix de l'architecte dans la gamme standard du fabricant.",
+            "au choix de l'architecte dans la gamme standard du fabricant",
+        ),
+        ("Coloris au choix du maître d'œuvre.", "au choix du maître d'œuvre"),
+    ],
+)
+def test_a_colour_left_to_the_architect_is_a_colour(text: str, colour: str) -> None:
+    assert _values(_extract(text), F.COLOR) == {colour}
+
+
+def test_a_colour_left_to_the_architect_is_not_a_part_colour() -> None:
+    assert not _values(_extract("Teinte des poignées au choix de l'architecte."), F.COLOR)
