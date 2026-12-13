@@ -31,7 +31,7 @@ make check
 
 1. Add it to `SpecField` and `FIELD_CATALOG` in `domain/spec.py`, with French search terms.
 2. Add a validator in `domain/validators.py` if it has a format or a range.
-3. Put it in a group in `extraction/llm_extractor.py`, and add rules in `extraction/rules.py` if the wording is regular.
+3. Put it in a group in `extraction/llm_extractor.py`, and add rules to its family's module under `extraction/rules/` if the wording is regular.
 4. Add expectations to a golden case and run `zelles eval`.
 
 ## Adding a golden case

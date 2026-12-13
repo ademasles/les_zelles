@@ -9,6 +9,7 @@ from zelles.domain.spec import (
 from zelles.extraction.llm_extractor import LLMExtractor
 from zelles.extraction.merge import merge_requirements
 from zelles.extraction.rules import RULES, extract_with_rules
+from zelles.extraction.rules.catalog import FAMILIES
 from zelles.extraction.verify import locate_quote, mentions_field, verify_requirement
 from zelles.ingest.chunking import chunk_document
 from zelles.ingest.parsers import parse_document
@@ -39,6 +40,16 @@ def test_every_value_names_the_rule_that_found_it(sample_bytes: bytes) -> None:
     reqs = extract_with_rules(_chunks(sample_bytes))
     assert reqs and all(r.rule in set(names) for r in reqs)
     assert all(r.rule.startswith(f"{r.field.value}.") for r in reqs if r.rule)
+
+
+def test_a_field_keeps_its_rules_in_one_family_module() -> None:
+    # A name counts the rules of its field in order: it must not depend on the family order.
+    homes: dict[SpecField, set[str]] = {}
+    for family, rules in FAMILIES.items():
+        for rule in rules:
+            homes.setdefault(rule.field, set()).add(family)
+    assert all(len(families) == 1 for families in homes.values()), homes
+    assert sum(len(rules) for rules in FAMILIES.values()) == len(RULES)
 
 
 def test_rules_skip_heading_lines(sample_bytes: bytes) -> None:

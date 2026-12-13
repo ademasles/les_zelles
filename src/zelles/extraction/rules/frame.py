@@ -1,0 +1,231 @@
+"""The frame: colour, material, opening type, profile system, finish, security class."""
+
+from __future__ import annotations
+
+import re
+
+from zelles.extraction.rules.base import (
+    _GLASS_SUBJECT,
+    _HARDWARE_SUBJECT,
+    _I,
+    _SHUTTER_SUBJECT,
+    F,
+    Rule,
+)
+
+
+def _material(match: re.Match[str]) -> str:
+    word = match.group(0).lower()
+    if "bois" in word and "alu" in word:
+        return "Bois-aluminium"
+    if "pvc" in word and "alu" in word:
+        return "PVC-aluminium"
+    return {"pvc": "PVC", "aluminium": "Aluminium", "alu": "Aluminium", "bois": "Bois"}.get(
+        word, match.group(0)
+    )
+
+
+# A material named in a standard's title ("DTU 36.1 / Menuiseries en bois") is no requirement.
+_STANDARD_TITLE = re.compile(
+    r"\b(?:NF\s+)?DTU\b|D\.T\.U|\b(?:NF|XP|FD)\s?[A-Z]?\s?\d|\bnormes?\b", _I
+)
+_SEAL_SUBJECT = re.compile(r"\bjoints?\b|\bmousses?\b|\bbandes?\b|calfeutrement|compriband", _I)
+_PRODUCT_NOT_PROFILE = re.compile(
+    rf"{_GLASS_SUBJECT.pattern}|{_SHUTTER_SUBJECT.pattern}|{_HARDWARE_SUBJECT.pattern}|"
+    rf"{_SEAL_SUBJECT.pattern}|entr[ée]es?\s+d'air|grilles?|isolation|isolants?|laine|panneaux?",
+    _I,
+)
+
+
+def _ral(match: re.Match[str]) -> str:
+    """'RAL Gris 7007' -> 'gris RAL 7007'; a plain 'gris anthracite RAL 7016' is kept."""
+    text = " ".join(match.group(0).split())
+    inner = re.match(r"(?i)(.*?)\bRAL\s+([A-Za-zÀ-ÿ ]+?)\s+(\d{4})(.*)", text)
+    if inner:
+        before, words, code, after = inner.groups()
+        return " ".join(f"{before} {words.lower()} RAL {code}{after}".split())
+    return text
+
+
+def _finish(match: re.Match[str]) -> str:
+    """One spelling per finish: 'teintées dans la masse' -> 'teinté dans la masse'."""
+    text = " ".join(match.group(0).split())
+    text = re.sub(r"(?i)\bteint[ée]e?s?(?=\s+dans)", "teinté", text)
+    return re.sub(r"(?i)\bthermolaqu[ée]e?s?\b", "thermolaqué", text)
+
+
+RULES: list[Rule] = [
+    Rule(
+        F.COLOR,
+        re.compile(
+            r"(?:\b(?:blanc|gris(?:\s+anthracite|\s+clair|\s+foncé)?|noir|beige|ivoire|bronze|chêne doré)\s+)?\bRAL\s*(?:[A-Za-zé]+\s+){0,2}?\d{4}(?:\s+(?:sablé|mat|satiné|brillant|texturé|fine structure))?",
+            _I,
+        ),
+        0.85,
+        normalize=_ral,
+    ),
+    Rule(
+        F.COLOR,
+        re.compile(
+            r"\b(?:teinte|coloris|couleur|finition)\s*:?\s*(?:blanc(?:he)?|gris(?:\s+(?:anthracite|clair|foncé))?|noir|beige|ivoire|sable|chêne\s+doré|ton\s+bois)\b(?:\s+(?:mat|satiné|brillant|sablé|texturé))?|\b(?:PVC\s+)?blanc(?=\s+teinté\s+dans\s+la\s+masse)|\bPVC\s+blanc\b|\bgris\s+anthracite\b|\bcanon\s+de\s+fusil\b",
+            _I,
+        ),
+        0.7,
+        excludes=re.compile(
+            r"entr[ée]es?\s+d'air|grilles?|Aldès|Aldes|joints?|quincaillerie|poignées?", _I
+        ),
+    ),
+    Rule(
+        F.FRAME_MATERIAL,
+        re.compile(
+            r"\b(?:mixtes?\s+)?(?:bois[- ]alu(?:minium)?|pvc[- ]alu(?:minium)?|PVC|aluminium|bois)\b",
+            _I,
+        ),
+        0.6,
+        requires=re.compile(r"menuiserie|fenêtre|porte|châssis|ensemble vitré|ouvrant", _I),
+        excludes=re.compile(
+            rf"volet|lame|poignée|renfort|coffre|grille|paumelle|charnière|\bbâtis?\b"
+            rf"|menuiseries?\s+intérieures?|{_STANDARD_TITLE.pattern}"
+            r"|\bBET\b|\bcales?\b|\blaiton\b|\(\s*(?:bois|alu\w*|PVC)\s*,\s*(?:bois|alu\w*|PVC)\s*,",
+            _I,
+        ),
+        normalize=_material,
+    ),
+    Rule(  # "Bois massif", "bois lamellé-collé": wood named by its kind, even near "lame"
+        F.FRAME_MATERIAL,
+        re.compile(r"\bbois\s+(?:massif|exotique|résineux|lamellé[- ]collé|aboutés?)\b", _I),
+        0.6,
+        normalize=lambda m: "Bois",
+    ),
+    Rule(  # steel doors and frames of a mixed lot: "Porte acier", "profilés acier"
+        F.FRAME_MATERIAL,
+        re.compile(
+            r"\b(?:portes?|menuiseries?|châssis|profilés?|blocs?-?portes?)\s+(?:en\s+)?acier\b", _I
+        ),
+        0.6,
+        normalize=lambda m: "Acier",
+    ),
+    Rule(
+        F.OPENING_TYPE,
+        re.compile(
+            r"\b(?:oscillo[- ]?battant(?:e|s|es)?|(?:ouvrants?|ouvertures?)\s+à\s+la\s+française|à\s+la\s+française|basculant(?:e|s|es)?|projetant(?:e|s|es)?|coulissant(?:e|s|es)?(?:\s+à\s+galandage)?|galandage|levant[- ]coulissant|châssis\s+fixes?|portes?\s+d'entrée|portes?\s+battantes?\s+motorisées?|soufflets?)\b",
+            _I,
+        ),
+        0.7,
+        # a standard's title or the removal of the old windows is not the new opening type
+        excludes=re.compile(
+            r"\b(?:NF\s+)?(?:DTU|EN)\s?\d|\bdépose|\banciens?\b|\banciennes?\b|anti-?\s?paniques?",
+            _I,
+        ),
+    ),
+    Rule(  # "type … ou équivalent" names a profile only when the subject is a profile/window
+        F.PROFILE_SYSTEM,
+        re.compile(
+            r"\b(?:type|gamme|profilés?)\s+[^.;\n]{2,60}?ou\s+(?:techniquement\s+)?équivalent", _I
+        ),
+        0.65,
+        excludes=_PRODUCT_NOT_PROFILE,
+    ),
+    Rule(  # joinery system makers and their ranges: "TECHNAL", "gamme SOLEAL", "WICSTYLE 65FP"
+        F.PROFILE_SYSTEM,
+        re.compile(
+            r"\b(?:TECHNAL|SCH[ÜU]CO|REYNAERS|KAWNEER|WICONA|SAPA|K-?LINE|INSTALLUX|ALUK|K[ÖO]MMERLING|"
+            r"REHAU|VEKA|PROFINE|DECEUNINCK|BIEBER|LORILLARD|MILLET|MINCO|TRYBA|JANNEAU|INTERNORM|JANSEN|"
+            r"FORSTER|SEPALUMIC|SOLEAL|LUMEAL|GALENE|WICLINE|WICSTYLE)\b(?:\s?\d{2,3}\s?[A-Z]{0,3}\b)?",
+            _I,
+        ),
+        0.65,
+        excludes=re.compile(r"entr[ée]es?\s+d'air|stores?|volets?", _I),
+    ),
+    Rule(  # glazing bars and traditional wood profiles
+        F.PROFILE_SYSTEM,
+        re.compile(
+            r"\bpetits?\s+bois(?:\s+(?:rapportés|collés|incorporés|intégrés|traversants?))?"
+            r"(?:\s+face\s+(?:interne|externe|intérieure|extérieure))?|\bmouton\s+et\s+gueule\s+de\s+loup\b",
+            _I,
+        ),
+        0.65,
+        in_heading=True,
+    ),
+    Rule(
+        F.PROFILE_SYSTEM,
+        re.compile(
+            r"\b(?:\d{2,3}\s*mm[^.;\n]{0,25}?)?\b(?:[3-8]|trois|quatre|cinq|six|sept|huit)\s+chambres\b(?:[^.;\n]{0,50})?",
+            _I,
+        ),
+        0.65,
+    ),
+    Rule(  # a range listed by name and depth: "- XYZLINE 65 EVO pour les châssis ouvrants"
+        F.PROFILE_SYSTEM,
+        re.compile(r"\b[A-Z]{4,}\s\d{2,3}(?:\s[A-Z]{2,4})?\b(?=\s+(?:à|pour)\b)"),
+        0.6,
+        requires=re.compile(r"châssis|murs?\s+rideaux?|portes?|ouvrants?|fenêtres?", _I),
+    ),
+    Rule(
+        F.PROFILE_SYSTEM,
+        re.compile(r"\b(?:à\s+)?rupture\s+de\s+pont\s+thermique\b", _I),
+        0.65,
+        # a property of the profiles, said of them or of the joinery made from them
+        requires=re.compile(r"profil|menuiseries?|châssis|fenêtres?|ouvrants?|dormants?", _I),
+        excludes=re.compile(rf"{_SHUTTER_SUBJECT.pattern}|{_GLASS_SUBJECT.pattern}", _I),
+    ),
+    Rule(
+        F.FINISH,
+        re.compile(
+            r"\bteint[ée]e?s?\s+dans\s+la\s+masse\b|\b(?:thermolaqu\w*|laquage|anodisation|plaxage|lasure)\b(?:[^.;,\n]{0,40}?(?:Qualicoat|Qualimarine|Qualanod))?|\b(?:label\s+)?(?:Qualicoat|Qualimarine|Qualanod)\b",
+            _I,
+        ),
+        0.75,
+        # the finish of a shutter's guides or of a handle is not the joinery's finish
+        excludes=re.compile(
+            r"coulisses?|volets?|\blames?\b|tabliers?|coffres?|bavettes?|poignées?|quincaillerie|"
+            r"paumelles?|fiches?|garnitures?",
+            _I,
+        ),
+        normalize=_finish,
+    ),
+    Rule(  # "PVC plaxé", "plaxés ou laqués bi-couleur": the profiles' own finish
+        F.FINISH,
+        re.compile(r"\bplax[ée]e?s?\b|\blaqu[ée]e?s?\b|\bbi-?\s?couleurs?\b|\bbicolores?\b", _I),
+        0.65,
+        requires=re.compile(r"PVC|menuiseries?|profil|châssis|ouvrants?|dormants?|fenêtres?", _I),
+        excludes=re.compile(
+            r"\blames?\b|volets?|coffres?|tabliers?|quincaillerie|poignées?|bavettes?|visserie|"
+            r"coulisses?|accessoires?|articles?|paumelles?|fiches?|garnitures?",
+            _I,
+        ),
+    ),
+    Rule(  # the wood species and the coating: "mélèze lasuré", "poudre polyester …", "Traitement IFH"
+        F.FINISH,
+        re.compile(
+            r"\b(?:chêne|mélèze|eucalyptus|pin\s+sylvestre|douglas|méranti|moabi|niangon|sipo|iroko|"
+            r"red\s+cedar|épicéa|sapin|bois\s+exotique)\b|\bfinition\s+(?:peinte|laquée|lasurée|vernie)"
+            r"[^.;,\n]{0,40}|\bpoudre\s+polyester[^.;,\n]{0,60}|\baspect\s+(?:satiné|mat|brillant|sablé)\b|"
+            r"\btraitement\s+(?:IFH|fongicide|insecticide)[^.;,\n]{0,40}|\balu(?:minium)?\s+anodisé\b",
+            _I,
+        ),
+        0.6,
+        requires=re.compile(
+            r"menuiseries?|bois|profil|châssis|fenêtres?|portes?|dormants?|ouvrants?|finition", _I
+        ),
+        excludes=re.compile(
+            r"volets?|\blames?\b|tabliers?|coffres?|quincaillerie|poignées?|paumelles?|ferme-?\s?portes?"
+            r"|charpente|parquet|bardage",
+            _I,
+        ),
+    ),
+    Rule(  # a varnish is a finish only when it is applied to the joinery, not a site protection
+        F.FINISH,
+        re.compile(r"\bvernis\b[^.;,\n]{0,25}", _I),
+        0.6,
+        excludes=re.compile(r"protection|adhési|film|connexes|peinture|ou\s+autres", _I),
+    ),
+    Rule(
+        F.SECURITY_CLASS, re.compile(r"\b(?:RC|CR)\s?[1-6]N?\b(?:\s+selon\s+NF\s+EN\s+1627)?"), 0.85
+    ),
+    Rule(  # VEMCROS class string
+        F.SECURITY_CLASS,
+        re.compile(r"\bV\s?\*\s?\d\s+E\s?\*\s?\d\s+M\s?\*\s?\d\s+C\s?R?O\s?S\s?\*\s?\d\b"),
+        0.8,
+    ),
+]

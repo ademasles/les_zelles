@@ -1,0 +1,47 @@
+"""Every rule, named after its field and its rank among that field's rules."""
+
+from __future__ import annotations
+
+from collections import Counter
+from dataclasses import replace
+
+from zelles.domain.spec import SpecField
+from zelles.extraction.rules import (
+    codes,
+    frame,
+    glazing,
+    hardware,
+    installation,
+    performance,
+    shutters,
+)
+from zelles.extraction.rules.base import Rule
+
+
+def _named(rules: list[Rule]) -> list[Rule]:
+    """Name each rule after its field and its rank among that field's rules ("hardware.3").
+
+    Every value carries the name of the rule that found it, so an evaluation can count
+    the hits and extras of each rule and find the ones that add more noise than values.
+    A name is stable until a rule is inserted before it for the same field.
+    """
+    seen: Counter[SpecField] = Counter()
+    named: list[Rule] = []
+    for rule in rules:
+        seen[rule.field] += 1
+        named.append(replace(rule, name=f"{rule.field.value}.{seen[rule.field]}"))
+    return named
+
+
+# Each field's rules live in one family, so the order of the families changes no name.
+FAMILIES: dict[str, list[Rule]] = {
+    "performance": performance.RULES,
+    "glazing": glazing.RULES,
+    "frame": frame.RULES,
+    "hardware": hardware.RULES,
+    "shutters": shutters.RULES,
+    "installation": installation.RULES,
+    "codes": codes.RULES,
+}
+
+RULES = _named([rule for rules in FAMILIES.values() for rule in rules])

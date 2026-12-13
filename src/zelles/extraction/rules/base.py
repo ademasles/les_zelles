@@ -1,0 +1,56 @@
+"""What every rule family shares: the rule itself and the subjects several families test."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from zelles.domain.spec import SpecField
+
+F = SpecField
+_I = re.IGNORECASE
+
+
+@dataclass(frozen=True)
+class Rule:
+    field: SpecField
+    pattern: re.Pattern[str]
+    confidence: float = 0.75
+    requires: re.Pattern[str] | None = None  # the sentence must also match this
+    excludes: re.Pattern[str] | None = None  # ...and must not match this
+    normalize: Callable[[re.Match[str]], str] | None = None
+    # the few words just before the match must not match this ("Dn,e,w + Ctr ≥ 39 dB")
+    before_excludes: re.Pattern[str] | None = None
+    # the sentence or its section headings must match this ("Tenue au feu" > "... sont M1")
+    context_requires: re.Pattern[str] | None = None
+    # the section headings must not match this (coffre ranges are not facade values)
+    heading_excludes: re.Pattern[str] | None = None
+    in_heading: bool = False  # also match inside the heading line (standards listed as items)
+    # the few words just before the match must match this (the item being rated)
+    before_requires: re.Pattern[str] | None = None
+    # the section headings must match this ("Volets roulants" > "Dne,w + Ctr = 45 dB")
+    heading_requires: re.Pattern[str] | None = None
+    name: str = ""  # "<field>.<n>", given by ``_named``; carried by every value it finds
+
+
+_BEFORE = 80  # characters looked at by ``before_excludes``
+
+# Fragments and subjects that rules of several families share.
+DB = r"\s*d\s?\(?B\)?(?:\s*\(?A\)?)?"  # "dB", "dB(A)", "d(B)"
+# What sits just before a dB value that belongs to a shutter box: an air inlet's own rating
+# is not read when a shutter box is the item being rated.
+_BOX_DB = re.compile(
+    r"(?:coffres?|\bEA\b|volets?\s+roulants?)(?:(?!\d\s*d\s?\(?B)[^\n]){0,70}$", _I
+)
+# "type X de chez Y ou équivalent": the product family follows the sentence's subject.
+_TYPE_X = (
+    r"\b(?:type|gamme|modèle|marque)\s+(?:de\s+)?[^.;\n]{2,60}?ou\s+(?:techniquement\s+)?équivalent"
+)
+_GLASS_SUBJECT = re.compile(r"\bvitrages?\b|\bverres?\b|\bglaces?\b", _I)
+_SHUTTER_SUBJECT = re.compile(r"\bvolets?\b|\bcoffres?\b|\bstores?\b|\btabliers?\b", _I)
+_HARDWARE_SUBJECT = re.compile(
+    r"crémone|serrures?|ferme-?\s?portes?|quincaillerie|poignées?|anti-?\s?panique|barres?|"
+    r"ventouses?|béquilles?|paumelles?|bandeaux?|limiteurs?|butées?",
+    _I,
+)
