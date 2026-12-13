@@ -33,13 +33,27 @@ _STANDARD_TITLE = re.compile(
 # "bavettes en aluminium", "tablettes PVC". The verb of a sentence about the frame is
 # not crossed: "les menuiseries avec joints seront en aluminium". Nor is a material
 # that something is put on ("thermolaquage sur aluminium").
-_PART_BEFORE = re.compile(
-    r"\b(?:joints?|garnitures?|cales?|mastics?|bavettes?|habillages?|tapées?|pré-?cadres?|"
+_PARTS = (
+    r"joints?|garnitures?|cales?|mastics?|bavettes?|habillages?|tapées?|pré-?cadres?|"
     r"fourrures?|seuils?|tablettes?|appuis?|parcloses?|capots?|quincailleries?|"
-    r"ferme[\s-]?portes?|b[ée]quilles?|butoirs?|pivots?|cr[ée]mones?|g[âa]ches?|serrures?|"
-    r"cylindres?)"
+    r"fermes?[\s-]?portes?|b[ée]quilles?|butoirs?|pivots?|cr[ée]mones?|g[âa]ches?|serrures?|"
+    r"cylindres?"
+)
+# A clause about a part, however far its material comes: "- profilé seuil avec ressaut
+# de 2 cm maximum, en aluminium anodisé". Unless the joinery is named on the way:
+# "- seuils intégrés aux menuiseries en aluminium".
+_PART_CLAUSE = re.compile(
+    r"[.;:\n]\s*(?:[-–•*]\s*)?(?:(?:les?|la|l['’]|une?|des?|du|d['’]|profil[ée]s?)\s*){0,3}"
+    rf"(?:{_PARTS})\b"
+    r"(?:(?!menuiseries?|fen[êe]tres?|\bportes?\b|ch[âa]ssis|dormants?|ouvrants?|vantaux|baies?)"
+    r"[^.;:\n])*$",
+    _I,
+)
+_PART_BEFORE = re.compile(
+    rf"\b(?:{_PARTS})"
     r"(?:\s+(?!(?:seront|sera|sont|est|réalisée?s?|exécutée?s?)\b)[\w'’-]+){0,2}?\s+(?:en\s+)?$"
-    r"|\bsur\s+(?:l['’]\s*|les?\s+|la\s+|du\s+|des\s+)?$",
+    r"|\bsur\s+(?:l['’]\s*|les?\s+|la\s+|du\s+|des\s+)?$"
+    rf"|{_PART_CLAUSE.pattern}",
     _I,
 )
 # An article on sealing products or caulking names the frames it suits, not their material.
@@ -226,6 +240,7 @@ RULES: list[Rule] = [
         # a property of the profiles, said of them or of the joinery made from them
         requires=re.compile(r"profil|menuiseries?|châssis|fenêtres?|ouvrants?|dormants?", _I),
         excludes=re.compile(rf"{_SHUTTER_SUBJECT.pattern}|{_GLASS_SUBJECT.pattern}", _I),
+        before_excludes=_PART_CLAUSE,  # "- profilé seuil …, à rupture de pont thermique"
     ),
     Rule(
         F.FINISH,
@@ -267,7 +282,7 @@ RULES: list[Rule] = [
             r"menuiseries?|bois|profil|châssis|fenêtres?|portes?|dormants?|ouvrants?|finition", _I
         ),
         excludes=re.compile(
-            r"volets?|\blames?\b|tabliers?|coffres?|quincaillerie|poignées?|paumelles?|ferme-?\s?portes?"
+            r"volets?|\blames?\b|tabliers?|coffres?|quincaillerie|poignées?|paumelles?|fermes?-?\s?portes?"
             r"|charpente|parquet|bardage",
             _I,
         ),

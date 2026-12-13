@@ -1290,3 +1290,23 @@ def test_a_parts_material_is_not_the_frames_nor_the_finish() -> None:
     assert not _values(_extract(text), F.FRAME_MATERIAL)
     assert not _values(_extract(text), F.FINISH)
     assert _values(_extract("Porte du bureau en aluminium anodisé."), F.FINISH)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "Portes du local : fermes-portes à glissière en aluminium.",
+        "Portes en chêne massif.\n- Profilé de seuil plat, hauteur réduite pour fauteuil, en "
+        "aluminium anodisé à rupture de pont thermique.",
+    ],
+)
+def test_a_part_far_from_its_material_keeps_it(body: str) -> None:
+    reqs = _extract(body)
+    assert not _values(reqs, F.FRAME_MATERIAL) - {"Bois"}
+    assert not _values(reqs, F.FINISH) - {"chêne"}
+    assert not _values(reqs, F.PROFILE_SYSTEM)
+
+
+def test_the_joinery_named_after_its_part_keeps_its_material() -> None:
+    body = "Fenêtres du séjour.\n- Seuils intégrés aux menuiseries en aluminium."
+    assert _values(_extract(body), F.FRAME_MATERIAL) == {"Aluminium"}

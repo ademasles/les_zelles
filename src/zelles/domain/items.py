@@ -134,11 +134,19 @@ _OTHER_TRADE = re.compile(
 )
 _MATERIAL = re.compile(r"\b(alu(?:minium)?|bois|pvc|acier|mixte)\b", _I)
 # A part named just before a material: "ferme-porte en aluminium" is no aluminium door
-_PART_BEFORE = re.compile(
-    r"\b(?:seuils?|ferme[\s-]?portes?|b[ée]quilles?|butoirs?|pivots?|cr[ée]mones?|g[âa]ches?|"
+_PARTS = (
+    r"seuils?|fermes?[\s-]?portes?|b[ée]quilles?|butoirs?|pivots?|cr[ée]mones?|g[âa]ches?|"
     r"serrures?|cylindres?|poign[ée]es?|paumelles?|charni[èe]res?|renforts?|capots?|joints?|"
     r"parcloses?|tablettes?|appuis?|bavettes?|habillages?|pr[ée]-?cadres?|coffres?|lames?|"
-    r"grilles?|quincailleries?)(?:\s+[\w'’-]+){0,2}?\s+(?:en\s+)?$",
+    r"grilles?|quincailleries?"
+)
+_PART_BEFORE = re.compile(
+    rf"\b(?:{_PARTS})(?:\s+[\w'’-]+){{0,2}}?\s+(?:en\s+)?$"
+    # a clause about a part, however far its material comes, unless it names the joinery
+    r"|[.;:\n]\s*(?:[-–•*]\s*)?(?:(?:les?|la|l['’]|une?|des?|du|d['’]|profil[ée]s?)\s*){0,3}"
+    rf"(?:{_PARTS})\b"
+    r"(?:(?!menuiseries?|fen[êe]tres?|\bportes?\b|ch[âa]ssis|dormants?|ouvrants?|vantaux|baies?)"
+    r"[^.;:\n])*$",
     _I,
 )
 # Where an article applies, when it says ("Localisation : porte du hall et bureaux"); an

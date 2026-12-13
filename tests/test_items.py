@@ -840,7 +840,15 @@ def test_an_item_shows_a_colour_once_in_its_fullest_wording() -> None:
     assert _shown(item, F.COLOR) == ["RAL au choix de l'architecte"]
 
 
-def test_an_article_that_says_where_it_applies_is_offered_not_spread() -> None:
+@pytest.mark.parametrize(
+    "parts",
+    [
+        "Porte à un vantail, ferme-porte en aluminium, seuil en aluminium anodisé.",
+        "Porte à un vantail.\n- Fermes-portes à bras compas en aluminium.\n- Profilé de seuil "
+        "plat pour fauteuil, en aluminium anodisé à rupture de pont thermique.",
+    ],
+)
+def test_an_article_that_says_where_it_applies_is_offered_not_spread(parts: str) -> None:
     sheet, chunks = _read(
         "# 4 Menuiseries\n\n"
         "## 4.1 Portes\n\n"
@@ -848,7 +856,7 @@ def test_an_article_that_says_where_it_applies_is_offered_not_spread() -> None:
         "### 4.1.1 Porte d'entrée principale\n\n"
         "Porte vitrée à deux vantaux.\n\n"
         "### 4.1.2 Porte du bureau\n\n"
-        "Porte à un vantail, ferme-porte en aluminium, seuil en aluminium anodisé.\n\n"
+        f"{parts}\n\n"
         "### 4.1.3 Porte du local technique\n\n"
         "Porte pleine.\n\n"
         "## 4.2 Contrôle d'accès\n\n"
@@ -863,7 +871,7 @@ def test_an_article_that_says_where_it_applies_is_offered_not_spread() -> None:
     ]
     # a closer's or a threshold's aluminium is no frame of a wooden door
     assert all(_shown(i, F.FRAME_MATERIAL) == ["Bois"] for i in book.items)
-    assert all(F.FINISH not in i.values for i in book.items)
+    assert all(F.FINISH not in i.values and F.PROFILE_SYSTEM not in i.values for i in book.items)
 
 
 def test_a_clause_said_under_two_titles_binds_both_kinds_of_opening() -> None:
@@ -887,3 +895,4 @@ def test_a_clause_said_under_two_titles_binds_both_kinds_of_opening() -> None:
         _shown(tilt, F.SHUTTERS) == _shown(fixed, F.SHUTTERS) == ["volets roulants seront isolés"]
     )
     assert F.SHUTTERS not in door.values
+
