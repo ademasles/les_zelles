@@ -30,6 +30,7 @@ from zelles.domain.items import (
     PricedApart,
     apart_words,
     build_items,
+    with_lights,
 )
 from zelles.domain.qualifiers import label as label_of
 from zelles.domain.spec import FIELD_CATALOG, Category, Requirement, SpecField, SpecSheet
@@ -777,12 +778,57 @@ def _compete(field: SpecField, values: list[RecapValue]) -> bool:
     return True
 
 
+# work on joinery that stays: a repair prices no new frame, glass or colour
+_REPAIR = re.compile(
+    r"\b(?:r[ée]fections?|remises?\s+en\s+(?:[ée]tat|jeu)|r[ée]parations?|r[ée]visions?"
+    r"|entretien)\b",
+    re.IGNORECASE,
+)
+_SOLID = re.compile(r"\b(?:panneaux?|remplissages?)\b[^.;]{0,30}?\b(?:pleins?|opaques?)\b", re.I)
+_INDOORS = re.compile(
+    r"\b(?:ch[âa]ssis|cloisons?|menuiseries?|ensembles?|baies?|fen[êe]tres?|portes?)\b"
+    r"(?:\s+[\w-]+){0,2}?\s+int[ée]rieure?s?\b",
+    re.IGNORECASE,
+)
+_TEMPORARY = re.compile(r"\bprovisoires?\b|\bde\s+chantier\b", re.IGNORECASE)
+# a blind with no frame of its own: in fabric, or inside the glass
+_SOFT_BLIND = re.compile(
+    r"\btoiles?\b|\bscreens?\b|\btissus?\b|\btextiles?\b"
+    r"|\b(?:int[ée]gr[ée]e?s?|incorpor[ée]e?s?)\s+(?:au|aux|dans\s+(?:le|les))\s+(?:double\s+)?"
+    r"vitrages?\b|\bentre\s+(?:les\s+)?(?:deux\s+)?(?:verres|vitrages|vitres)\b",
+    re.IGNORECASE,
+)
+
+
+def _solid(column: RecapColumn) -> bool:
+    return bool(_SOLID.search(column.title))
+
+
+def _indoors(column: RecapColumn) -> bool:
+    return any(_INDOORS.search(text) for text in (column.title, column.group or ""))
+
+
+def _temporary(column: RecapColumn) -> bool:
+    return bool(_TEMPORARY.search(column.title))
+
+
+def _soft_blind(column: RecapColumn) -> bool:
+    """A blind in fabric or inside the glass, by its title or its own words."""
+    if column.kind is not ItemKind.SHUTTER:
+        return False
+    own = [v.quote or v.value for cell in column.cells for v in cell if not v.inherited]
+    return any(_SOFT_BLIND.search(text) for text in (column.title, *own))
+
+
 class _Need(NamedTuple):
     """A cell an item cannot be priced without: the fields that fill it, on which items."""
 
     named: str
     fields: frozenset[SpecField]
     kinds: frozenset[ItemKind]
+    waived: Callable[[RecapColumn], bool]  # an item that needs none, by what it is
+    also: frozenset[SpecField] = frozenset()  # a line of these, on any row, gives it too
+    lights: bool = False  # a door set with fixed lights needs it too
 
 
 _GLAZED = frozenset({ItemKind.WINDOW, ItemKind.FACADE})
@@ -791,14 +837,20 @@ _NEEDS = (
         "frame material",
         frozenset({SpecField.FRAME_MATERIAL, SpecField.PROFILE_SYSTEM}),
         frozenset(ItemKind),
+        _soft_blind,
     ),
     _Need(
         "glazing",
         frozenset({SpecField.GLAZING_TYPE, SpecField.GLAZING_COMPOSITION, SpecField.UG}),
         _GLAZED,
+        _solid,
+        also=frozenset({SpecField.SAFETY_GLAZING}),
+        lights=True,
     ),
-    _Need("Uw", frozenset({SpecField.UW}), _GLAZED),
-    _Need("colour", frozenset({SpecField.COLOR}), frozenset(ItemKind)),
+    _Need(
+        "Uw", frozenset({SpecField.UW}), _GLAZED, lambda c: _solid(c) or _indoors(c), lights=True
+    ),
+    _Need("colour", frozenset({SpecField.COLOR}), frozenset(ItemKind), _temporary),
 )
 _SAID_AT_MOST = 3  # what other items say: a few values, not a chapter's every one
 _ITEM_NUMBER = re.compile(r"^\s*(\d+(?:[.-]\d+)+[a-z]?)(?=\s)")
@@ -834,17 +886,21 @@ class RecapGap(BaseModel):
 
 def gaps(recap: Recap) -> list[RecapGap]:
     """The cells an item cannot be priced without that nothing read fills, on the rows of
-    its form: its frame material, a window's glazing and Uw, its colour. One per row and
-    what the other items of the chapter say for it, with the items it is on. A line held
-    to check fills the cell, as does a line the estimator added; a line removed does not.
+    its form: its frame material, a window's glazing and Uw (a door set's with fixed lights
+    too), its colour. One per row and what the other items of the chapter say for it,
+    with the items it is on. A line held to check fills the
+    cell, as does a line the estimator added; a line removed does not. A repair needs
+    none; nor do a solid panel glass, an indoor frame a Uw, a temporary door a colour or
+    a blind in fabric or inside the glass a frame material.
     """
     rows = recap.template.rows()
     found: dict[tuple[str, str, tuple[str, ...]], RecapGap] = {}
     for column in recap.columns:
-        if column.kind is None:
+        if column.kind is None or _REPAIR.search(column.title):
             continue
         for need in _NEEDS:
-            if column.kind not in need.kinds:
+            lights = need.lights and with_lights(column.kind, column.title)
+            if (column.kind not in need.kinds and not lights) or need.waived(column):
                 continue
             at = [
                 i
@@ -870,9 +926,13 @@ def gaps(recap: Recap) -> list[RecapGap]:
 
 
 def _lines_for(column: RecapColumn, at: list[int], need: _Need) -> bool:
-    """Whether a column's cells on these rows, or its lines to check, give the need."""
+    """Whether a column's cells on these rows, or its lines to check, give the need, or
+    a line of a field that gives it too on any row."""
     held = column.to_check or [[] for _ in column.cells]
-    return any(v.field in need.fields for i in at for v in [*_shown(column.cells[i]), *held[i]])
+    lines = [[*_shown(cell), *held[i]] for i, cell in enumerate(column.cells)]
+    return any(v.field in need.fields for i in at for v in lines[i]) or any(
+        v.field in need.also for found in lines for v in found
+    )
 
 
 def _said_by_others(

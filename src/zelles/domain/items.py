@@ -1474,7 +1474,12 @@ _LIGHTS = re.compile(r"\bensembles?\b|\bch[âa]ssis\b|\bfen[êe]tres?\b|\bcompos
 
 
 def _with_lights(item: JoineryItem) -> bool:
-    return item.kind is ItemKind.DOOR and bool(_LIGHTS.search(item.name))
+    return with_lights(item.kind, item.name)
+
+
+def with_lights(kind: ItemKind | None, name: str) -> bool:
+    """Whether a door item is a door set with fixed lights: "Ensemble vitré avec porte"."""
+    return kind is ItemKind.DOOR and bool(_LIGHTS.search(name))
 
 
 def _apart(general: list[Requirement]) -> dict[SpecField, set[str]]:

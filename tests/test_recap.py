@@ -626,8 +626,8 @@ SISTERS = (
 )
 
 
-def _sisters_recap() -> Recap:
-    document, _ = parse_document(SISTERS.encode(), "cctp.md")
+def _sisters_recap(cctp: str = SISTERS) -> Recap:
+    document, _ = parse_document(cctp.encode(), "cctp.md")
     chunks = chunk_document(document)
     sheet = SpecSheet(
         document_id="d", filename="cctp.md", model="rules", requirements=extract_with_rules(chunks)
@@ -650,6 +650,39 @@ def test_a_cell_an_item_needs_that_nothing_fills_is_asked_with_what_its_sisters_
     assert (row, question) == (gap.row, gap.text)
     assert items == "2: 5.2.2 Fenêtres des sanitaires; 5.2.3 Fenêtres de l'atelier"
     assert sources.startswith("5.2.1: double vitrage 4/16/4 argon: Fenêtres oscillo-battantes")
+
+
+def test_an_empty_cell_is_asked_only_of_the_items_that_need_it() -> None:
+    recap = _sisters_recap(
+        "# 5 Menuiseries extérieures\n\n"
+        "## 5.1 Généralités\n\nLes menuiseries seront en aluminium laqué RAL 7016.\n\n"
+        "## 5.2 Fenêtres\n\n"
+        "### 5.2.1 Fenêtres des bureaux\n\n"
+        "Fenêtres oscillo-battantes, double vitrage 4/16/4 argon, Uw ≤ 1,3 W/m².K.\n\n"
+        "### 5.2.2 Châssis vitré intérieur\n\nChâssis fixe, double vitrage 4/16/4.\n\n"
+        "### 5.2.3 Châssis à panneaux pleins\n\nChâssis fixe.\n\n"
+        "### 5.2.4 Réfection des fenêtres de la loge\n\nRemplacement des joints.\n\n"
+        "### 5.2.5 Fenêtres de l'atelier\n\n"
+        "Fenêtres fixes, vitrage feuilleté 44.2, Uw ≤ 1,4 W/m².K.\n\n"
+        "## 5.3 Ensemble vitré avec porte\n\nEnsemble à un vantail.\n"
+    )
+    # no Uw for an indoor frame, no glass for solid panels, nothing for a repair; a
+    # safety glass is a glazing; a door set with fixed lights needs glass and a Uw
+    assert [(gap.row, gap.items) for gap in gaps(recap)] == [
+        ("Glazing composition", ["5.3 Ensemble vitré avec porte"]),
+        ("Uw (window)", ["5.3 Ensemble vitré avec porte"]),
+    ]
+    recap = _sisters_recap(
+        "# 6 Occultations\n\n"
+        "## 6.1 Volets roulants\n\nVolets roulants à commande électrique.\n\n"
+        "## 6.2 Stores toile\n\nStores à projection, commande par treuil.\n\n"
+        "## 6.3 Porte provisoire de chantier\n\nPorte d'accès au chantier.\n"
+    )
+    # a blind in fabric has no frame to price, a temporary door no colour
+    assert [(gap.row, gap.items) for gap in gaps(recap)] == [
+        ("Frame material", ["6.1 Volets roulants", "6.3 Porte provisoire de chantier"]),
+        ("Colors", ["6.1 Volets roulants", "6.2 Stores toile"]),
+    ]
 
 
 def _blinds_recap(template: RecapTemplate = DEFAULT_TEMPLATE) -> object:
