@@ -16,7 +16,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from zelles.domain.spec import Requirement
+from zelles.domain.spec import Requirement, SpecField
 
 _I = re.IGNORECASE
 
@@ -52,6 +52,9 @@ _FOR = re.compile(
     r"(?:[^.;:!?\n]|[.,](?=\d)){3,140}?)\s*(?:[.;:!?\n]|$)",
     _I,
 )
+# Where in the frame safety glass is asked for, said anywhere in its sentence: "vitrages
+# en allège (jusqu'à 1 m) … feuilleté face extérieure".
+_ZONE = re.compile(r"\ben\s+all[èe]ges?\b(?:\s*\(([^()]{1,30})\))?", _I)
 _FOR_HEAD = re.compile(r"pour\s+(?:(?:toutes?\s+)?les|la|le|l['’]\s?|des|chaque)\s*", _I)
 _EXCEPT = re.compile(
     r"\b(?:hors|sauf|except[ée]e?s?|autres?\s+que|[àa]\s+l['’]exception\s+des?)\b", _I
@@ -80,7 +83,8 @@ def qualifiers(req: Requirement) -> list[Qualifier | None]:
     """What each line that states the value says it is for: None for a line that says
     nothing, which makes the value everyone's."""
     first = [req.citation.quote] if req.citation and req.citation.quote else []
-    return [_qualifier(quote, req.value) for quote in [*first, *req.also_quoted]]
+    zones = req.field is SpecField.SAFETY_GLAZING
+    return [_qualifier(quote, req.value, zones=zones) for quote in [*first, *req.also_quoted]]
 
 
 def label(req: Requirement) -> str | None:
@@ -125,7 +129,7 @@ def names_fire(text: str) -> bool:
     return bool(_FIRE.search(text))
 
 
-def _qualifier(quote: str, value: str) -> Qualifier | None:
+def _qualifier(quote: str, value: str, *, zones: bool = False) -> Qualifier | None:
     if bullet := _BULLET.match(quote):
         line = quote[bullet.end() :].split("\n", 1)[0]
         head, colon, rest = line.partition(":")
@@ -136,15 +140,18 @@ def _qualifier(quote: str, value: str) -> Qualifier | None:
             return Qualifier(lead, binds=True)
     at = quote.lower().find(value.lower()) if value else -1
     said = _FOR.match(quote, at + len(value)) if at >= 0 else None
-    if said is None:
+    if said is not None:
+        clause = _closed(said.group(1).strip())
+        opening = _FOR_HEAD.match(clause)
+        what = " ".join(clause[opening.end() :].split()[:3]) if opening else ""
+        # what it is for comes first: "pour les portes …", not "pour le choix de la pression"
+        if _names(what, words=3) and len(clause.split()) <= 24:
+            return Qualifier(clause, binds=False)
+    zone = _ZONE.search(quote) if zones else None
+    if zone is None:
         return None
-    clause = _closed(said.group(1).strip())
-    opening = _FOR_HEAD.match(clause)
-    what = " ".join(clause[opening.end() :].split()[:3]) if opening else ""
-    # what it is for comes first: "pour les portes …", not "pour le choix de la pression"
-    if _names(what, words=3) and len(clause.split()) <= 24:
-        return Qualifier(clause, binds=False)
-    return None
+    up_to = f", {' '.join(zone.group(1).split())}" if zone.group(1) else ""
+    return Qualifier(f"en allège{up_to}", binds=False)
 
 
 def _lead(line: str) -> str | None:

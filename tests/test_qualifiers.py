@@ -117,3 +117,14 @@ def test_a_value_two_lines_give_is_for_both_kinds() -> None:
     req.also_quoted.append("Toutes les menuiseries : classement A*4 E*9A V*A2.")
     assert label(req) is None
     assert line_kinds(req) == []
+
+
+def test_safety_glass_said_for_the_low_panes_is_labelled_so() -> None:
+    glass = _req(
+        F.SAFETY_GLAZING,
+        "feuilleté 1 face",
+        "Les vitrages en allège (jusqu'à 0,95 m) seront feuilleté 1 face.",
+    )
+    assert label(glass) == "en allège, jusqu'à 0,95 m" and line_kinds(glass) == []
+    uw = _req(F.UW, "Uw ≤ 1,4 W/m2.K", "Les châssis à fixe en allège auront un Uw ≤ 1,4 W/m2.K.")
+    assert label(uw) is None  # a zone labels safety glass only
