@@ -15,7 +15,7 @@ from zelles.domain.spec import (
     SpecField,
 )
 from zelles.domain.validators import validate
-from zelles.extraction.rules.base import _BEFORE, _I, F, Rule
+from zelles.extraction.rules.base import _BEFORE, _I, _SHUTTER_SUBJECT, F, Rule
 from zelles.extraction.rules.catalog import RULES
 from zelles.retrieval.text import comparable
 
@@ -255,6 +255,9 @@ def _keep(
     word = match.group(0).lower()
     if rule.field == F.HARDWARE and word.startswith("poign") and _HANDLE_POSITION.search(sentence):
         return False  # the accessibility note on handle height, not a handle spec
+    near = " ".join([sentence, *headings.split(" > ")[-2:]])
+    if rule.field == F.HARDWARE and word.startswith("bras") and _SHUTTER_SUBJECT.search(near):
+        return False  # the arms of a blind or an awning are the blind's, not a window's
     if rule.field == F.HARDWARE and _STATEMENT.search(match.group(0)):
         return False
     if rule.field in _PART_FIELDS and (

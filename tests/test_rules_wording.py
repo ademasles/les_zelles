@@ -1381,6 +1381,15 @@ def test_what_the_contractor_may_choose_is_no_opening_type() -> None:
     assert _values(_extract("Les baies seront des châssis composés."), F.OPENING_TYPE)
 
 
+def test_a_blind_s_arms_are_no_window_hardware() -> None:
+    blind = _extract(
+        "Bras articulés en aluminium laqué, toile acrylique.", "2.5 Store de la terrasse"
+    )
+    assert not _values(blind, F.HARDWARE)
+    window = _extract("Bras articulés à compas de sécurité.", "2.5 Fenêtres à soufflet")
+    assert _values(window, F.HARDWARE) == {"Bras articulés à compas de sécurité"}
+
+
 def test_accessibility_reads_force_marking_and_threshold_profiles() -> None:
     def access(body: str) -> set[str]:
         return _values(_extract(body), F.ACCESSIBILITY)
