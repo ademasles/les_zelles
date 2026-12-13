@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import re
 import zipfile
+from pathlib import Path
 
 import pytest
 from openpyxl import Workbook, load_workbook
@@ -103,14 +104,11 @@ def _claiming(data: bytes, ref: str, empty_rows: int = 0) -> bytes:
 def test_a_sheet_is_read_by_the_cells_it_holds_not_the_range_it_declares(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from openpyxl import load_workbook as open_workbook
-
     from zelles.ingest import dpgf
 
     monkeypatch.setattr(dpgf, "_MAX_ROWS", 50)
     data = _claiming(DPGF, "A1:XFD1048576", empty_rows=200)
-    sheet = open_workbook(io.BytesIO(data), read_only=True)["Lot 02"]
-    rows = dpgf._sheet_rows(sheet)
+    rows = dict(dpgf._sheets(data, ".xlsx"))["Lot 02"]
     # each row ends with its last value, and the rows stop at the bound
     assert len(rows) == 50 and max(len(row) for row in rows) == 7  # the header's
     assert rows[5][:2] == ["", "Fenêtre 2 vantaux M1 - 1200 x 1350"]
@@ -127,9 +125,14 @@ def test_a_workbook_with_more_cells_than_a_dpgf_is_refused(
         read_dpgf(DPGF, "dpgf.xlsx")
 
 
-def test_an_old_excel_file_is_refused_with_a_hint() -> None:
-    with pytest.raises(ValueError, match=r"\.xlsx"):
-        read_dpgf(b"", "dpgf.xls")
+def test_an_old_excel_workbook_reads_as_its_new_one_does() -> None:
+    old = (Path(__file__).parent / "data" / "dpgf.xls").read_bytes()  # DPGF's rows, as an .xls
+    assert read_dpgf(old, "DPGF.XLS") == read_dpgf(DPGF, "dpgf.xlsx")
+
+
+def test_another_format_is_refused_with_those_read() -> None:
+    with pytest.raises(ValueError, match=r"\.xlsx, \.xlsm or \.xls$"):
+        read_dpgf(b"", "dpgf.ods")
 
 
 @pytest.mark.parametrize(

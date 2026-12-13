@@ -13,8 +13,8 @@ from __future__ import annotations
 
 import io
 import re
-from collections.abc import Iterator, Sequence
-from typing import Any
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from pathlib import PurePath
 
 from zelles.domain.dpgf import DpgfLine, article_number, marks_in
 from zelles.retrieval.text import fold
@@ -25,6 +25,10 @@ _HEADER_ROWS = 30  # the header sits in the first rows
 _MAX_ROWS = 10_000  # per sheet: a DPGF prices a few thousand lines at most
 _MAX_COLUMNS = 60
 _MAX_CELLS = 1_000_000  # cells kept in the whole workbook
+# openpyxl reads the Office Open XML workbooks; calamine the older binary ones
+_OPEN_XML = (".xlsx", ".xlsm")
+_BINARY = (".xls",)
+FORMATS = (*_OPEN_XML, *_BINARY)
 _DESIGNATION = re.compile(
     r"designation|libelle|objet|description|ouvrages?|travaux|nature|prestations?|intitule"
 )
@@ -64,25 +68,19 @@ class DpgfTooLargeError(ValueError):
 
 
 def read_dpgf(data: bytes, filename: str) -> list[DpgfLine]:
-    """The priced lines of a DPGF workbook (.xlsx, .xlsm)."""
-    if not filename.lower().endswith((".xlsx", ".xlsm")):
-        raise ValueError(f"{filename}: a DPGF is read from .xlsx or .xlsm (save an .xls as .xlsx)")
-    from openpyxl import load_workbook  # noqa: PLC0415
-
-    workbook = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+    """The priced lines of a DPGF workbook (.xlsx, .xlsm or .xls)."""
+    suffix = PurePath(filename).suffix.lower()
+    if suffix not in FORMATS:
+        raise ValueError(f"{filename}: a DPGF is read from .xlsx, .xlsm or .xls")
     sheets: list[tuple[str, list[list[str]]]] = []
     kept = 0
-    try:
-        for sheet in workbook.worksheets:
-            rows = _sheet_rows(sheet)
-            kept += sum(len(row) for row in rows)
-            if kept > _MAX_CELLS:
-                raise DpgfTooLargeError(
-                    f"{filename}: over {_MAX_CELLS:,} cells, more than a DPGF holds"
-                )
-            sheets.append((sheet.title, rows))
-    finally:
-        workbook.close()
+    for title, rows in _sheets(data, suffix):
+        kept += sum(len(row) for row in rows)
+        if kept > _MAX_CELLS:
+            raise DpgfTooLargeError(
+                f"{filename}: over {_MAX_CELLS:,} cells, more than a DPGF holds"
+            )
+        sheets.append((title, rows))
     read = [(title, rows, lines) for title, rows in sheets if (lines := _sheet_lines(title, rows))]
     if len(read) > 1:  # one sheet per lot: the joinery lot's, by title, else by its top rows
         named = [r for r in read if _JOINERY_SHEET.search(fold(r[0]))]
@@ -90,20 +88,52 @@ def read_dpgf(data: bytes, filename: str) -> list[DpgfLine]:
     return [line for _, _, lines in read for line in lines]
 
 
-def _sheet_rows(sheet: Any) -> list[list[str]]:
-    """A sheet's rows as text, each cut after its last filled cell.
+def _sheets(data: bytes, suffix: str) -> Iterator[tuple[str, list[list[str]]]]:
+    """Each sheet's title and its rows as text, each row cut after its last filled cell.
 
-    The cells the file holds are read, not the range it declares, and only the first
+    The cells a file holds are read, not the range it declares, and only the first
     ``_MAX_ROWS`` rows of ``_MAX_COLUMNS`` cells.
     """
-    sheet.reset_dimensions()
-    rows = []
-    for values in sheet.iter_rows(max_row=_MAX_ROWS, max_col=_MAX_COLUMNS, values_only=True):
-        cells = ["" if v is None else str(v).strip() for v in values]
+    if suffix in _OPEN_XML:
+        from openpyxl import load_workbook  # noqa: PLC0415
+
+        workbook = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+        try:
+            for sheet in workbook.worksheets:
+                sheet.reset_dimensions()
+                cells = sheet.iter_rows(max_row=_MAX_ROWS, max_col=_MAX_COLUMNS, values_only=True)
+                yield sheet.title, _rows(cells, str)
+        finally:
+            workbook.close()
+        return
+    from python_calamine import CalamineWorkbook, SheetTypeEnum  # noqa: PLC0415
+
+    with CalamineWorkbook.from_filelike(io.BytesIO(data)) as book:
+        for sheet in book.sheets_metadata:
+            if sheet.typ is not SheetTypeEnum.WorkSheet:
+                continue  # a chart or a macro sheet
+            # a sheet is loaded whole, but an .xls sheet is 65,536 rows of 256 cells at most
+            values = book.get_sheet_by_name(sheet.name).to_python(
+                skip_empty_area=False, nrows=_MAX_ROWS
+            )
+            yield sheet.name, _rows((row[:_MAX_COLUMNS] for row in values), _binary_text)
+
+
+def _rows(rows: Iterable[Sequence[object]], text: Callable[[object], str]) -> list[list[str]]:
+    kept = []
+    for values in rows:
+        cells = ["" if v is None else text(v).strip() for v in values]
         while cells and not cells[-1]:
             cells.pop()
-        rows.append(cells)
-    return rows
+        kept.append(cells)
+    return kept
+
+
+def _binary_text(value: object) -> str:
+    """A cell of an .xls as text, as Excel shows it: a whole number has no decimals."""
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return str(value)
 
 
 def _names_joinery(rows: list[list[str]]) -> bool:

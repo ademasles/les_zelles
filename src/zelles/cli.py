@@ -116,7 +116,7 @@ def analyze(
             "--dpgf",
             exists=True,
             dir_okay=False,
-            help="The tender's DPGF (.xlsx): the recap lists each item's priced lines",
+            help="The tender's DPGF (.xlsx or .xls): the recap lists each item's priced lines",
         ),
     ] = None,
     estimate: Annotated[

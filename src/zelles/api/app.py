@@ -312,7 +312,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def recap_with_dpgf(
         state: StateDep, document_id: str, dpgf: Annotated[UploadFile, File()]
     ) -> Response:
-        """The recap with the tender's DPGF (.xlsx): each item also lists its priced lines."""
+        """The recap with the tender's DPGF (.xlsx or .xls): each item also lists its priced lines."""
         limit = settings.max_upload_mb * 1024 * 1024
         data = await dpgf.read(limit + 1)
         if len(data) > limit:

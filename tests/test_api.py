@@ -2,6 +2,7 @@ import io
 import json
 import time
 import zipfile
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -71,10 +72,19 @@ def test_full_flow(client: TestClient, sample_bytes: bytes, sample_pdf: bytes) -
     )
     assert priced.status_code == 200
     assert "DPGF" in load_workbook(io.BytesIO(priced.content)).sheetnames
+    old = (Path(__file__).parent / "data" / "dpgf.xls").read_bytes()
     old_excel = client.post(
+        f"/api/v1/documents/{doc_id}/recap.xlsx", files={"dpgf": ("dpgf.xls", old)}
+    )
+    assert old_excel.status_code == 200
+    torn = client.post(
         f"/api/v1/documents/{doc_id}/recap.xlsx", files={"dpgf": ("dpgf.xls", b"\xd0\xcf")}
     )
-    assert old_excel.status_code == 415 and ".xlsx" in old_excel.json()["detail"]
+    assert torn.status_code == 422
+    calc = client.post(
+        f"/api/v1/documents/{doc_id}/recap.xlsx", files={"dpgf": ("dpgf.ods", b"PK")}
+    )
+    assert calc.status_code == 415 and ".xls" in calc.json()["detail"]
     assert xlsx.status_code == 200 and xlsx.content[:2] == b"PK"
     assert "field,label" in client.get(f"/api/v1/documents/{doc_id}/export.csv").text.replace(
         "category,", ""
