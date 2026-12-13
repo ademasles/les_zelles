@@ -871,7 +871,8 @@ def _read_texts(items: dict[str, JoineryItem], chunks: Sequence[Chunk]) -> dict[
 # price word with "pour mémoire"; a sentence does, as it may only remind ("Pour mémoire, ...").
 _APART = (
     r"\bvariantes?\b|\ben\s+options?\b|\boptions?\s+(?:n[°º]\s*)?\d+\b"
-    r"|\bprestations?\s+suppl[ée]mentaires?\s+[ée]ventuelles?\b|(?-i:\bPSE\b)"
+    r"|\bprestations?\s+suppl[ée]mentaires?\s+[ée]ventuelles?\b"
+    r"|(?-i:\bPSE(?:\s?(?:n[°º]\s?)?\d{1,2}[a-z]?)?\b)"  # "PSE", "PSE1", "PSE n° 2a"
     r"|\btranches?\s+(?:optionnelles?|conditionnelles?)\b"
 )
 _APART_TEXT = re.compile(
@@ -889,6 +890,18 @@ _NOT_APART = re.compile(
     r"|\b(?:propos|présent)\w*\s+(?:une?|des|d['’]autres)\s+variantes?\b",
     _I,
 )
+
+
+_APART_WORDS = re.compile(_APART, _I)
+
+
+def apart_words(text: str) -> bool:
+    """Whether a short text, such as a DPGF line, prices its work apart: a variant, an
+    option, an optional work or phase."""
+    ruled_out = [m.span() for m in _NOT_APART.finditer(text)]
+    return any(
+        not any(a <= m.start() < b for a, b in ruled_out) for m in _APART_WORDS.finditer(text)
+    )
 
 
 def _note_priced_apart(

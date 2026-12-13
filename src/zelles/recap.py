@@ -28,6 +28,7 @@ from zelles.domain.items import (
     ItemSize,
     JoineryItem,
     PricedApart,
+    apart_words,
     build_items,
 )
 from zelles.domain.qualifiers import label as label_of
@@ -515,7 +516,7 @@ def draft_recap(
     ):
         column = _column(item.name, values, template, item.kind, held)
         column.group, column.kind, column.lines = item.group, item.kind, lines
-        column.priced_apart = item.priced_apart
+        column.priced_apart = item.priced_apart or _apart_lines(lines)
         column.codes = list(dict.fromkeys([*item.codes, *(m for ln in lines for m in ln.marks)]))
         column.sizes = [
             RecapSize(**size.model_dump(), dpgf=dpgf)
@@ -546,6 +547,17 @@ def draft_recap(
         unknown_numbers=links.unknown,
         has_dpgf=dpgf is not None,
     )
+
+
+def _apart_lines(lines: Sequence[DpgfLine]) -> PricedApart | None:
+    """What prices an item apart when only its DPGF lines say so: "PSE2 Dépose et pose …"."""
+    apart = [ln for ln in lines if apart_words(f"{ln.heading or ''}\n{ln.designation}")]
+    if not apart:
+        return None
+    first = apart[0]
+    said = first.designation if apart_words(first.designation) else first.heading or ""
+    some = f" ({len(apart)} of its {len(lines)} lines)" if len(apart) < len(lines) else ""
+    return PricedApart(quote=f"DPGF row {first.row}: {said}{some}")
 
 
 def draft_for(

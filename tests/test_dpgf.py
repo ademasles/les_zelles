@@ -218,6 +218,24 @@ def test_each_cctp_size_says_whether_the_item_s_dpgf_lines_give_it() -> None:
     assert [s.dpgf for s in draft_recap(book, filename=name).columns[1].sizes] == [None] * 4
 
 
+def test_an_item_only_its_dpgf_prices_apart_says_so() -> None:
+    book, name = _book()
+    data = _workbook(
+        {
+            "DPGF": [
+                ["N°", "Désignation", "U", "Qté"],
+                ["02.2", "PSE1 Fenêtres PVC M1", "U", 4],
+                ["02.3", "Porte d'entrée P1", "U", 1],
+            ]
+        }
+    )
+    recap = draft_recap(book, filename=name, dpgf=read_dpgf(data, "dpgf.xlsx"))
+    window, door = recap.columns[1:]
+    assert window.priced_apart is not None
+    assert window.priced_apart.quote == "DPGF row 2: PSE1 Fenêtres PVC M1"
+    assert door.priced_apart is None
+
+
 def test_a_part_the_dpgf_prices_apart_is_the_item_s_own() -> None:
     whole = (
         "Ensemble de 2600 x 2200 composé d'une porte de 1000 x 2200 et d'un fixe de 1600 x 2200."

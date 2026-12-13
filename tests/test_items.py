@@ -1364,6 +1364,8 @@ def test_an_item_priced_as_a_variant_or_an_option_says_so() -> None:
         " le tout à chiffrer en variante suivant les plans et le cadre de décomposition joint\n\n"
         "## 5.5 Fenêtres du réfectoire\n\n"
         "Fenêtres en aluminium. Pour mémoire, les prix comprennent la pose.\n\n"
+        "## 5.6 PSE2a Fenêtres de la loge\n\n"
+        "Fenêtres en aluminium.\n\n"
         "# 6 Prestations supplémentaires éventuelles\n\n"
         "## 6.1 Fenêtres de la tisanerie\n\n"
         "Fenêtres en aluminium.\n"
@@ -1378,4 +1380,5 @@ def test_an_item_priced_as_a_variant_or_an_option_says_so() -> None:
         " de décomposition joint"
     )
     assert quotes["5.5 Fenêtres du réfectoire"] is None  # a reminder, not a price
+    assert quotes["5.6 PSE2a Fenêtres de la loge"] == "5.6 PSE2a Fenêtres de la loge"
     assert quotes["6.1 Fenêtres de la tisanerie"] == "6 Prestations supplémentaires éventuelles"
