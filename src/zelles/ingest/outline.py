@@ -54,6 +54,9 @@ _LETTERED = re.compile(r"^\s*([A-H]|[IVX]{1,4})[.)]\s+([A-ZÀ-Ÿ].{2,100})$")
 _UNIT_AFTER_NUMBER = re.compile(
     r"^\s*\d+(?:[.,]\d+)?\s*(?:mm|cm|m|dB|W|%|kg|°|x|×)\b", re.IGNORECASE
 )
+# A table row read as one line of text: empty cells side by side ("- -"), or a width
+# and a height in metres in two cells ("0.90 2.10"). A title has neither.
+_TABLE_ROW = re.compile(r"(?:^|\s)-\s+-(?=\s|$)|(?<![\d.,])\d[.,]\d{2}\s+\d[.,]\d{2}(?![\d.,])")
 
 
 @dataclass(frozen=True)
@@ -100,6 +103,8 @@ def detect_heading(line: str, *, style_level: int | None = None) -> Heading | No
 
     if _UNIT_AFTER_NUMBER.match(text):
         return None  # "1,3 W/m².K" or "20 mm" is a value, not a heading
+    if style_level is None and _TABLE_ROW.search(text):
+        return None  # a row of a schedule: "P01 RDC BUREAU 0.90 2.10 - - BA"
 
     if m := _NUMBERED.match(text):
         number, title = m.group(1), m.group(2).strip()
