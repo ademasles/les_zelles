@@ -141,13 +141,15 @@ _GLAZING = frozenset(
 )
 _UD = re.compile(r"\bUd\b")
 _UW = re.compile(r"\bUw\b", _I)
-# a size just after these words is a profile's section, not the item's: "tube 40 x 40"
+# a size just after these words, with no unit stated, is a profile's section: "tube 40 x 40"
 _SECTION = re.compile(
     r"\b(?:tubes?|profil\w*|corni[èe]res?|fers?|plats?|sections?|t[ôo]les?|lames?|montants?|"
     r"traverses?|poteaux?|raidisseurs?|renforts?|parcloses?|(?:couvre-)?joints?)\b"
     r"[^.;:,]{0,30}$",
     _I,
 )
+# after the item's own size, these bring in its parts: "2600 x 2200 composé d'une porte de ..."
+_PART_LIST = re.compile(r"\b(?:compos|constitu)[ée]e?s?\s+d|\bcomprenant\b|\bdont\b", _I)
 # where a sentence ends, as the rules quote a value: a size is quoted the same way
 _SENTENCE_END = re.compile(r"(?<=[.;!?])(?<!\b[A-Z]\.)\s+(?=[A-ZÀ-Ÿ0-9])|\n")
 
@@ -441,16 +443,28 @@ def _sizes(heading: str, chunks: Sequence[Chunk]) -> list[ItemSize]:
 
 
 def _text_sizes(chunk: Chunk) -> Iterator[ItemSize]:
-    """The sizes a chunk gives, each quoted by its sentence; not a profile's section."""
-    for size, match, _ in size_matches(chunk.text):
-        start, end = _sentence_at(chunk.text, match.start())
-        if not _SECTION.search(chunk.text[start : match.start()]):
-            yield ItemSize(
-                size=size,
-                quote=chunk.text[start:end].strip(),
-                page=chunk.page_at(match.start()),
-                chunk_id=chunk.id,
-            )
+    """The sizes a chunk gives, each quoted by its sentence.
+
+    Not a profile's section ("traverse 70 x 50", a size that states no unit), nor the
+    sizes of the parts a sentence lists after the item's own ("2600 x 2200 composé d'une
+    porte de 1000 x 2200").
+    """
+    text = chunk.text
+    own: tuple[int, int] | None = None  # the sentence of a size kept, and where that size ends
+    for size, match, unit_stated in size_matches(text):
+        start, end = _sentence_at(text, match.start())
+        if own and own[0] == start and _PART_LIST.search(text, own[1], match.start()):
+            continue
+        if not unit_stated and _SECTION.search(text[start : match.start()]):
+            continue
+        if not own or own[0] != start:
+            own = (start, match.end())
+        yield ItemSize(
+            size=size,
+            quote=text[start:end].strip(),
+            page=chunk.page_at(match.start()),
+            chunk_id=chunk.id,
+        )
 
 
 def _sentence_at(text: str, pos: int) -> tuple[int, int]:
