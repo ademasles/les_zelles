@@ -733,6 +733,52 @@ def test_a_line_numbered_off_by_a_slip_takes_the_item_with_its_title() -> None:
     assert [ln.row for ln in links.unlinked] == [7, 8]
 
 
+def test_a_line_whose_number_shifted_goes_to_the_article_with_its_title() -> None:
+    from zelles.domain.items import ItemBook, ItemKind, JoineryItem
+
+    articles = {
+        "6.2": "Menuiseries aluminium",
+        "6.2.1.1": "Châssis coulissant",
+        "6.2.2.1": "Ensemble châssis fixes et ouvrants",
+        "6.2.3.1": "Châssis vitré fixe",
+        "6.2.4.1": "Grille de ventilation",
+    }
+    names = ["6.2.1.1 Châssis coulissant", "6.2.2.1 Ensemble châssis fixes et ouvrants"]
+    items = [
+        JoineryItem(name=n, kind=ItemKind.WINDOW) for n in [*names, "6.2.3.1 Châssis vitré fixe"]
+    ]
+
+    def line(row: int, number: str, text: str, heading: str | None = None) -> DpgfLine:
+        return DpgfLine(
+            sheet="s", row=row, number=number, designation=text, heading=heading,
+            dimensions=tuple(sizes_in(text)),
+        )  # fmt: skip
+
+    # the DPGF uses 6.2.1 twice: from there on, its numbers are one article behind
+    lines = [
+        line(2, "6.2.1.1", "Châssis coulissant 2400 x 2150"),
+        line(3, "6.2.1.1", "Ensemble châssis fixes et ouvrants"),
+        line(4, "6.2.2.1", "930 x 2040 (salle de réunion)", heading="6.2.2.1 Châssis vitré fixe"),
+        line(5, "6.2.3.1", "Grille de ventilation"),  # an article that is no item
+        line(6, "6.2.1.1", "Pose en applique"),  # says nothing against its number
+        line(7, "6.2.2.1", "Ensemble 1200 x 2150", heading="Menuiseries aluminium"),  # a chapter's
+    ]
+    links = link_lines(ItemBook(items=items, articles=articles), lines)
+    assert [[(ln.row, ln.linked_by) for ln in item] for item in links.by_item] == [
+        [(2, "number"), (6, "number")],
+        [(3, "title"), (7, "number")],
+        [(4, "title")],
+    ]
+    assert [(ln.row, ln.doubt) for ln in links.unlinked] == [(5, "the CCTP numbers it 6.2.4.1")]
+    # the size goes to the window that has it, not to the item its number points to
+    recap = draft_recap(ItemBook(items=items, articles=articles), filename="x", dpgf=lines)
+    assert [[s.line() for s in c.sizes] for c in recap.columns[1:]] == [
+        ["2400 x 2150 (DPGF row 2)"],
+        ["1200 x 2150 (DPGF row 7)"],
+        ["930 x 2040 (DPGF row 4)"],
+    ]
+
+
 def test_a_line_numbered_for_an_article_the_cctp_lacks_says_so() -> None:
     from zelles.domain.documents import Chunk
     from zelles.domain.dpgf import NOT_IN_CCTP, cctp_articles

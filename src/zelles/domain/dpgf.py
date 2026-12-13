@@ -134,8 +134,9 @@ def link_lines(book: ItemBook, lines: list[DpgfLine]) -> DpgfLinks:
 
     By number first: the item whose article number is the line's, or the longest one
     the line's number starts with (a sub-line per opening), unless that item is a
-    whole chapter ("3"). Then by mark, for a DPGF numbered its own way. A chapter
-    line ("7.4") prices no single item.
+    whole chapter ("3"), or the line has another article's title (its number shifted).
+    Then by mark, for a DPGF numbered its own way. A chapter line ("7.4") prices no
+    single item.
     """
     numbers = [article_number(item.name) for item in book.items]
     codes = [{c.replace(" ", "").upper() for c in item.codes} for item in book.items]
@@ -148,7 +149,13 @@ def link_lines(book: ItemBook, lines: list[DpgfLine]) -> DpgfLinks:
     links = DpgfLinks(by_item=[[] for _ in book.items])
     for line, numbered in zip(lines, by_number, strict=True):
         index, how = numbered, "number"
-        doubt = None if index is None else _doubt(book.items, named, index, line)
+        moved = None if index is None else _renumbered(line, book.articles or {})
+        if moved is not None:  # a number used twice: the lines after it are shifted
+            holders = [i for i, n in enumerate(numbers) if n == moved]
+            index, how = (holders[0], "title") if len(holders) == 1 else (None, how)
+            doubt = None if index is not None else f"the CCTP numbers it {moved}"
+        else:
+            doubt = None if index is None else _doubt(book.items, named, index, line)
         if doubt:
             index = None
         if index is None:
@@ -531,6 +538,33 @@ def _by_title(items: list[JoineryItem], line: DpgfLine) -> int | None:
         and _title(_NUMBER_FIRST.sub("", item.name)) == said
     ]
     return found[0] if said and len(found) == 1 else None
+
+
+def _renumbered(line: DpgfLine, articles: dict[str, str]) -> str | None:
+    """The CCTP number of a line's title when its own number is another article's: a DPGF
+    that uses a number twice shifts every number after it, so its "4.7.3.1 Châssis vitré
+    fixe" is the CCTP's 4.7.4.1. None when the line or its section has its own article's
+    title, or the title of no other article of that depth and chapter, or of several."""
+    number = line.number
+    if number is None or number not in articles or number.count(".") < 2:
+        return None
+    said = [
+        title
+        for text in (line.designation, line.heading or "")
+        if (title := _title(_NUMBER_FIRST.sub("", text)))
+    ]
+    if not said or _title(articles[number]) in said:
+        return None
+    depth, chapter = number.count("."), number.split(".")[:2]
+    found = [
+        other
+        for other, title in articles.items()
+        if other != number
+        and other.count(".") == depth
+        and other.split(".")[:2] == chapter
+        and _title(title) in said
+    ]
+    return found[0] if len(found) == 1 else None
 
 
 # a size in a title, with what runs it on: "de 1400 x 2250 mm", "- 1,40 x 2,25 m ht"
