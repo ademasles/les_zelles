@@ -287,8 +287,13 @@ def kind_of(heading: str) -> ItemKind | None:
 
 
 # What a heading says the item is fitted with: "avec store intérieur", "équipée de volets".
+# A door it is built with is part of what it is: "Ensemble menuisé avec bloc-porte".
 _FITTED = re.compile(
-    r"\s(?:avec|équipée?s?\s+d[e'’]|munie?s?\s+d[e'’]|y\s+compris)\b.*$", _I | re.S
+    r"\s(?:avec|équipée?s?\s+d[e'’]|munie?s?\s+d[e'’]|y\s+compris)\s+"
+    r"(?:(?:une?|des|leurs?|son|sa|ses)\s+)?"
+    r"(?=(?:stores?|volets?|brise-?\s?soleils?|BSO|persiennes?|occult\w*|moustiquaires?"
+    r"|coffres?|moteurs?|motorisations?|grilles?|entrées?\s+d['’]air|lames?)\b).*$",
+    _I | re.S,
 )
 
 
@@ -1143,6 +1148,7 @@ def _fits(
     solid: bool = False,
     gate: bool = False,
     door_leaf: bool = False,
+    lights: bool = False,
 ) -> bool:
     """Whether a general clause can describe an item of this kind."""
     own = "gate" if gate else "sun" if kind is ItemKind.SHUTTER else "joinery"
@@ -1167,8 +1173,8 @@ def _fits(
         return kind is ItemKind.DOOR  # a chapter's fire classes are its doors' and walls'
 
     if req.field == F.UW:
-        if kind is ItemKind.DOOR:  # a Uw binds doors only when the tender gives no Ud
-            return not (ud_stated and _UW.search(req.value))
+        if kind is ItemKind.DOOR:  # a Uw binds doors only when the tender gives no Ud, or
+            return lights or not (ud_stated and _UW.search(req.value))  # its fixed lights'
         return not _UD.search(req.value)
     return True
 
@@ -1228,6 +1234,7 @@ def _inherit(
             solid=item.solid,
             gate=gate,
             door_leaf="door" in openings,
+            lights=_with_lights(item),
         ):
             continue
         if not _label_fits(req, kinds, named_apart.get(field, set())):
@@ -1411,18 +1418,29 @@ def _titled(req: Requirement) -> bool:
 def _joinery_kinds(item: JoineryItem, openings: set[str], *, fire: bool) -> set[str]:
     """The kinds of joinery a list line's label can name that an item is: those its
     heading names, else a door's (a fire-rated one's if it has a fire rating), else any
-    glazed opening's (and a door's if its text has a door leaf). None for a facade or a
-    shutter: a label binds neither."""
+    glazed opening's (and a door's if its text has a door leaf); a door built with fixed
+    lights is a window too. None for a facade or a shutter: a label binds neither."""
     if item.kind in (ItemKind.SHUTTER, ItemKind.FACADE):
         return set()
     named = kinds_named(item.name)
     if item.kind is ItemKind.DOOR and fire and (not named or "door" in named):
         return (named - {"door"}) | {"fire_door"}
+    lights = {"window"} if _with_lights(item) else set()
     if named:
-        return named
+        return named | lights
     if item.kind is ItemKind.DOOR:
-        return {"door"}
+        return {"door"} | lights
     return {"window", "french_window"} | ({"door"} if "door" in openings else set())
+
+
+# A door built with fixed lights or windows in one frame: "Ensemble menuisé avec
+# bloc-porte", "Porte d'entrée et châssis latéral". It takes the windows' Uw beside the
+# doors' Ud.
+_LIGHTS = re.compile(r"\bensembles?\b|\bch[âa]ssis\b|\bfen[êe]tres?\b|\bcompos[ée]e?s?\b", _I)
+
+
+def _with_lights(item: JoineryItem) -> bool:
+    return item.kind is ItemKind.DOOR and bool(_LIGHTS.search(item.name))
 
 
 def _apart(general: list[Requirement]) -> dict[SpecField, set[str]]:

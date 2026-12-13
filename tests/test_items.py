@@ -41,6 +41,7 @@ F = SpecField
         ("4.4 Châssis fixes équipés de brise-soleil", ItemKind.WINDOW),
         ("5.2 Store avec coffre", ItemKind.SHUTTER),
         ("5.3 Volets roulants avec moteur radio", ItemKind.SHUTTER),
+        ("7.4.2 Ensemble menuisé avec bloc-porte", ItemKind.DOOR),
     ],
 )
 def test_kind_of_a_heading(heading: str, kind: ItemKind | None) -> None:
@@ -325,6 +326,23 @@ KINDS = (
     "## 3.4 Volets roulants des chambres\n\n"
     "Coffre extérieur.\n"
 )
+
+
+def test_a_door_built_with_fixed_lights_takes_the_windows_uw_beside_the_doors_ud() -> None:
+    items = _items(
+        "# 3 Menuiseries aluminium\n\n"
+        "## 3.1 Généralités\n\n"
+        "Les fenêtres auront un coefficient Uw ≤ 1,4 W/m².K. Les portes auront un Ud ≤ 1,8"
+        " W/m².K.\n\n"
+        "## 3.2 Ensemble menuisé avec bloc-porte du hall\n\n"
+        "Ensemble en aluminium : deux châssis fixes et une porte vitrée.\n\n"
+        "## 3.3 Porte d'entrée P1\n\n"
+        "Porte en aluminium vitrée.\n"
+    )
+    hall = items["3.2 Ensemble menuisé avec bloc-porte du hall"]
+    assert hall.kind is ItemKind.DOOR
+    assert _shown(hall, F.UW) == ["Uw ≤ 1,4 W/m2.K", "Ud ≤ 1,8 W/m2.K"]
+    assert _shown(items["3.3 Porte d'entrée P1"], F.UW) == ["Ud ≤ 1,8 W/m2.K"]
 
 
 def test_each_kind_of_item_inherits_only_what_describes_it() -> None:
