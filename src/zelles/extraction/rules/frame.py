@@ -469,4 +469,41 @@ RULES: list[Rule] = [
         excludes=_NOT_THE_FRAME,
         normalize=_chosen,
     ),
+    Rule(  # a joinery set by its material: "Ensemble menuisé en acier thermolaqué"
+        F.FRAME_MATERIAL,
+        re.compile(
+            r"\bensembles?\s+(?:menuis[ée]s?\s+|vitr[ée]s?\s+|compos[ée]s?\s+)?"
+            r"(?:enti[èe]rement\s+)?en\s+(alu(?:minium)?|acier|bois|pvc)\b",
+            _I,
+        ),
+        0.6,
+        excludes=re.compile(r"renfor|\bvolets?\b|\bcoffres?\b|\bgrilles?\b", _I),
+        normalize=lambda m: _MATERIAL_NAMES[m.group(1).lower()],
+    ),
+    Rule(  # a blind's slats, in a blind's article: "tablier à lames en aluminium"
+        F.FRAME_MATERIAL,
+        re.compile(
+            r"\b(?:lames?|tabliers?|profil[ée]s?[^\S\n]+de[^\S\n]+charge|volets?|persiennes?"
+            r"|jalousies?|brise[- ]?soleil|BSO)\b"
+            r"(?:[^\S\n]+(?!(?:coffres?|coulisses?|axes?|moteurs?|treuils?|manivelles?|sangles?"
+            r"|guides?|consoles?|joues?|enrouleurs?)\b)[\w'’-]+){0,4}?[^\S\n]+(?:en[^\S\n]+)?"
+            r"(alu(?:minium)?|acier|bois|pvc|ch[êe]ne)\b",
+            _I,
+        ),
+        0.6,
+        # the joinery the blind is fitted to has its own frame
+        excludes=re.compile(
+            r"\bfen[êe]tres?\b|\bmenuiseries?\b|\bch[âa]ssis\b|\bportes?\b|\bbaies?\b", _I
+        ),
+        heading_requires=re.compile(
+            r"(?:^|>)[^>]*\b(?:volets?|stores?|brise[- ]?soleil|BSO|persiennes?|jalousies?"
+            r"|occult(?:ants?|ations?))\b[^>]*$",
+            _I,
+        ),
+        normalize=lambda m: (
+            "Bois"
+            if m.group(1).lower() in {"chêne", "chene"}
+            else (_MATERIAL_NAMES[m.group(1).lower()])
+        ),
+    ),
 ]

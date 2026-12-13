@@ -1739,6 +1739,23 @@ def test_a_colour_said_by_another_or_left_to_a_choice_is_read() -> None:
     assert not colour("Joints de teinte identique aux profilés.")  # a joint's, no frame's
 
 
+def test_a_joinery_set_and_a_blind_s_slats_give_their_material() -> None:
+    def frame(body: str, heading: str = "2.1 Menuiseries extérieures") -> set[str]:
+        return _values(_extract(body, heading), F.FRAME_MATERIAL)
+
+    assert frame("Ensemble menuisé en acier thermolaqué, un vantail et une partie fixe.") == {
+        "Acier"
+    }
+    blinds = "2.4 Volets roulants"
+    assert frame("Tablier à lames en aluminium laqué, coulisses en acier.", blinds) == {"Aluminium"}
+    assert frame("Lames alu double paroi.", "2.5 Brise-soleil orientables") == {"Aluminium"}
+    assert frame("Volets battants en chêne massif.", "2.6 Volets battants") == {"Bois"}
+    # a window's article, a window named beside its blind, a blind's box
+    assert not frame("Tablier à lames en aluminium.", "2.1 Fenêtres")
+    assert not frame("Fenêtres avec volets roulants à lames en aluminium.", blinds)
+    assert not frame("Volets roulants avec coffre en PVC.", blinds)
+
+
 def test_fire_resisting_glass_is_a_glazing_type() -> None:
     fire = "Châssis fixe en acier avec vitrage coupe-feu EI 30, posé en applique."
     assert _values(_extract(fire), F.GLAZING_TYPE) == {"vitrage coupe-feu EI 30"}
