@@ -95,25 +95,6 @@ RULES: list[Rule] = [
             _I,
         ),
     ),
-    Rule(  # the sealant's bead and its class, said under a sealing or fitting heading
-        F.INSTALLATION,
-        re.compile(
-            r"\bcordons?\s+de\s+mastic[^.;\n]{0,100}"
-            r"|\bmastics?\b[^.;,\n]{0,40}?\b(?:1(?:è|e)re|première)\s+catégorie\b[^.;\n]{0,40}"
-            r"|\bmastics?\s+(?:labellisés?|label)\s+SNJF\b[^.;,\n]{0,40}",
-            _I,
-        ),
-        0.6,
-        context_requires=re.compile(
-            r"calfeutr|dormants?|maçonnerie|gros[\s-]+œuvre|mise\s+en\s+(?:œ|oe)uvre|\bpose\b|"
-            r"tableaux?|\bappuis?\b|périph|étanchéité",
-            _I,
-        ),
-        excludes=re.compile(
-            rf"{_GLASS_SUBJECT.pattern}|parcloses?|{_WEATHERSTRIP.pattern}|{_NO_INSTALL_SPEC.pattern}",
-            _I,
-        ),
-    ),
     Rule(  # sill flashings and sills fitted with the frame
         F.INSTALLATION,
         re.compile(
@@ -160,5 +141,24 @@ RULES: list[Rule] = [
             _I,
         ),
         0.6,
+    ),
+    Rule(  # the sealant's bead and its class, said under a sealing or fitting heading
+        F.INSTALLATION,
+        re.compile(
+            r"\bcordons?\s+de\s+mastic[^.;\n]{0,100}"
+            r"|\bmastics?\b[^.;,\n]{0,40}?\b(?:1(?:è|e)re|première)\s+catégorie\b[^.;\n]{0,40}"
+            r"|\bmastics?\s+(?:labellisés?|label)\s+SNJF\b[^.;,\n]{0,40}",
+            _I,
+        ),
+        0.6,
+        context_requires=re.compile(
+            r"calfeutr|dormants?|maçonnerie|gros[\s-]+œuvre|mise\s+en\s+(?:œ|oe)uvre|\bpose\b|"
+            r"tableaux?|\bappuis?\b|périph|étanchéité",
+            _I,
+        ),
+        excludes=re.compile(
+            rf"{_GLASS_SUBJECT.pattern}|parcloses?|{_WEATHERSTRIP.pattern}|{_NO_INSTALL_SPEC.pattern}",
+            _I,
+        ),
     ),
 ]
