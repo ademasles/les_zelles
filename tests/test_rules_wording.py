@@ -1163,3 +1163,8 @@ def test_tempering_is_no_tempered_glass_but_capitals_are_read() -> None:
     assert "VITRAGE TREMPE" in _values(
         _extract("VITRAGE TREMPE EN PARTIE BASSE."), F.SAFETY_GLAZING
     )
+
+
+def test_a_make_up_inside_a_laminated_glass_value_is_read_once() -> None:
+    reqs = _extract("Vitrage feuilleté de sécurité 44.2 en allège.")
+    assert _values(reqs, F.SAFETY_GLAZING) == {"Vitrage feuilleté de sécurité 44.2"}
