@@ -9,7 +9,9 @@ import zipfile
 import pytest
 from openpyxl import Workbook, load_workbook
 
-from zelles.domain.dpgf import DpgfLine, article_number, link_lines, marks_in
+from zelles.domain.dpgf import DpgfLine, article_number, check_sizes, link_lines, marks_in
+from zelles.domain.items import ItemSize
+from zelles.domain.sizes import sizes_in
 from zelles.ingest.dpgf import read_dpgf
 from zelles.recap import draft_recap, recap_to_xlsx
 
@@ -153,30 +155,6 @@ def test_marks_are_whole_words_only() -> None:
     assert marks_in("Châssis EME02 conforme RE-2020") == ()
 
 
-@pytest.mark.parametrize(
-    ("text", "sizes"),
-    [
-        ("Fenêtre 1200 x 1350", ["1200 x 1350"]),
-        ("Châssis 1,34 x 2,54", ["1340 x 2540"]),  # metres
-        ("Porte 2.00 x ht 2.60", ["2000 x 2600"]),
-        ("Baie 130x240ht", ["1300 x 2400"]),  # centimetres
-        ("Fenêtre 102 / 170", ["1020 x 1700"]),
-        ("Fenêtre L 600 x H 900", ["600 x 900"]),
-        ("Porte 2 vantaux 93+73 x 206", ["1660 x 2060"]),  # two leaves
-        ("Façade 12,40 x 3,10", ["12400 x 3100"]),
-        ("Châssis 102 / 170+130", ["1020 x 3000"]),
-        ("Deux baies 250/180 + 160 / 180", ["2500 x 1800", "1600 x 1800"]),
-        ("Baie 420 / 215", ["4200 x 2150"]),  # centimetres, one side over 400
-        ("Imposte 1200 x 350", ["1200 x 350"]),  # millimetres, one side under 400
-        ("Double vitrage 4/16/4, tôle 15/10, crémone 2 x 3 points", []),
-    ],
-)
-def test_sizes_are_read_in_millimetres(text: str, sizes: list[str]) -> None:
-    from zelles.ingest.dpgf import dimensions
-
-    assert list(dimensions(text)) == sizes
-
-
 def test_each_line_goes_to_the_item_it_prices() -> None:
     book, _ = _book()  # 2.2 Fenêtres PVC M1, 2.3 Porte d'entrée P1
     links = link_lines(book, read_dpgf(DPGF, "dpgf.xlsx"))
@@ -210,6 +188,77 @@ def test_a_recap_without_dpgf_has_no_dpgf_row() -> None:
     ws = load_workbook(io.BytesIO(recap_to_xlsx(draft_recap(book, filename=name))))
     assert "DPGF" not in ws.sheetnames
     assert all(row[0] != "DPGF lines" for row in ws["Recap"].iter_rows(values_only=True))
+
+
+def test_each_cctp_size_says_whether_the_item_s_dpgf_lines_give_it() -> None:
+    book, name = _book()  # the DPGF gives the window 1200 x 1350 and 600 x 900, the door none
+    window, door = book.items
+    window.sizes = [
+        ItemSize(size="1200 x 1350", page=3),
+        ItemSize(size="1300 x 1350", page=3),
+        ItemSize(size="600 x 900/1100", page=3),  # sloped: its width and first height agree
+        ItemSize(size="500 x 1350", page=3, note="part"),  # a DPGF need not give a part's
+    ]
+    door.sizes = [ItemSize(size="900 x 2150", quote="Porte de 0,90 x 2,15 m.", page=4)]
+    recap = draft_recap(book, filename=name, dpgf=read_dpgf(DPGF, "dpgf.xlsx"))
+    assert [s.dpgf for s in recap.columns[1].sizes] == [True, False, True, None]
+    assert [s.dpgf for s in recap.columns[2].sizes] == [None]  # its lines give no size
+    ws = load_workbook(io.BytesIO(recap_to_xlsx(recap)))
+    rows = {row[0]: row for row in ws["Recap"].iter_rows(values_only=True)}
+    assert rows["Sizes (mm)"][1:] == (
+        None,
+        "1200 x 1350 (p. 3) = DPGF\n1300 x 1350 (p. 3) ≠ DPGF\n600 x 900/1100 (p. 3) = DPGF\n"
+        "500 x 1350 (part, p. 3)",
+        "900 x 2150 (p. 4)",
+    )
+    sources = [r for r in ws["Sources"].iter_rows(values_only=True) if r[1] == "Sizes (mm)"]
+    assert sources[-1][2:6] == ("900 x 2150", 4, None, "Porte de 0,90 x 2,15 m.")
+    assert ("500 x 1350 (part)", 3) in [(r[2], r[3]) for r in sources]
+    # without a DPGF, sizes are only shown
+    assert [s.dpgf for s in draft_recap(book, filename=name).columns[1].sizes] == [None] * 4
+
+
+def test_a_part_the_dpgf_prices_apart_is_the_item_s_own() -> None:
+    whole = (
+        "Ensemble de 2600 x 2200 composé d'une porte de 1000 x 2200 et d'un fixe de 1600 x 2200."
+    )
+    sizes = [
+        ItemSize(size="2600 x 2200", quote=whole),
+        ItemSize(size="1000 x 2200", quote=whole, note="part"),
+        ItemSize(size="1600 x 2200", quote=whole, note="part"),
+        ItemSize(size="900 x 2040", quote="Passage libre au moins 900 x 2040.", note="minimum"),
+    ]
+
+    def checked(*designations: str) -> list[tuple[str, str | None, bool | None]]:
+        lines = [
+            DpgfLine(sheet="DPGF", row=row, designation=d, dimensions=tuple(sizes_in(d)))
+            for row, d in enumerate(designations, start=5)
+        ]
+        return [(s.size, s.note, dpgf) for s, dpgf in check_sizes(sizes, lines)]
+
+    # a line that repeats the CCTP's sentence leaves the parts parts
+    assert checked("Ensemble E1 2600 x 2200 dont porte 1000 x 2200 et fixe 1600 x 2200") == [
+        ("2600 x 2200", None, True),
+        ("1000 x 2200", "part", True),
+        ("1600 x 2200", "part", True),
+        ("900 x 2040", "minimum", None),
+    ]
+    # a line of its own prices the door apart: its size is the item's own
+    assert checked("Ensemble E1 2600 x 2200", "Porte E1a 1000 x 2200") == [
+        ("2600 x 2200", None, True),
+        ("1000 x 2200", None, True),
+        ("1600 x 2200", "part", None),  # a DPGF need not give a part's size
+        ("900 x 2040", "minimum", None),
+    ]
+    # only the item's own size can differ, and nothing is checked against no size
+    assert [dpgf for _, _, dpgf in checked("Ensemble E1 2400 x 2200")] == [False, None, None, None]
+    assert [dpgf for _, _, dpgf in checked("Ensemble E1")] == [None] * 4
+
+
+def test_a_recap_whose_items_have_no_size_has_no_size_row() -> None:
+    book, name = _book()
+    ws = load_workbook(io.BytesIO(recap_to_xlsx(draft_recap(book, filename=name))))
+    assert all(row[0] != "Sizes (mm)" for row in ws["Recap"].iter_rows(values_only=True))
 
 
 def test_unusual_headers_are_still_found() -> None:

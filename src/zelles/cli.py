@@ -21,7 +21,7 @@ from zelles.observability import configure_logging
 
 if TYPE_CHECKING:
     from zelles.agent.loop import ToolCalls
-    from zelles.evaluation.harness import EvalReport, ItemCounts
+    from zelles.evaluation.harness import EvalReport, ItemCounts, SizeCounts
     from zelles.pipeline import Analysis, RunPlan
 
 app = typer.Typer(
@@ -456,6 +456,24 @@ def _print_items(it: ItemCounts) -> None:
         )
 
 
+def _print_book(report: EvalReport) -> None:
+    """The item book's counts: against the item keys, and its sizes against the DPGFs."""
+    if report.items is not None:
+        _print_items(report.items)
+    if report.sizes is not None:
+        _print_sizes(report.sizes)
+
+
+def _print_sizes(sz: SizeCounts) -> None:
+    unread = f" · {sz.unread} DPGF unreadable" if sz.unread else ""
+    console.print(
+        f"sizes            {sz.sized} of {sz.items} items sized from the CCTP, "
+        f"{sz.priced} from the DPGF, {sz.both} from both · "
+        f"{sz.agreed} of {sz.checked} CCTP sizes on those given by the DPGF too "
+        f"({sz.agreement:.0%}){unread}"
+    )
+
+
 @app.command("eval")
 def evaluate(
     golden_dir: Annotated[Path, typer.Argument(file_okay=False)] = Path("evals/golden"),
@@ -581,8 +599,7 @@ def evaluate(
         f"overlap F1       {report.overlap_f1:.3f} (words shared with the key) · "
         f"P {report.overlap_precision:.3f} · R {report.overlap_recall:.3f}"
     )
-    if report.items is not None:
-        _print_items(report.items)
+    _print_book(report)
     failed = [c.failed_groups for c in report.cases if c.failed_groups]
     if failed:
         console.print(
