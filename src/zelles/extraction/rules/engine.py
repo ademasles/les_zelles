@@ -272,15 +272,28 @@ def _whole_words(body: str, match: re.Match[str]) -> str:
     """The match, finished to the end of its last word.
 
     Rules take a bounded window after a keyword ("5 chambres" + up to 50
-    characters), which can stop mid-word: "type Gamme Con". The value an
-    estimator reads must not end on a fragment.
+    characters), which can stop mid-word: "type Gamme Con", "épaisseur 14/1".
+    The value an estimator reads must not end on a fragment.
     """
     end = match.end()
-    if end == match.start() or not body[end - 1 : end].isalnum():
+    if end == match.start() or not _in_word(body, end - 1):
         return match.group(0)
-    while end < len(body) and end - match.end() < 40 and body[end].isalnum():
+    while end < len(body) and end - match.end() < 40 and _in_word(body, end):
         end += 1
     return body[match.start() : end]
+
+
+def _in_word(body: str, at: int) -> bool:
+    """Whether a character belongs to a word: a letter or a figure, a decimal mark ("1,8")
+    or the stroke of a thickness in tenths of a millimetre ("14/10ème"), not the one
+    between two standards ("NF P 85-530/540")."""
+    char = body[at]
+    if char.isalnum():
+        return True
+    if not (0 < at < len(body) - 1 and body[at - 1].isdigit() and body[at + 1].isdigit()):
+        return False
+    tenths = body[at + 1 : at + 3] == "10" and not body[at + 3 : at + 4].isdigit()
+    return char in ".," or (char == "/" and tenths)
 
 
 # Quotes around a word are typography, not part of the value ('crémone "pompier"').

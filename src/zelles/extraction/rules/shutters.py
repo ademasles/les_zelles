@@ -34,6 +34,17 @@ _MAKER_STOP = (
     rf"(?:(?!\s+(?:de\s+chez|modèle|{_PAIR}|(?-i:Ens|Total))\b"
     rf"|{_SHUTTER_END})[^.;,\n])"
 )
+# A part named before the shutter it belongs to starts the value: "coulisses pour volets
+# roulants en aluminium …", "tablier de volet roulant PVC …". A box's sentence is the
+# box's, read by the parts rule: "caisson de volet roulant R = …" is no shutter's.
+_PART_OF = r"(?:\b(?:coulisses?|tabliers?)\s+(?:pour|de|des|du)\s+(?:les\s+)?)?"
+_NOT_IN_BOX = "".join(
+    rf"(?<!{box} {of} )" for box in ("caisson", "caissons") for of in ("de", "du", "des")
+)
+# The model a blind's kind ends on: "stores vénitiens … de type Lamisol ALU".
+_MODEL = r"\s+(?:de\s+)?type\s+(?-i:[A-Z][\w-]*(?:\s+[A-Z0-9][A-Z0-9-]+)*)"
+# One character of a blind's description, up to its model if it names one.
+_STORE = rf"(?:(?!{_MODEL}){_MAKER_STOP})"
 # One character of a shutter part's description, up to the next part or clause.
 _SH = (
     r"(?:(?!\s+(?:avec|et|ou|pour|permettant|située?s?|suivant|selon|compris)\b"
@@ -60,8 +71,8 @@ RULES: list[Rule] = [
     Rule(
         F.SHUTTERS,
         re.compile(
-            r"\bvolets?\s+roulants?(?:(?![,\s]+(?:seront\s+munis|devr(?:a|ont)|choisis|ne|le\s+cas)\b)[^.;\n]){0,90}"
-            rf"|\bstores?\s+(?:intérieurs?|extérieurs?|occultants?|vénitiens?|bannes?|à\s+projection|à\s+descente\s+verticale|à\s+l'italienne|enrouleurs?|enroulables?|de\s+toiture|screens?){_MAKER_STOP}{{0,40}}"
+            rf"{_PART_OF}{_NOT_IN_BOX}\bvolets?\s+roulants?(?:(?![,\s]+(?:seront\s+munis|devr(?:a|ont)|choisis|ne|le\s+cas)\b)[^.;\n]){{0,120}}"
+            rf"|\bstores?\s+(?:intérieurs?|extérieurs?|occultants?|vénitiens?|bannes?|à\s+projection|à\s+descente\s+verticale|à\s+l'italienne|enrouleurs?|enroulables?|de\s+toiture|screens?){_STORE}{{0,80}}(?:{_MODEL})?"
             r"|\bmanivelles?(?:\s+(?:amovibles?|de\s+secours|décrochables?|coudées?))?\b"
             rf"|\bpersiennes?\b{_RUN}{{0,80}}|\bvolets?\s+battants?{_RUN}{{0,60}}|\bBSO\b"
             rf"|\bbrises?[- ]soleils?{_MAKER_STOP}{{0,40}}|\brideaux?\s+métalliques?{_MAKER_STOP}{{0,60}}"

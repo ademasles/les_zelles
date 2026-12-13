@@ -1310,3 +1310,41 @@ def test_a_part_far_from_its_material_keeps_it(body: str) -> None:
 def test_the_joinery_named_after_its_part_keeps_its_material() -> None:
     body = "Fenêtres du séjour.\n- Seuils intégrés aux menuiseries en aluminium."
     assert _values(_extract(body), F.FRAME_MATERIAL) == {"Aluminium"}
+
+
+@pytest.mark.parametrize(
+    ("body", "value"),
+    [
+        (  # a blind's kind runs on to its model, which ends it
+            "Stores vénitiens incorporés au vitrage isolant de 28 mm de type Lamisol ALU sur "
+            "toutes les baies du séjour.",
+            "Stores vénitiens incorporés au vitrage isolant de 28 mm de type Lamisol ALU",
+        ),
+        (  # the guides are named first, and a thickness is not cut in its fraction
+            "Les coulisses pour volets roulants en aluminium laqué blanc teinte au choix du "
+            "maître d'ouvrage, profondeur 45 mm, épaisseur minimale 12/10ème.",
+            "coulisses pour volets roulants en aluminium laqué blanc teinte au choix du maître "
+            "d'ouvrage, profondeur 45 mm, épaisseur minimale 12/10ème",
+        ),
+        (  # the curtain keeps the material named before its slats
+            "Le tablier de volet roulant PVC (VR) à lames double paroi de 40 mm, lame finale en "
+            "aluminium.",
+            "tablier de volet roulant PVC (VR) à lames double paroi de 40 mm, lame finale en "
+            "aluminium",
+        ),
+    ],
+)
+def test_a_shutter_part_is_read_whole_from_its_own_name(body: str, value: str) -> None:
+    assert value in _values(_extract(body), F.SHUTTERS)
+
+
+def test_a_shutter_box_sentence_is_read_as_the_box() -> None:
+    shutters = _values(
+        _extract(
+            "Le caisson de volet roulant isolé R = 1,8 m².K/W avec trappe de visite, "
+            "manœuvre manuelle par treuil."
+        ),
+        F.SHUTTERS,
+    )
+    assert not any(v.lower().startswith("volet roulant") for v in shutters)
+    assert "manœuvre manuelle par treuil" in shutters
