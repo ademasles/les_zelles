@@ -56,6 +56,12 @@ def _cell(recap, column: int, label: str) -> list[str]:
     return [v.line() for v in recap.columns[column].cells[index]]
 
 
+def _asked(recap, column: int, label: str) -> list[str]:
+    """The lines held from a cell because which of them holds is asked."""
+    index = next(i for i, row in enumerate(recap.template.rows()) if row.label == label)
+    return [v.line() for v in recap.columns[column].to_check[index] if v.asked]
+
+
 def test_a_line_gives_the_page_and_marks_an_inherited_value() -> None:
     assert RecapValue(value="Uw ≤ 1,3", page=12).line() == "Uw ≤ 1,3 (p. 12)"
     assert RecapValue(value="Uw ≤ 1,4", page=3, inherited=True).line() == "↑ Uw ≤ 1,4 (p. 3)"
@@ -627,7 +633,9 @@ def test_the_colour_an_item_says_of_its_blinds_goes_with_them() -> None:
     recap = _blinds_recap()
     # the frame takes the general colour: its own text gives only the blinds'
     assert _cell(recap, 1, "Colors") == ["↑ RAL 7016"]
-    assert _cell(recap, 1, "Shutters and sun protection") == ["RAL 8004", "RAL 8003"]
+    # the blinds take one of two colours: both are held, and which one holds is asked
+    assert _cell(recap, 1, "Shutters and sun protection") == []
+    assert _asked(recap, 1, "Shutters and sun protection") == ["RAL 8004", "RAL 8003"]
     (asked,) = questions(recap)
     assert (asked.row, asked.text) == (
         "Shutters and sun protection (colour)",
@@ -641,10 +649,7 @@ def test_a_form_with_no_shutter_row_shows_the_blinds_colour_as_theirs() -> None:
         sections=(RecapSection(title="s", rows=(RecapRow(label="Teinte", fields=(F.COLOR,)),)),),
     )
     recap = _blinds_recap(form)
-    assert _cell(recap, 1, "Teinte") == [
-        "RAL 8004 (occultants)",
-        "RAL 8003 (occultants)",
-        "↑ RAL 7016",
-    ]
+    assert _cell(recap, 1, "Teinte") == ["↑ RAL 7016"]
+    assert _asked(recap, 1, "Teinte") == ["RAL 8004 (occultants)", "RAL 8003 (occultants)"]
     (asked,) = questions(recap)
     assert asked.text == "RAL 8004 or RAL 8003 (occultants)?"

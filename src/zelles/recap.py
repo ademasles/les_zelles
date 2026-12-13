@@ -172,6 +172,11 @@ class RecapValue(BaseModel):
         description="Why the line is only offered to check: where its article says it applies,"
         " or its rule's record on public tenders.",
     )
+    asked: bool = Field(
+        default=False,
+        description="Held from its item's cell: the item is given another class or colour of"
+        " which it takes one, and which one holds is asked.",
+    )
 
     def line(self) -> str:
         label = f" ({self.label})" if self.label else ""
@@ -357,15 +362,45 @@ def _column(
     kind: ItemKind | None = None,
     held: dict[SpecField, list[RecapValue]] | None = None,
 ) -> RecapColumn:
-    """A column's cells, and per row the held values a line of the cell does not already say."""
+    """A column's cells, and per row the held values a line of the cell does not already say.
+
+    An item given two classes or colours of which it takes one shows neither: both are
+    held, first among its lines to check, until the estimator takes the one that holds.
+    """
     cells = _cells(values, template, kind)
     to_check: list[list[RecapValue]] = []
-    for cell, offered in zip(cells, _cells(held or {}, template, kind), strict=True):
-        said = [comparable(line.value) for line in cell]
+    for row, offered in enumerate(_cells(held or {}, template, kind)):
+        asked = _competing(cells[row]) if kind is not None else []
+        cells[row] = [v for v in cells[row] if not any(v is a for a in asked)]
+        said = [comparable(line.value) for line in [*cells[row], *asked]]
         to_check.append(
-            [v for v in offered if not any(_says(s, comparable(v.value)) for s in said)]
+            [
+                *(_held_asked(v) for v in asked),
+                *(v for v in offered if not any(_says(s, comparable(v.value)) for s in said)),
+            ]
         )
     return RecapColumn(title=title, cells=cells, to_check=to_check)
+
+
+def _competing(cell: Sequence[RecapValue]) -> list[RecapValue]:
+    """The lines of an item's cell that give it two or more of a class or colour it takes
+    one of, for the same thing: "Aluminium" and "Acier" from two general articles."""
+    competing: list[RecapValue] = []
+    for field in _ONE_VALUE:
+        by_label: dict[str | None, list[RecapValue]] = {}
+        for v in _shown(cell):
+            if v.field == field:
+                by_label.setdefault(v.label, []).append(v)
+        for lines in by_label.values():
+            if len({comparable(v.value) for v in lines}) > 1 and _compete(field, lines):
+                competing.extend(lines)
+    return competing
+
+
+def _held_asked(value: RecapValue) -> RecapValue:
+    named = _ONE_VALUE[value.field] if value.field is not None else "value"
+    why = f"asked: the tender gives this item another {named}"
+    return value.model_copy(update={"asked": True, "check": why})
 
 
 def _cells(
@@ -646,21 +681,28 @@ class RecapQuestion(BaseModel):
 
 
 def questions(recap: Recap) -> list[RecapQuestion]:
-    """The classes or colours an item shows two or more of for the same thing, one
-    question per row and set of values, with the items that show them: "Aluminium or
-    Acier?" for ten window types that two general articles each claim. Values whose lines
-    say they are for different things ("Fenêtres", "Portes-fenêtres") are not asked
-    about, nor lines the estimator removed."""
+    """The classes or colours an item is given two or more of for the same thing, one
+    question per row and set of values, with the items given them: "Aluminium or Acier?"
+    for ten window types that two general articles each claim. Values whose lines say
+    they are for different things ("Fenêtres", "Portes-fenêtres") are not asked about.
+
+    The draft holds such values apart from the item's cell; the question stands until
+    the cell shows one of that class or colour, taken by the estimator."""
     rows = recap.template.rows()
     asked: dict[tuple[str, SpecField, str | None, tuple[str, ...]], RecapQuestion] = {}
     for column in recap.columns:
         if column.kind is None:
             continue
-        for row, cell in zip(rows, column.cells, strict=True):
+        offered = column.to_check or [[] for _ in column.cells]
+        for row, cell, held in zip(rows, column.cells, offered, strict=True):
             for field, named in _ONE_VALUE.items():
                 by_label: dict[str | None, dict[str, RecapValue]] = {}
                 for v in _shown(cell):
                     if v.field == field:
+                        by_label.setdefault(v.label, {}).setdefault(comparable(v.value), v)
+                shown = set(by_label)  # a value the cell shows answers the held ones
+                for v in held:
+                    if v.asked and v.field == field and v.label not in shown:
                         by_label.setdefault(v.label, {}).setdefault(comparable(v.value), v)
                 for label, firsts in by_label.items():
                     if len(firsts) < 2 or not _compete(field, [*firsts.values()]):

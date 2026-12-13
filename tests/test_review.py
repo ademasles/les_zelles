@@ -306,7 +306,7 @@ def test_a_clause_items_inherit_from_their_heading_is_taken_on_all_of_them() -> 
         assert _lines(back.recap, column, row) == []
 
 
-def test_an_item_showing_two_classes_raises_a_question_until_one_is_removed() -> None:
+def test_an_item_given_two_classes_shows_neither_and_asks_until_one_is_taken() -> None:
     cctp = (
         "# 5 Menuiseries extérieures\n\n## 5.1 Dispositions communes\n\n"
         "Ensemble léger\n\nLes châssis qui suivent ont une ossature en profilés aluminium.\n\n"
@@ -322,7 +322,7 @@ def test_an_item_showing_two_classes_raises_a_question_until_one_is_removed() ->
     )
     recap = draft_recap(build_items(sheet, chunks), filename=sheet.filename)
     one, two = "5.2 Châssis type 1", "5.3 Châssis type 2"
-    # one question for the items that show the same two, none for the door's own steel
+    # one question for the items given the same two, none for the door's own steel
     (asked,) = review_recap(recap, []).questions
     assert (asked.row, asked.text, asked.items) == (
         "Frame material",
@@ -333,9 +333,11 @@ def test_an_item_showing_two_classes_raises_a_question_until_one_is_removed() ->
     assert [c.value for c in workbook["Questions"][2]] == [
         "Frame material", "Aluminium or Acier?", None, f"2: {one}; {two}"
     ]  # fmt: skip
-    # the estimator settles it on one item: the other is still asked about
-    settled = review_recap(
-        recap, [_change(one, "Frame material", F.FRAME_MATERIAL, "remove", "Acier")]
-    )
-    assert [q.items for q in settled.questions] == [[two]]
-    assert "Questions" in load_workbook(io.BytesIO(recap_to_xlsx(settled.recap))).sheetnames
+    # the draft shows neither material on those items, and holds both to check
+    assert _lines(recap, one, "Frame material") == []
+    # the estimator takes one: the clause two items share is taken on both, and settled
+    take = _change(one, "Frame material", F.FRAME_MATERIAL, "add", new_value="Aluminium")
+    settled = review_recap(recap, [take])
+    assert _lines(settled.recap, two, "Frame material") == [("Aluminium", "added")]
+    assert settled.questions == []
+    assert "Questions" not in load_workbook(io.BytesIO(recap_to_xlsx(settled.recap))).sheetnames
