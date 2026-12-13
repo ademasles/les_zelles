@@ -380,6 +380,29 @@ def test_a_clause_several_items_inherit_is_read_once() -> None:
     ]
 
 
+def test_a_line_held_for_its_location_says_where_it_applies() -> None:
+    cctp = (
+        "# 3 Menuiseries\n\n"
+        "## 3.1 Porte du hall\n\n"
+        "Porte vitrée à deux vantaux.\n\n"
+        "## 3.2 Porte de la réserve\n\n"
+        "Porte pleine à un vantail.\n\n"
+        "## 3.3 Contrôle d'accès\n\n"
+        "Ventouses électromagnétiques et lecteur de badge.\n\n"
+        "Localisation : porte du hall.\n"
+    )
+    document, _ = parse_document(cctp.encode(), "cctp.md")
+    chunks = chunk_document(document)
+    sheet = SpecSheet(
+        document_id="d", filename="cctp.md", model="rules", requirements=extract_with_rules(chunks)
+    )
+    recap = draft_recap(build_items(sheet, chunks), filename="cctp.md")
+    held = [v for c, _, v in offered_once(recap) if recap.columns[c].title == GENERAL_COLUMN]
+    assert [(v.value, v.check) for v in held] == [
+        ("Ventouses électromagnétiques", "its article applies to: porte du hall")
+    ]
+
+
 def test_a_line_to_check_the_cell_already_says_is_not_offered() -> None:
     row = RecapRow(label="Frame", fields=(F.COLOR, F.FRAME_MATERIAL))
     template = RecapTemplate(name="t", sections=(RecapSection(title="Frame", rows=(row,)),))

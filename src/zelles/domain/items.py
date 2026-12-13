@@ -357,6 +357,10 @@ class ItemBook(BaseModel):
         default_factory=dict,
         description="General clauses of the rules held apart: offered to check, not inherited.",
     )
+    located: dict[str, str] = Field(
+        default_factory=dict,
+        description="Where an article held apart says it applies, by heading.",
+    )
 
 
 _NUMBER = re.compile(r"^\s*(\d+(?:\.\d+)*)\.?\s")
@@ -636,6 +640,7 @@ def build_items(
         outside=sorted_.outside,
         other_work=sorted_.other_work,
         held=_by_field(sorted_.held),
+        located={r.scope: localised[r.scope] for r in sorted_.held if r.scope in localised},
     )
 
 
@@ -692,20 +697,22 @@ def _sort(
     return out
 
 
-def _localised(chunks: Sequence[Chunk], *, keep: Collection[str]) -> set[str]:
+def _localised(chunks: Sequence[Chunk], *, keep: Collection[str]) -> dict[str, str]:
     """The articles, other than those in ``keep``, that say where they apply and that it
-    is not everywhere ("Localisation : porte d'entrée et bureau", "suivant plans")."""
+    is not everywhere ("Localisation : porte d'entrée et bureau", "suivant plans"), with
+    where they say."""
     texts: dict[str, list[str]] = {}
     for chunk in chunks:
         if chunk.scope and chunk.scope not in keep:
             texts.setdefault(chunk.scope, []).append(chunk.text)
-    found = set()
+    found: dict[str, str] = {}
     for scope, parts in texts.items():
         text = "\n".join(parts)
         for m in _LOCATION.finditer(text):
             where = m.group(1).strip() or text[m.end() :].strip().split("\n", 1)[0]
             if where and not _EVERYWHERE.search(where):
-                found.add(scope)
+                where = where.strip(" .;")
+                found.setdefault(scope, where if len(where) <= 160 else f"{where[:157]}…")
     return found
 
 

@@ -164,7 +164,8 @@ class RecapValue(BaseModel):
     )
     check: str | None = Field(
         default=None,
-        description="Why the line is only offered to check: its rule's record on public tenders.",
+        description="Why the line is only offered to check: where its article says it applies,"
+        " or its rule's record on public tenders.",
     )
 
     def line(self) -> str:
@@ -228,10 +229,16 @@ class Recap(BaseModel):
 
 
 def _value(
-    req: Requirement, *, inherited: bool = False, check: Mapping[str, RuleRecord] | None = None
+    req: Requirement,
+    *,
+    inherited: bool = False,
+    check: Mapping[str, RuleRecord] | None = None,
+    where: str | None = None,
 ) -> RecapValue:
+    """A recap line; ``where`` is where its article says it applies, if it is held for that."""
     citation = req.citation
     record = check.get(req.rule) if check and req.rule else None
+    why = [f"its article applies to: {where}" if where else "", record.note() if record else ""]
     return RecapValue(
         value=req.value,
         field=req.field,
@@ -240,7 +247,7 @@ def _value(
         inherited=inherited,
         quote=citation.quote if citation else "",
         chunk_id=citation.chunk_id if citation else None,
-        check=record.note() if record else None,
+        check="; ".join(w for w in why if w) or None,
     )
 
 
@@ -356,7 +363,10 @@ def draft_recap(
     """
     general = {f: [_value(r) for r in reqs] for f, reqs in book.general.items()}
     item_values = [_item_values(item) for item in book.items]
-    held_general = {f: [_value(r, check=check) for r in reqs] for f, reqs in book.held.items()}
+    held_general = {
+        f: [_value(r, check=check, where=book.located.get(r.scope or "")) for r in reqs]
+        for f, reqs in book.held.items()
+    }
     item_held = [
         {
             f: [_value(v.requirement, inherited=v.inherited, check=check) for v in held]
