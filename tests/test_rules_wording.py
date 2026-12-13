@@ -894,3 +894,49 @@ def test_two_parts_of_one_name_in_an_article_are_both_read() -> None:
         "Paumelles à billes de 110 mm",
         "Paumelles réglables en trois dimensions",
     }, hardware
+
+
+@pytest.mark.parametrize(
+    ("sentence", "heading", "want"),
+    [
+        (
+            "Le titulaire assure la réservation et la pose d'entrées d'air sur les châssis.",
+            None,
+            {"entrées d'air"},
+        ),
+        (
+            "Pose d'entrées d'air hygroréglables acoustiques sur les fenêtres, "
+            "type Ventilo 3 ou similaire.",
+            None,
+            {"entrées d'air hygroréglables acoustiques", "type Ventilo 3 ou similaire"},
+        ),
+        (
+            "Débit 15 m3/h, 30 m3/h et 45 m3/h suivant pièces.",
+            "4.2 Entrées d'air",
+            {"15 m3/h, 30 m3/h et 45 m3/h"},
+        ),
+        (
+            "Les mortaises seront réalisées en atelier.",
+            "4.3 Pose des entrées d'air acoustiques",
+            {"entrées d'air acoustiques"},
+        ),
+        (
+            "Découpe et mise en place des grilles de ventilation fournies par le lot CVC.",
+            None,
+            {"grilles de ventilation"},
+        ),
+    ],
+)
+def test_air_inlets_the_lot_supplies_fits_or_slots_for(
+    sentence: str, heading: str | None, want: set[str]
+) -> None:
+    reqs = _extract(sentence, heading=heading) if heading else _extract(sentence)
+    assert _values(reqs, F.AIR_INLETS) == want
+
+
+def test_no_air_inlet_from_a_box_without_one_or_a_facade_rating() -> None:
+    reqs = _extract(
+        "Coffres de volets roulants posés sans entrée d'air.\n\n"
+        "Isolement de façade DnT,A,tr = 35 dB, menuiserie et entrées d'air comprises."
+    )
+    assert not _values(reqs, F.AIR_INLETS), _values(reqs, F.AIR_INLETS)

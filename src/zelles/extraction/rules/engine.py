@@ -61,6 +61,7 @@ _DESCRIPTIVE = frozenset(
         F.FRAME_MATERIAL,
         F.SHUTTERS,
         F.INSTALLATION,
+        F.AIR_INLETS,
     }
 )
 # A list of documents to hand over names products without requiring them; so do the
