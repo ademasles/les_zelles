@@ -63,7 +63,8 @@ RULES: list[Rule] = [
             r"\b(?:calfeutrements?\s+(?:par|en|entre|au\s+moyen\s+d|à\s+l['’](?:aide|air)\s*d?|"
             r"périphériques?)|cordons?\s+(?:de\s+mastic|d['’]étanchéité)"
             r"|(?<![-\w])(?:joints?|mastics?)\s+(?:élastomères?|silicones?|acryliques?|"
-            r"polyuréthann?es?|de\s+calfeutrement|plastiques?|souples?|butyles?|préformés?))"
+            r"polyuréthann?es?|de\s+calfeutrement|plastiques?|souples?|butyles?|préformés?|"
+            r"d['’]étanchéité|(?:MS\s?)?polymères?|hybrides?))"
             r"[^.;,\n]{0,120}",
             _I,
         ),
@@ -81,7 +82,7 @@ RULES: list[Rule] = [
     Rule(  # expanding tape, impregnated foam, air-tightness membrane
         F.INSTALLATION,
         re.compile(
-            r"\b(?:mousses?\s+(?:imprégnées?|expansives?|polyuréthann?es?|PU)\b"
+            r"\b(?:mousses?\s+(?:de\s+)?(?:imprégnées?|expansives?|polyuréthann?es?|PU)\b"
             r"|bandes?\s+(?:expansives?|pré-?comprimées?|d['’]étanchéité|de\s+calfeutrement|butyles?)"
             r"|joints?\s+(?:expansifs?|pré-?comprimés?|imprégnés?)|compribandes?"
             r"|membranes?\s+(?:d['’]étanchéité|pare-?vapeur|pare-?pluie|EPDM))[^.;,\n]{0,80}",
@@ -91,6 +92,25 @@ RULES: list[Rule] = [
         excludes=re.compile(
             rf"{_GLASS_SUBJECT.pattern}|toitures?|terrasses?|{_WEATHERSTRIP.pattern}|"
             rf"{_NO_INSTALL_SPEC.pattern}",
+            _I,
+        ),
+    ),
+    Rule(  # the sealant's bead and its class, said under a sealing or fitting heading
+        F.INSTALLATION,
+        re.compile(
+            r"\bcordons?\s+de\s+mastic[^.;\n]{0,100}"
+            r"|\bmastics?\b[^.;,\n]{0,40}?\b(?:1(?:è|e)re|première)\s+catégorie\b[^.;\n]{0,40}"
+            r"|\bmastics?\s+(?:labellisés?|label)\s+SNJF\b[^.;,\n]{0,40}",
+            _I,
+        ),
+        0.6,
+        context_requires=re.compile(
+            r"calfeutr|dormants?|maçonnerie|gros[\s-]+œuvre|mise\s+en\s+(?:œ|oe)uvre|\bpose\b|"
+            r"tableaux?|\bappuis?\b|périph|étanchéité",
+            _I,
+        ),
+        excludes=re.compile(
+            rf"{_GLASS_SUBJECT.pattern}|parcloses?|{_WEATHERSTRIP.pattern}|{_NO_INSTALL_SPEC.pattern}",
             _I,
         ),
     ),

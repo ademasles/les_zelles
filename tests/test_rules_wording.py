@@ -827,6 +827,30 @@ def test_installation_reads_spelling_variants_and_trims() -> None:
     assert not any(v.startswith("joints") for v in _values(reqs, F.INSTALLATION))
 
 
+def test_installation_reads_sealing_joints_foam_and_the_sealant_s_class() -> None:
+    reqs = [
+        *_extract(
+            "Les joints d'étanchéité entre dormants et maçonnerie seront réalisés au mastic.\n\n"
+            "Remplissage du jeu périphérique par mousse de polyuréthane expansive."
+        ),
+        *_extract("Joint MS polymère en périphérie des dormants."),
+    ]
+    joined = " | ".join(_values(reqs, F.INSTALLATION))
+    for want in ("joints d'étanchéité", "mousse de polyuréthane", "Joint MS polymère"):
+        assert want in joined, (want, joined)
+    # the bead's own sentence names no frame: its heading says what it seals
+    bead = _extract(
+        "Finition par cordon de mastic acrylique de première catégorie.", "4.3 Calfeutrement"
+    )
+    assert any("cordon de mastic" in v for v in _values(bead, F.INSTALLATION))
+    glazing = _extract(
+        "Mastic silicone de première catégorie entre vitrage et parclose.", "4.3 Calfeutrement"
+    )
+    assert not _values(glazing, F.INSTALLATION)
+    gaskets = _extract("Les joints d'étanchéité des ouvrants seront en EPDM.", "4.3 Menuiseries")
+    assert not _values(gaskets, F.INSTALLATION)
+
+
 def test_installation_keeps_the_value_that_names_a_material() -> None:
     reqs = _extract(
         "Bavettes prévues sur toutes les baies du rez-de-chaussée et des étages.\n\n"
