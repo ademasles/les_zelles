@@ -1,7 +1,8 @@
 {
  "description": "Strict counts per rule on the public train tenders: the values each rule gave, and how many the answer keys hold. Written by `zelles eval corpus/train --rule-table`; never from validation or test tenders.",
  "scorer_version": "5",
- "git_commit": "982cc83",
+ "git_commit": "3b461191279c",
+ "keys_sha256": "e096e4e2d10eb1a2",
  "cases": 12,
  "rules": {
   "accessibility.1": {

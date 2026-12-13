@@ -190,9 +190,19 @@ def test_lines_to_check_are_offered_and_taken(tmp_path, sample_bytes: bytes) -> 
             "new_value": line["value"],
         }
         assert client.post(f"/api/v1/documents/{doc}/recap/review", json=take).status_code == 201
-        counts = client.get(f"/api/v1/documents/{doc}/recap").json()["counts"]
-        assert counts["taken"] == 1 and counts["to_check"] == draft["counts"]["to_check"] - 1
+        reviewed = client.get(f"/api/v1/documents/{doc}/recap").json()
+        counts = reviewed["counts"]
+        # a general clause is taken on the items that offer it too
+        assert counts["taken"] >= 1
+        assert counts["to_check"] == draft["counts"]["to_check"] - counts["taken"]
         book = client.get(f"/api/v1/documents/{doc}/recap.xlsx").content
         workbook = load_workbook(io.BytesIO(book))
         assert workbook.sheetnames[1] == "To check"
-        assert workbook["To check"].max_row == counts["to_check"] + 1
+        once = [
+            v
+            for col in reviewed["recap"]["columns"]
+            for cell in col["to_check"]
+            for v in cell
+            if not v["inherited"]
+        ]
+        assert workbook["To check"].max_row == len(once) + 1  # each clause once

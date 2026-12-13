@@ -320,7 +320,10 @@ def draft_recap(
     item_values = [_item_values(item) for item in book.items]
     held_general = {f: [_value(r, check=check) for r in reqs] for f, reqs in book.held.items()}
     item_held = [
-        {f: [_value(r, check=check) for r in reqs] for f, reqs in item.held.items()}
+        {
+            f: [_value(v.requirement, inherited=v.inherited, check=check) for v in held]
+            for f, held in item.held.items()
+        }
         for item in book.items
     ]
     # a field only on rows with topics still gets a row for the values on other topics
@@ -428,13 +431,17 @@ def _safe(value: object) -> object:
 
 
 def _offered(recap: Recap) -> list[tuple[str, str, RecapValue]]:
-    """The lines to check, as (column, row, line), column by column."""
+    """The lines to check, as (column, row, line), column by column.
+
+    A general clause is listed once, in the general clauses: not again on each item.
+    """
     rows = recap.template.rows()
     return [
         (column.title, row.label, value)
         for column in recap.columns
         for row, offered in zip(rows, column.to_check, strict=False)
         for value in offered
+        if not value.inherited
     ]
 
 

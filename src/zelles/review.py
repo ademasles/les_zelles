@@ -174,6 +174,28 @@ def _shown(line: _Line) -> RecapValue:
     )
 
 
+def _offers(column: RecapColumn, row: int, field: SpecField, text: str) -> bool:
+    """Whether an item offers to check, on a row, a general clause it would inherit."""
+    offered = column.to_check[row] if row < len(column.to_check) else []
+    return any(v.inherited and v.field == field and _clean(v.value) == text for v in offered)
+
+
+def _spread(lines: list[_Line], change: ReviewAction, column: RecapColumn, row: int) -> bool:
+    """A general clause's change, on an item that inherits the clause.
+
+    The item shows the clause in its cell, or offers it to check: taking the clause in the
+    general clauses takes it on the item too, and removing it there takes it back out.
+    """
+    if change.action == "add":
+        return _offers(column, row, change.field, _clean(change.new_value)) and _apply(
+            lines, change
+        )
+    applied = _apply(lines, change, inherited_only=True)
+    if change.action == "remove" and _offers(column, row, change.field, _clean(change.value)):
+        applied = _apply(lines, change) or applied
+    return applied
+
+
 def _taken(value: RecapValue, offered: list[RecapValue]) -> RecapValue | None:
     """The line to check an added line takes into the recap, no longer offered."""
     for index, line in enumerate(offered):
@@ -187,7 +209,8 @@ def review_recap(recap: Recap, changes: Sequence[ReviewAction]) -> ReviewedRecap
 
     Removed lines stay in their cells, marked, so the reviewer can bring them back; the
     workbook leaves them out. A line the draft gave without a field cannot be reviewed. A
-    line to check is taken by adding its text to its cell.
+    line to check is taken by adding its text to its cell; a general clause taken in the
+    general clauses is taken on the items that offer it too.
     """
     labels = [row.label for row in recap.template.rows()]
     grid = [
@@ -205,12 +228,12 @@ def review_recap(recap: Recap, changes: Sequence[ReviewAction]) -> ReviewedRecap
         for c, title in enumerate(titles):
             if title == change.column:
                 applied = _apply(grid[c][row], change) or applied
-        if change.column == GENERAL_COLUMN and change.action != "add":
+        if change.column == GENERAL_COLUMN:
             # the items that inherit the clause show it too, on whichever row fits them
             for c, title in enumerate(titles):
                 if title != GENERAL_COLUMN:
-                    for cell in grid[c]:
-                        applied = _apply(cell, change, inherited_only=True) or applied
+                    for r, cell in enumerate(grid[c]):
+                        applied = _spread(cell, change, recap.columns[c], r) or applied
         unmatched += not applied
     counts = ReviewCounts()
     columns: list[RecapColumn] = []

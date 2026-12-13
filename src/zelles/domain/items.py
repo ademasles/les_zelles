@@ -185,9 +185,10 @@ class JoineryItem(BaseModel):
         default=False, description="A solid door or panel: it takes no glazing clause."
     )
     values: dict[SpecField, list[ItemValue]] = Field(default_factory=dict)
-    held: dict[SpecField, list[Requirement]] = Field(
+    held: dict[SpecField, list[ItemValue]] = Field(
         default_factory=dict,
-        description="Its own values of the rules held apart: offered to check, never inherited.",
+        description="Values of the rules held apart, its own and the clauses it would inherit:"
+        " offered to check, not shown.",
     )
 
     def own(self, field: SpecField) -> list[Requirement]:
@@ -210,7 +211,7 @@ class ItemBook(BaseModel):
     )
     held: dict[SpecField, list[Requirement]] = Field(
         default_factory=dict,
-        description="General clauses of the rules held apart: offered to check, never inherited.",
+        description="General clauses of the rules held apart: offered to check, not inherited.",
     )
 
 
@@ -297,9 +298,10 @@ def build_items(
     come from the values' scopes and every general clause binds every item.
 
     The values of the rules in ``check`` are held apart (``held``), so the recap can
-    offer them to check: they fill no item, no item inherits them, and an item whose
-    own value is held inherits the general clause instead. Accessory and other-trade
-    articles keep all their values.
+    offer them to check: they fill no item and no item inherits them, and an item whose
+    own value is held inherits the general clause instead. Each item holds its own and
+    the held clauses it would have inherited. Accessory and other-trade articles keep
+    all their values.
     """
     place = _Place(chunks)
     reqs = sorted(sheet.requirements, key=place.position)
@@ -328,7 +330,8 @@ def build_items(
     _read_texts(items, chunks or ())
     general: list[Requirement] = []
     shared: list[Requirement] = []  # a parent item's values, for its children only
-    held: list[Requirement] = []  # general and parent values of the rules held apart
+    held: list[Requirement] = []  # general clauses of the rules held apart
+    held_shared: list[Requirement] = []
     accessories: dict[str, list[Requirement]] = {}
     outside: dict[str, list[Requirement]] = {}
     for req in reqs:
@@ -339,9 +342,9 @@ def build_items(
             accessories.setdefault(where, []).append(req)
         elif req.rule is not None and req.rule in check:
             if where in items:
-                items[where].held.setdefault(req.field, []).append(req)
+                items[where].held.setdefault(req.field, []).append(ItemValue(requirement=req))
             else:
-                held.append(req)
+                (held_shared if where in candidates else held).append(req)
         elif where in items:
             items[where].values.setdefault(req.field, []).append(ItemValue(requirement=req))
         elif where in candidates:
@@ -353,14 +356,16 @@ def build_items(
     above_items = {h for scope in items for h in outline.get(scope, [])}
     shutters_apart = any(i.kind is ItemKind.SHUTTER for i in items.values())
     for scope, item in items.items():
-        _inherit(
-            item,
-            outline.get(scope, []),
-            [*shared, *general],
-            place,
-            above_items,
-            shutters_apart=shutters_apart,
-        )
+        for clauses, offer in (([*shared, *general], False), ([*held_shared, *held], True)):
+            _inherit(
+                item,
+                outline.get(scope, []),
+                clauses,
+                place,
+                above_items,
+                shutters_apart=shutters_apart,
+                offer=offer,
+            )
         item.values = {f: item.values[f] for f in FIELD_CATALOG if f in item.values}
         item.held = {f: item.held[f] for f in FIELD_CATALOG if f in item.held}
     return ItemBook(
@@ -503,7 +508,9 @@ def _inherit(
     above_items: set[str],
     *,
     shutters_apart: bool = False,
+    offer: bool = False,
 ) -> None:
+    """Give an item the general clauses that bind it; with ``offer``, as held values."""
     ud_stated = any(r.field == F.UW and _UD.search(r.value) for r in general)
     own_material = {
         m.group(1).lower()[:3]
@@ -529,4 +536,5 @@ def _inherit(
         material = _MATERIAL.search(req.scope or "")
         if material and own_material and material.group(1).lower()[:3] not in own_material:
             continue  # "Menuiseries bois" clauses do not bind an aluminium door
-        item.values.setdefault(field, []).append(ItemValue(requirement=req, inherited=True))
+        into = item.held if offer else item.values
+        into.setdefault(field, []).append(ItemValue(requirement=req, inherited=True))

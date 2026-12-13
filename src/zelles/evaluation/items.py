@@ -146,7 +146,9 @@ def _shown(item: JoineryItem) -> Groups:
 
 
 def _to_check(item: JoineryItem) -> Groups:
-    return group_predictions([r for f, rs in item.held.items() if f not in TENDER_WIDE for r in rs])
+    return group_predictions(
+        [v.requirement for f, vs in item.held.items() if f not in TENDER_WIDE for v in vs]
+    )
 
 
 def score_items(

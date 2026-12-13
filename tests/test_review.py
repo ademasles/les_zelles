@@ -225,3 +225,29 @@ def test_a_line_to_check_taken_into_the_recap_keeps_its_source() -> None:
     out = _change(DOOR, "Hardware", F.HARDWARE, "remove", "serrure 3 points")
     back = review_recap(recap, [take, out]).counts
     assert (back.added, back.taken, back.to_check) == (0, 0, 1)
+
+
+def test_a_general_clause_to_check_is_taken_on_the_items_that_offer_it() -> None:
+    document, _ = parse_document(CCTP.encode(), "cctp.md")
+    chunks = chunk_document(document)
+    sheet = SpecSheet(
+        document_id="d", filename="cctp.md", model="rules", requirements=extract_with_rules(chunks)
+    )
+    check = {"uw.1": RuleRecord(predicted=20, correct=5)}
+    recap = draft_recap(build_items(sheet, chunks, check=check), filename="cctp.md", check=check)
+    general = "Uw ≤ 1,4 W/m2.K"
+    take = _change(GENERAL_COLUMN, UW_ROW, F.UW, "add", new_value=general)
+    done = review_recap(recap, [take])
+    for column in (GENERAL_COLUMN, WINDOW, DOOR):
+        assert (general, "added") in _lines(done.recap, column, UW_ROW)
+    door = next(c for c in done.recap.columns if c.title == DOOR)
+    line = next(v for cell in door.cells for v in cell if v.value == general)
+    assert line.inherited and line.chunk_id
+    # the window still offers its own Uw, read under its heading
+    assert (done.counts.taken, done.counts.to_check) == (3, 1)
+
+    out = _change(GENERAL_COLUMN, UW_ROW, F.UW, "remove", general)
+    back = review_recap(recap, [take, out])
+    assert (back.counts.taken, back.counts.to_check) == (0, 4)
+    for column in (GENERAL_COLUMN, WINDOW, DOOR):
+        assert (general, "added") not in _lines(back.recap, column, UW_ROW)
