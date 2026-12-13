@@ -21,7 +21,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, computed_field, model_validator
 
 from zelles.domain.documents import Chunk
-from zelles.domain.dpgf import DpgfLine, check_sizes, link_lines
+from zelles.domain.dpgf import DpgfLine, cctp_numbers, check_sizes, link_lines
 from zelles.domain.items import ItemBook, ItemKind, ItemSize, JoineryItem, build_items
 from zelles.domain.qualifiers import label as label_of
 from zelles.domain.spec import FIELD_CATALOG, Category, Requirement, SpecField, SpecSheet
@@ -233,6 +233,11 @@ class Recap(BaseModel):
     )
     unlinked: list[DpgfLine] = Field(
         default_factory=list, description="DPGF lines that price no item of the book."
+    )
+    unknown_numbers: int = Field(
+        default=0,
+        description="DPGF lines numbered for an article the CCTP does not have: the DPGF may"
+        " price another version of it.",
     )
     has_dpgf: bool = False
 
@@ -485,6 +490,7 @@ def draft_recap(
             for heading, reqs in book.price_list.items()
         },
         unlinked=links.unlinked,
+        unknown_numbers=links.unknown,
         has_dpgf=dpgf is not None,
     )
 
@@ -521,7 +527,9 @@ def item_book(sheet: SpecSheet, chunks: Sequence[Chunk], check: Collection[str] 
 
     The values of the rules in ``check`` are held apart, as lines to check.
     """
-    return build_items(sheet, _read_chunks(sheet, chunks), check=check)
+    book = build_items(sheet, _read_chunks(sheet, chunks), check=check)
+    book.numbers = cctp_numbers(chunks)  # the whole CCTP's, other lots' too
+    return book
 
 
 def _read_chunks(sheet: SpecSheet, chunks: Sequence[Chunk]) -> Sequence[Chunk]:
@@ -737,6 +745,7 @@ def recap_to_xlsx(recap: Recap) -> bytes:
                 if asked
                 else ""
             )
+            + _unknown_note(recap.unknown_numbers)
         ]
     )
     ws["A2"].font = Font(italic=True, color="666666")
@@ -797,6 +806,13 @@ def recap_to_xlsx(recap: Recap) -> bytes:
     buffer = io.BytesIO()
     wb.save(buffer)
     return buffer.getvalue()
+
+
+def _unknown_note(lines: int) -> str:
+    if not lines:
+        return ""
+    carry = "lines carry" if lines > 1 else "line carries"
+    return f" · {lines} DPGF {carry} an article number this CCTP does not have (DPGF sheet)"
 
 
 def _dpgf(ws: object, recap: Recap) -> None:

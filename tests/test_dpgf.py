@@ -701,3 +701,53 @@ def test_a_line_numbered_off_by_a_slip_takes_the_item_with_its_title() -> None:
     ]
     assert [ln.linked_by for item in links.by_item[2:5] for ln in item] == ["title"] * 3
     assert [ln.row for ln in links.unlinked] == [7, 8]
+
+
+def test_a_line_numbered_for_an_article_the_cctp_lacks_says_so() -> None:
+    from zelles.domain.documents import Chunk
+    from zelles.domain.dpgf import NOT_IN_CCTP, cctp_numbers
+    from zelles.domain.items import ItemBook, ItemKind, JoineryItem
+
+    lot = ["4 Menuiseries extérieures"]
+    chunks = [
+        Chunk(id="c0", index=0, text="4.1.1 Fenêtres\nTexte.", section_path=[*lot, "4.1 Baies", "4.1.1 Fenêtres"]),
+        Chunk(id="c1", index=1, text="Texte.", section_path=[*lot, "4.1 Baies", "4.1.2 Portes-fenêtres"]),
+        # a sub-article the outline did not read as a heading
+        Chunk(id="c2", index=2, text="Texte.\n4.2.9 Joint souple\nTexte.", section_path=[*lot, "4.2 Habillages"]),
+        Chunk(id="c3", index=3, text="Texte libre.", section_path=[*lot, "4.4 Divers"]),
+    ]  # fmt: skip
+    numbers = cctp_numbers(chunks)
+    assert numbers == ["4", "4.1", "4.1.1", "4.1.2", "4.2", "4.2.9", "4.4"]
+    items = [
+        JoineryItem(name="4.1.1 Fenêtres", kind=ItemKind.WINDOW),
+        JoineryItem(name="4.1.2 Portes-fenêtres", kind=ItemKind.WINDOW),
+    ]
+
+    def line(row: int, number: str, text: str) -> DpgfLine:
+        return DpgfLine(sheet="s", row=row, number=number, designation=text)
+
+    lines = [
+        line(2, "4.1.1", "Fenêtres"),
+        line(3, "4.1.2", "Portes-fenêtres"),
+        line(4, "4.1.1.1", "Fenêtre F1"),
+        line(5, "4.1.5", "Châssis fixe"),  # 4.1 ends at 4.1.2
+        line(6, "4.2.9", "Joint souple"),
+        line(7, "4.3", "Nettoyage"),  # no 4.3
+        line(8, "4.4.2", "Main courante"),  # 4.4 is not divided: a line of it
+    ]
+    links = link_lines(ItemBook(items=items, numbers=numbers), lines)
+    assert [[ln.row for ln in item] for item in links.by_item] == [[2, 4], [3]]
+    assert [(ln.row, ln.doubt) for ln in links.unlinked] == [
+        (5, NOT_IN_CCTP),
+        (6, None),
+        (7, NOT_IN_CCTP),
+        (8, None),
+    ]
+    assert links.unknown == 2
+    unknown = link_lines(ItemBook(items=items), lines)  # numbers not known: nothing said
+    assert unknown.unknown == 0 and all(ln.doubt is None for ln in unknown.unlinked)
+
+    recap = draft_recap(ItemBook(items=items, numbers=numbers), filename="x", dpgf=lines)
+    assert recap.unknown_numbers == 2
+    note = load_workbook(io.BytesIO(recap_to_xlsx(recap)))["Recap"]["A2"].value
+    assert "2 DPGF lines carry an article number this CCTP does not have" in note

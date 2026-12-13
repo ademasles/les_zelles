@@ -9,7 +9,8 @@ that the words of the item's heading ("Châssis fixes" for "Châssis fixe 1200 x
 "OF 2 vtx" for "Ouvrants à la française deux vantaux") or a model its text names. A
 word fewer items name weighs more, and a composed frame takes a window's line or a
 door's. Where the CCTP's own numbering slips, a line takes the item of its parent
-article that has its title.
+article that has its title. A line numbered for an article the CCTP does not have says so:
+the DPGF may price another version of the CCTP.
 
 A number is not taken on trust: a DPGF may number its own way with figures that look
 like the CCTP's, or skip one and shift the lines after it. A line whose words say it is
@@ -26,6 +27,7 @@ from typing import NamedTuple
 
 from pydantic import BaseModel, Field
 
+from zelles.domain.documents import Chunk
 from zelles.domain.items import (
     ItemBook,
     ItemKind,
@@ -100,6 +102,26 @@ class DpgfLinks(BaseModel):
 
     by_item: list[list[DpgfLine]] = Field(default_factory=list)
     unlinked: list[DpgfLine] = Field(default_factory=list)
+    unknown: int = Field(
+        default=0, description="Lines numbered for an article the CCTP does not have."
+    )
+
+
+NOT_IN_CCTP = "no article of the CCTP has this number"
+
+
+def cctp_numbers(chunks: Sequence[Chunk]) -> list[str] | None:
+    """Every article number a CCTP gives: its headings', and those that start a line of its
+    text (a heading its outline did not read as one). None when it numbers nothing."""
+    found: set[str] = set()
+    for chunk in chunks:
+        for heading in chunk.section_path:
+            if (number := article_number(heading)) is not None:
+                found.add(number)
+        for line in chunk.text.splitlines():
+            if (number := article_number(line)) is not None and "." in number:
+                found.add(number)
+    return sorted(found) or None
 
 
 def link_lines(book: ItemBook, lines: list[DpgfLine]) -> DpgfLinks:
@@ -117,6 +139,7 @@ def link_lines(book: ItemBook, lines: list[DpgfLine]) -> DpgfLinks:
     # article the book lacks); words only stand in for numbers the DPGF never repeats.
     own_numbering = sum(i is not None for i in by_number) < _OWN_NUMBERING * len(lines)
     named = _named(book.items)
+    known = frozenset(book.numbers) if book.numbers else None
     links = DpgfLinks(by_item=[[] for _ in book.items])
     for line, numbered in zip(lines, by_number, strict=True):
         index, how = numbered, "number"
@@ -133,6 +156,9 @@ def link_lines(book: ItemBook, lines: list[DpgfLine]) -> DpgfLinks:
             if index is not None:
                 doubt = _one_part(book.items[index], named[index], line)
         if index is None:
+            if doubt is None and not own_numbering and _unknown(line.number, known):
+                doubt = NOT_IN_CCTP
+                links.unknown += 1
             links.unlinked.append(line.model_copy(update={"doubt": doubt}))
         else:
             links.by_item[index].append(line.model_copy(update={"linked_by": how, "doubt": doubt}))
@@ -319,6 +345,19 @@ def _spelt(text: str) -> str:
 def _leaves(text: str) -> int | None:
     found = _LEAF_COUNT.search(text)
     return _LEAVES[found.group(1).lower()] if found else None
+
+
+def _unknown(number: str | None, known: frozenset[str] | None) -> bool:
+    """Whether a line's article number is one the CCTP does not have, nor a sub-line of an
+    article the CCTP does not divide: "5.4.7" where the CCTP's 5.4 ends at 5.4.5, not
+    "4.2.3" under a 4.2 with no sub-article. A chapter's number ("5") is not checked."""
+    if known is None or number is None or "." not in number or number in known:
+        return False
+    parts = number.split(".")
+    for depth in range(len(parts) - 1, 0, -1):
+        if (prefix := ".".join(parts[:depth])) in known:
+            return any(k.startswith(f"{prefix}.") for k in known)
+    return True
 
 
 def _cctp_numbered(number: str | None, numbers: list[str | None]) -> bool:

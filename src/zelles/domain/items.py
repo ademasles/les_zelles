@@ -393,6 +393,11 @@ class ItemBook(BaseModel):
         default_factory=dict,
         description="Values read in a price list bound into the CCTP, by heading: no item's.",
     )
+    numbers: list[str] | None = Field(
+        default=None,
+        description="Every article number the CCTP gives, which a DPGF line's number is"
+        " checked against; None when not known.",
+    )
 
 
 _NUMBER = re.compile(r"^\s*(\d+(?:\.\d+)*)\.?\s")
