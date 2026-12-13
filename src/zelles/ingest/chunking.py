@@ -8,6 +8,9 @@ A heading with no text of its own lives on in the section path of the chunks
 below it. One that the next heading closes ("3.2 Sans objet" before "3.3", a
 numbered line of a list read as a title) has no chunk below it, so it becomes a
 chunk of its own: no text is lost. Lot titles and contents lines are left out.
+
+A lot title that repeats the open lot ("Lot 3 - Menuiseries page 14/17") is the
+page's running header: the article goes on across it.
 """
 
 from __future__ import annotations
@@ -38,11 +41,21 @@ def _contents_lines(blocks: list[Block]) -> set[str]:
     }
 
 
+def _same_lot(number: str | None, open_number: str | None) -> bool:
+    """Whether a lot title names the lot already open: "Lot 03" is "Lot 3"."""
+    return (
+        number is not None
+        and open_number is not None
+        and (number.lstrip("0") or "0") == (open_number.lstrip("0") or "0")
+    )
+
+
 def chunk_document(doc: ParsedDocument, *, max_chars: int = 2400) -> list[Chunk]:
     chunks: list[Chunk] = []
     repeated = _contents_lines(doc.blocks)
     stack: list[tuple[int, str]] = []  # (level, label) of open headings
     lot: str | None = None
+    lot_number: str | None = None
     current: list[tuple[int, Block]] = []
 
     def path() -> list[str]:
@@ -95,6 +108,8 @@ def chunk_document(doc: ParsedDocument, *, max_chars: int = 2400) -> list[Chunk]
     for index, block in enumerate(doc.blocks):
         if block.kind == BlockKind.HEADING:
             heading = detect_heading(block.text, style_level=block.heading_level)
+            if heading is not None and heading.is_lot and _same_lot(heading.number, lot_number):
+                continue  # the page's running header
             # levels are doubled so an unnumbered heading can sit between two numbered ones
             level = 2 * (block.heading_level if block.heading_level is not None else 1)
             if heading is not None and heading.is_lot:
@@ -109,7 +124,7 @@ def chunk_document(doc: ParsedDocument, *, max_chars: int = 2400) -> list[Chunk]
                     level = article_level + 1
             emit(keep_title=closed(level))
             if heading is not None and heading.is_lot:
-                lot, stack = heading.label, []
+                lot, lot_number, stack = heading.label, heading.number, []
             while stack and stack[-1][0] >= level:
                 stack.pop()
             stack.append((level, block.text))
