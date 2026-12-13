@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import io
+import re
+import zipfile
 
 import pytest
 from openpyxl import Workbook, load_workbook
@@ -78,6 +80,52 @@ def test_a_header_without_names_still_finds_numbers_and_designations() -> None:
         ("7.4.1", ("ME02",), 2.0),
         ("7.4.2", ("ME01",), 6.0),
     ]
+
+
+def _claiming(data: bytes, ref: str, empty_rows: int = 0) -> bytes:
+    """The workbook with each sheet declaring the range ``ref``, as some exporters write it,
+    and ``empty_rows`` rows without a value after its last one."""
+    source = zipfile.ZipFile(io.BytesIO(data))
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as target:
+        for info in source.infolist():
+            body = source.read(info.filename)
+            if info.filename.startswith("xl/worksheets/sheet"):
+                xml = re.sub(
+                    r'<dimension ref="[^"]*"\s*/>', f'<dimension ref="{ref}"/>', body.decode()
+                )
+                last = max(int(n) for n in re.findall(r'<row r="(\d+)"', xml))
+                empty = "".join(f'<row r="{n}"/>' for n in range(last + 1, last + 1 + empty_rows))
+                body = xml.replace("</sheetData>", f"{empty}</sheetData>").encode()
+            target.writestr(info, body)
+    return out.getvalue()
+
+
+def test_a_sheet_is_read_by_the_cells_it_holds_not_the_range_it_declares(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from openpyxl import load_workbook as open_workbook
+
+    from zelles.ingest import dpgf
+
+    monkeypatch.setattr(dpgf, "_MAX_ROWS", 50)
+    data = _claiming(DPGF, "A1:XFD1048576", empty_rows=200)
+    sheet = open_workbook(io.BytesIO(data), read_only=True)["Lot 02"]
+    rows = dpgf._sheet_rows(sheet)
+    # each row ends with its last value, and the rows stop at the bound
+    assert len(rows) == 50 and max(len(row) for row in rows) == 7  # the header's
+    assert rows[5][:2] == ["", "Fenêtre 2 vantaux M1 - 1200 x 1350"]
+    assert [ln.row for ln in read_dpgf(data, "dpgf.xlsx")] == [6, 7, 8, 9, 10]
+
+
+def test_a_workbook_with_more_cells_than_a_dpgf_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from zelles.ingest import dpgf
+
+    monkeypatch.setattr(dpgf, "_MAX_CELLS", 20)  # the price list alone holds 31
+    with pytest.raises(dpgf.DpgfTooLargeError, match="more than a DPGF holds"):
+        read_dpgf(DPGF, "dpgf.xlsx")
 
 
 def test_an_old_excel_file_is_refused_with_a_hint() -> None:
