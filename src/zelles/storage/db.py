@@ -4,10 +4,14 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String, Text, create_engine
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
+
+if TYPE_CHECKING:
+    from alembic.config import Config
 
 
 def _now() -> datetime:
@@ -99,16 +103,28 @@ def make_engine(url: str) -> Engine:
     return create_engine(url, pool_pre_ping=True)
 
 
-def migrate(url: str) -> None:
-    """Bring the schema to the latest Alembic revision."""
-    from alembic import command  # noqa: PLC0415
+def _alembic(url: str) -> Config:
     from alembic.config import Config  # noqa: PLC0415
 
-    make_engine(url).dispose()  # creates the SQLite parent directory
     cfg = Config()
     cfg.set_main_option("script_location", str(Path(__file__).parent / "migrations"))
     cfg.set_main_option("sqlalchemy.url", url)
-    command.upgrade(cfg, "head")
+    return cfg
+
+
+def migrate(url: str) -> None:
+    """Bring the schema to the latest Alembic revision."""
+    from alembic import command  # noqa: PLC0415
+
+    make_engine(url).dispose()  # creates the SQLite parent directory
+    command.upgrade(_alembic(url), "head")
+
+
+def known_revisions() -> set[str]:
+    """Every schema revision this version can migrate from."""
+    from alembic.script import ScriptDirectory  # noqa: PLC0415
+
+    return {r.revision for r in ScriptDirectory.from_config(_alembic("")).walk_revisions()}
 
 
 def session_factory(engine: Engine) -> sessionmaker:  # type: ignore[type-arg]
