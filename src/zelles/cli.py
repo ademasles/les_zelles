@@ -418,6 +418,7 @@ users = typer.Typer(
 )
 app.add_typer(users, name="users")
 
+
 @contextlib.contextmanager
 def _users_of(data_dir: Path | None) -> Iterator[Users]:
     from zelles.storage.users import Users  # noqa: PLC0415

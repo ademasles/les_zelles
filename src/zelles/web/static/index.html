@@ -27,10 +27,14 @@
         <div class="bar"><div id="job-bar"></div></div>
       </div>
       <form id="key-form" class="key-form hidden">
-        <label for="key-input" class="small" data-i18n="This server asks for its API key">This server asks for its API key</label>
+        <label for="key-input" class="small" data-i18n="This server asks for your key">This server asks for your key</label>
         <input id="key-input" type="password" autocomplete="current-password" required>
         <button type="submit" data-i18n="Use it">Use it</button>
       </form>
+      <div id="who" class="who small hidden">
+        <span id="who-name"></span>
+        <button id="sign-out" type="button" data-i18n="Sign out" data-i18n-title="Forget the key on this browser">Sign out</button>
+      </div>
       <h3 data-i18n="Documents">Documents</h3>
       <ul id="docs" class="docs"></ul>
     </aside>

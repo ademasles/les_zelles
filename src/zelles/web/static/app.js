@@ -6,6 +6,9 @@ const headers = {};
 const storedKey = localStorage.getItem("zelles_api_key");
 if (storedKey) headers["X-API-Key"] = storedKey;
 
+// Who the key signs in as: a member reads, uploads and reviews; an administrator also deletes.
+let me = { name: null, role: "admin", open: true };
+
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 let current = null;
@@ -81,8 +84,24 @@ async function openSession() {
 function askKey() {
   delete headers["X-API-Key"];
   localStorage.removeItem("zelles_api_key");
+  $("who").classList.add("hidden");
   $("key-form").classList.remove("hidden");
   $("key-input").focus();
+}
+
+function showWho() {
+  if (me.open) return $("who").classList.add("hidden");
+  $("who-name").textContent = t(me.role === "admin" ? "Signed in as {name} (administrator)" : "Signed in as {name}", { name: me.name });
+  $("who").classList.remove("hidden");
+}
+
+async function signOut() {
+  await fetch(`${API}/session`, { method: "DELETE" }).catch(() => {});
+  current = null;
+  $("docs").innerHTML = "";
+  $("doc").classList.add("hidden");
+  $("empty").classList.remove("hidden");
+  askKey();
 }
 
 // ------------------------------------------------------------------ documents
@@ -103,10 +122,10 @@ async function refreshDocs() {
   const docs = await api("/documents");
   $("docs").innerHTML = docs.map((d) => `
     <li data-id="${d.id}" class="${current?.sheet.document_id === d.id ? "active" : ""}">
-      <button class="del" data-id="${d.id}" title="${esc(t("Delete this document, its analysis and its review"))}">✕</button>
+      ${me.role === "admin" ? `<button class="del" data-id="${d.id}" title="${esc(t("Delete this document, its analysis and its review"))}">✕</button>` : ""}
       <div class="name">${esc(d.title || d.filename)}</div>
       ${d.title ? `<div class="small muted">${esc(d.filename)}</div>` : ""}
-      <div class="small muted">${esc(t(d.status))} · ${esc(t("{n} values", { n: d.requirements }))} · ${esc(d.model || "")}</div>
+      <div class="small muted">${esc(t(d.status))} · ${esc(t("{n} values", { n: d.requirements }))} · ${esc(d.model || "")}${d.added_by ? ` · ${esc(d.added_by)}` : ""}</div>
     </li>`).join("");
   document.querySelectorAll("#docs li").forEach((li) => li.addEventListener("click", () => openDoc(li.dataset.id)));
   document.querySelectorAll("#docs .del").forEach((b) => b.addEventListener("click", (e) => {
@@ -586,6 +605,8 @@ async function start() {
   } catch (e) {
     if (e.status === 401) return askKey();
   }
+  me = await api("/me").catch(() => me);
+  showWho();
   info = await api("/info").catch(() => null);
   showInfo();
   refreshDocs().catch(() => {});
@@ -611,6 +632,7 @@ $("lang").addEventListener("click", async () => {
   if (checked) checkProduct(checked).catch(() => {});
 });
 
+$("sign-out").addEventListener("click", signOut);
 setInterval(() => openSession().catch(() => {}), 3600 * 1000);  // the cookie lasts 12 h
 (async () => {
   // the language last chosen here, else French until the server says its own
