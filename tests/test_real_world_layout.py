@@ -328,6 +328,24 @@ def test_an_unnumbered_title_closes_with_its_numbered_article() -> None:
 @pytest.mark.parametrize(
     "line",
     [
+        "A12 RDC NORD BUREAU MEXT FENETRE 2 VANTAUX BA - 1.20 1.35 CLAIR / CLAIR - - -",
+        "RDC HAUT P07 MINT LOCAL 0.80 2.10 BM PPX2 BA",
+        "FIXE - - - - BAVETTE EXT ALU",
+    ],
+)
+def test_schedule_rows_are_not_headings(line: str) -> None:
+    assert detect_heading(line) is None
+
+
+def test_titles_with_dashes_and_styled_headings_stay_headings() -> None:
+    assert detect_heading("MENUISERIES EXTERIEURES - ALUMINIUM - GENERALITES") is not None
+    assert detect_heading("3.2 Fenêtres - généralités") is not None
+    assert detect_heading("REPERE - - A", style_level=2) is not None
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
         "12 Rue des Lilas - 12345 BOURGVILLE - contact",
         "3 Avenue des Tilleuls",
         "54321 VALMONT",
