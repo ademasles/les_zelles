@@ -160,7 +160,9 @@ RULES: list[Rule] = [
         F.INSTALLATION,
         re.compile(
             r"\bcordons?\s+de\s+mastic[^.;\n]{0,100}"
-            r"|\bmastics?\b[^.;,\n]{0,40}?\b(?:1(?:è|e)re|première)\s+catégorie\b[^.;\n]{0,40}"
+            # what follows the class ends after its last whole part: "…, de teinte grise"
+            r"|\bmastics?\b[^.;,\n]{0,40}?\b(?:1(?:è|e)re|première)\s+catégorie\b"
+            r"(?:[^.;\n]{0,40}(?=\s*(?:[,;\n]|\.(?!\d)|\Z))|[^.;\n]{0,40})"
             r"|\bmastics?\s+(?:labellisés?|label)\s+SNJF\b[^.;,\n]{0,40}",
             _I,
         ),

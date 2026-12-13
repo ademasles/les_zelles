@@ -1576,6 +1576,20 @@ def test_installation_skips_other_lots_work_and_how_a_part_is_fitted() -> None:
     assert _values(_extract("Les fenêtres seront en pose en applique intérieure."), F.INSTALLATION)
 
 
+def test_the_sealant_s_class_ends_after_its_last_whole_part() -> None:
+    long = (
+        "Les mastics seront de première catégorie, de teinte grise, mis en œuvre sur fond de "
+        "joint en mousse de polyéthylène."
+    )
+    assert _values(_extract(long, "2.4 Calfeutrements"), F.INSTALLATION) == {
+        "mastics seront de première catégorie, de teinte grise"
+    }
+    short = "Les mastics seront de première catégorie, mis en œuvre sur fond de joint."
+    assert _values(_extract(short, "2.4 Calfeutrements"), F.INSTALLATION) == {
+        "mastics seront de première catégorie, mis en œuvre sur fond de joint"
+    }
+
+
 def test_installation_reads_the_air_tightness_membrane_fitted_with_the_frame() -> None:
     membrane = (
         "Les châssis seront posés avec une membrane assurant l'étanchéité à l'air entre "
