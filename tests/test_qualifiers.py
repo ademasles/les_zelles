@@ -62,6 +62,7 @@ def _req(field: SpecField, value: str, quote: str) -> Requirement:
             (set(), set()),
         ),
         (F.UW, "Uw ≤ 1,4 W/m2.K", "Les fenêtres auront un Uw ≤ 1,4 W/m2.K.", None, (set(), set())),
+        (F.ACOUSTIC, "RA,tr ≥ 33 dB", "- Niveau d'isolement : RA,tr ≥ 33 dB", None, (set(), set())),
     ],
 )
 def test_a_value_says_what_it_is_for_as_its_line_does(

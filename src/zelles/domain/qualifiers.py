@@ -25,7 +25,7 @@ _WHAT = re.compile(
     r"\bportes?\b|\bfen[êe]tres?\b|\bch[âa]ssis\b|\bbaies?\b|\bcoulissant|\bouvrants?\b|"
     r"\bfixes?\b|\bvitrines?\b|\bverri[èe]res?\b|\bmurs?[- ]rideaux?\b|\bv[ée]randas?\b|"
     r"\bimpostes?\b|\bvolets?\b|\bstores?\b|\bBSO\b|brise[- ]?soleil|\bportails?\b|"
-    r"\bportillons?\b|\brdc\b|rez[- ]de[- ]chauss[ée]e|\b[ée]tages?\b|\bniveaux?\b|"
+    r"\bportillons?\b|\brdc\b|rez[- ]de[- ]chauss[ée]e|\b[ée]tages?\b|"
     r"\br\s?\+\s?\d|\bfa[çc]ades?\b|\bb[âa]timents?\b|\blogements?\b|parties\s+communes|"
     r"\blocaux\b|\bhalls?\b|\bsous[- ]sol\b|\bcombles?\b|\bescaliers?\b|\bpignons?\b",
     _I,
