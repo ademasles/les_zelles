@@ -1358,6 +1358,26 @@ def test_a_door_s_leaves_are_its_opening_type() -> None:
         assert not leaves(body), body
 
 
+def test_accessibility_reads_force_marking_and_threshold_profiles() -> None:
+    def access(body: str) -> set[str]:
+        return _values(_extract(body), F.ACCESSIBILITY)
+
+    assert access("Ferme-porte réglé, force de fermeture limitée à 50 N.") == {
+        "force de fermeture limitée à 50 N"
+    }
+    assert access("Les portes vitrées recevront des bandes de repérage contrastées.") == {
+        "bandes de repérage contrastées"
+    }
+    assert access("Vitrophanie sur les portes vitrées, à hauteur de vue.") == {
+        "Vitrophanie sur les portes vitrées, à hauteur de vue"
+    }
+    assert access("Profilé de seuil plat en aluminium, ressaut de 2 cm au plus.") == {
+        "Profilé de seuil plat en aluminium"
+    }
+    assert access("Poignées placées à 1,10 ml du sol fini.") == {"Poignées placées à 1,10 ml"}
+    assert not access("Paumelles, effort d'arrachement de 80 daN.")
+
+
 def test_a_parts_material_is_not_the_frames_nor_the_finish() -> None:
     text = "Porte du bureau : ferme-porte à bras en aluminium, seuil en aluminium anodisé."
     assert not _values(_extract(text), F.FRAME_MATERIAL)

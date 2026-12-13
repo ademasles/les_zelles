@@ -147,8 +147,9 @@ RULES: list[Rule] = [
     Rule(
         F.ACCESSIBILITY,
         re.compile(
-            r"\bPMR\b[^.;\n]{0,60}|\bseuil[^.;,\n]{0,60}|\beffort de man(?:œ|oe)uvre[^.;,\n]{0,40}"
-            r"|\b(?:hauteur|poignées?|organes?\s+de\s+man(?:œ|oe)uvre|commandes?|man(?:œ|oe)uvres?)\b[^.;\n]{0,50}?\b[01][.,]\d{2}\s*m\b(?:\s*(?:et|à|-)\s*[01][.,]\d{2}\s*m\b)?",
+            r"\bPMR\b[^.;\n]{0,60}|\b(?:profilés?\s+(?:de\s+)?)?seuil[^.;,\n]{0,60}"
+            r"|\beffort de man(?:œ|oe)uvre[^.;,\n]{0,40}"
+            r"|\b(?:hauteur|poignées?|organes?\s+de\s+man(?:œ|oe)uvre|commandes?|man(?:œ|oe)uvres?)\b[^.;\n]{0,50}?\b[01][.,]\d{2}\s*ml?\b(?:\s*(?:et|à|-)\s*[01][.,]\d{2}\s*ml?\b)?",
             _I,
         ),
         0.65,
@@ -164,5 +165,19 @@ RULES: list[Rule] = [
         ),
         0.65,
         context_requires=re.compile(r"accès|handicap|PMR|passage|seuil", _I),
+    ),
+    Rule(  # a door's closing force, and the marking of glazed doors for the partially sighted
+        F.ACCESSIBILITY,
+        re.compile(
+            r"\b(?:efforts?|forces?)\s+(?:de\s+(?:fermeture|ouverture|poussée|tirage)|d['’]ouverture"
+            r"|limitée?s?|maximale?s?)\b[^.;:\n]{0,30}?\b\d{1,3}\s*N\b"
+            r"|\b(?:bandes?|bandeaux?)\s+(?:de\s+)?(?:visualisation|repérage|signalisation|vigilance)\b"
+            r"[^.;\n]{0,60}|\b(?:bandes?|bandeaux?|éléments?)\s+(?:visuels?\s+)?contrastée?s?\b[^.;\n]{0,60}"
+            r"|\bvitrophanies?\b[^.;\n]{0,60}|\b(?:marquages?|repérages?)\s+(?:visuels?\s+)?des\s+"
+            r"(?:vitrages?|parois\s+vitrées|portes?\s+vitrées|surfaces?\s+vitrées)\b[^.;\n]{0,60}",
+            _I,
+        ),
+        0.6,
+        excludes=re.compile(r"\b(?:NF\s+)?EN\s?\d{4,5}\b", _I),  # a standard's title
     ),
 ]

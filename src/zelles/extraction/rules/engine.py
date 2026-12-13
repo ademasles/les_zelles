@@ -155,6 +155,7 @@ def _slot_word(value: str) -> str:
     return f"{head} {qualifier}".strip()
 
 
+_THRESHOLD = re.compile(r"(?:profilés?\s+(?:de\s+)?)?seuil")  # a match's start, lowercased
 _ACCESS_CONTEXT = re.compile(
     r"\bPMR\b|handicap|accessib|mobilité\s+réduite|\d\s*cm\b|ressaut|plan\s+incliné", _I
 )
@@ -263,7 +264,7 @@ def _keep(
     # a threshold is an accessibility item only in a PMR context
     return not (
         rule.field == F.ACCESSIBILITY
-        and word.startswith("seuil")
+        and _THRESHOLD.match(word) is not None
         and not _ACCESS_CONTEXT.search(f"{sentence} {headings}")
     )
 
