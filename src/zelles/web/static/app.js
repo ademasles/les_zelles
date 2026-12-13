@@ -187,11 +187,25 @@ function recapLine(v, c, r, i) {
     <span class="text">${v.inherited ? "↑ " : ""}${esc(v.value)}${page}</span><span class="acts">${acts}</span></div>`;
 }
 
-function checkLine(v, c, r, i) {
+function checkLine(v, c, r, i, items = 0) {
   const page = v.page == null ? "" : ` <span class="muted small">p. ${v.page}</span>`;
-  const hint = `To check: ${v.check || "its rule is often wrong"}.${v.quote ? ` ${v.quote}` : ""}`;
+  const them = `${items} item${items > 1 ? "s" : ""}`;
+  const on = items ? ` <span class="muted small">· ${them}</span>` : "";
+  const hint = `To check: ${v.check || "its rule is often wrong"}.`
+    + (items ? ` Taking it takes it on the ${them} that inherit it.` : "") + (v.quote ? ` ${v.quote}` : "");
   return `<div class="line check" data-c="${c}" data-r="${r}" data-i="${i}" title="${esc(hint)}">
-    <span class="text">? ${v.inherited ? "↑ " : ""}${esc(v.value)}${page}</span><span class="acts"><button class="act" data-a="take" title="Take it into the recap">✓</button></span></div>`;
+    <span class="text">? ${v.inherited ? "↑ " : ""}${esc(v.value)}${page}${on}</span><span class="acts"><button class="act" data-a="take" title="Take it into the recap">✓</button></span></div>`;
+}
+
+// A general clause to check is offered once, in the general clauses, with the number of items
+// it binds: its copies on those items stay hidden, and taking it there takes it on them.
+function checkLines(cols) {
+  const same = (a, b) => a.field === b.field && a.value === b.value;
+  const general = cols.filter((col) => col.kind == null).flatMap((col) => (col.to_check || []).flat());
+  const copy = (col, v) => col.kind != null && v.inherited && general.some((g) => same(g, v));
+  const items = (v) => cols.filter((col) => (col.to_check || []).some((cell) => cell.some((w) => copy(col, w) && same(w, v)))).length;
+  return (col, c, r) => (col.to_check?.[r] || [])
+    .map((v, i) => (copy(col, v) ? "" : checkLine(v, c, r, i, col.kind == null ? items(v) : 0))).join("");
 }
 
 function renderRecap() {
@@ -202,11 +216,12 @@ function renderRecap() {
     + ` · ${counts.edited} corrected · ${counts.removed} removed · ${counts.added} added${check}${time}`
     + (unmatched ? ` · ${unmatched} earlier changes name lines the draft no longer shows` : "");
   const cols = recap.columns;
+  const offered = checkLines(cols);
   let r = 0;
   const body = recap.template.sections.map((section) => `
     <tr class="section"><th class="rowhead">${esc(section.title)}</th><td colspan="${cols.length}"></td></tr>
     ${section.rows.map((row) => { const at = r++; return `<tr><th class="rowhead">${esc(row.label)}</th>${cols.map((col, c) => `
-      <td>${col.cells[at].map((v, i) => recapLine(v, c, at, i)).join("")}${(col.to_check?.[at] || []).map((v, i) => checkLine(v, c, at, i)).join("")}<button class="add" data-c="${c}" data-r="${at}" title="Add a line">+</button></td>`).join("")}</tr>`; }).join("")}`).join("");
+      <td>${col.cells[at].map((v, i) => recapLine(v, c, at, i)).join("")}${offered(col, c, at)}<button class="add" data-c="${c}" data-r="${at}" title="Add a line">+</button></td>`).join("")}</tr>`; }).join("")}`).join("");
   $("recap").innerHTML = `<table class="recap"><thead><tr><th class="rowhead"></th>${cols.map((col) => `
     <th>${esc(col.title)}${col.codes.length ? `<div class="small muted">${esc(col.codes.join(", "))}</div>` : ""}</th>`).join("")}</tr></thead>
     <tbody>${body}</tbody></table>`;

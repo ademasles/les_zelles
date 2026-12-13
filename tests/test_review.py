@@ -16,7 +16,7 @@ from zelles.extraction.confidence import RuleRecord
 from zelles.extraction.rules import extract_with_rules
 from zelles.ingest.chunking import chunk_document
 from zelles.ingest.parsers import parse_document
-from zelles.recap import GENERAL_COLUMN, Recap, draft_recap, recap_to_xlsx
+from zelles.recap import GENERAL_COLUMN, Recap, draft_recap, offered_once, recap_to_xlsx
 from zelles.review import (
     EXPECTED_DRAFT,
     ITEMS_DRAFT,
@@ -236,6 +236,17 @@ def test_a_general_clause_to_check_is_taken_on_the_items_that_offer_it() -> None
     check = {"uw.1": RuleRecord(predicted=20, correct=5)}
     recap = draft_recap(build_items(sheet, chunks, check=check), filename="cctp.md", check=check)
     general = "Uw ≤ 1,4 W/m2.K"
+    # the clause is offered once, in the general clauses, for the two items it binds; the
+    # window also offers its own Uw, read under its heading
+    once = [(recap.columns[c].title, v.value) for c, _, v in offered_once(recap)]
+    assert once == [(GENERAL_COLUMN, general), (WINDOW, "Uw ≤ 1,3 W/m2.K")]
+    assert all(
+        any(v.value == general and v.inherited for cell in c.to_check for v in cell)
+        for c in recap.columns
+        if c.title in (WINDOW, DOOR)
+    )
+    assert review_recap(recap, []).counts.to_check == 2
+
     take = _change(GENERAL_COLUMN, UW_ROW, F.UW, "add", new_value=general)
     done = review_recap(recap, [take])
     for column in (GENERAL_COLUMN, WINDOW, DOOR):
@@ -243,11 +254,10 @@ def test_a_general_clause_to_check_is_taken_on_the_items_that_offer_it() -> None
     door = next(c for c in done.recap.columns if c.title == DOOR)
     line = next(v for cell in door.cells for v in cell if v.value == general)
     assert line.inherited and line.chunk_id
-    # the window still offers its own Uw, read under its heading
-    assert (done.counts.taken, done.counts.to_check) == (3, 1)
+    assert (done.counts.added, done.counts.taken, done.counts.to_check) == (3, 1, 1)
 
     out = _change(GENERAL_COLUMN, UW_ROW, F.UW, "remove", general)
     back = review_recap(recap, [take, out])
-    assert (back.counts.taken, back.counts.to_check) == (0, 4)
+    assert (back.counts.taken, back.counts.to_check) == (0, 2)
     for column in (GENERAL_COLUMN, WINDOW, DOOR):
         assert (general, "added") not in _lines(back.recap, column, UW_ROW)

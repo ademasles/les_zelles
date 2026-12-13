@@ -430,19 +430,34 @@ def _safe(value: object) -> object:
     return _ILLEGAL_XML.sub("", value) if isinstance(value, str) else value
 
 
-def _offered(recap: Recap) -> list[tuple[str, str, RecapValue]]:
-    """The lines to check, as (column, row, line), column by column.
+def offered_once(recap: Recap) -> list[tuple[int, int, RecapValue]]:
+    """The lines to check the estimator reads, as (column, row, line), column by column.
 
-    A general clause is listed once, in the general clauses: not again on each item.
+    A general clause is offered once, in the general clauses, for all the items it binds:
+    its copies on those items are left out, and taking it there takes it on them. A clause
+    an item inherits from its parent heading is offered on the item itself.
     """
-    rows = recap.template.rows()
-    return [
-        (column.title, row.label, value)
+    general = {
+        (v.field, v.value)
         for column in recap.columns
-        for row, offered in zip(rows, column.to_check, strict=False)
+        if column.title == GENERAL_COLUMN
+        for offered in column.to_check
+        for v in offered
+    }
+    return [
+        (c, r, value)
+        for c, column in enumerate(recap.columns)
+        for r, offered in enumerate(column.to_check)
         for value in offered
-        if not value.inherited
+        if column.title == GENERAL_COLUMN
+        or not (value.inherited and (value.field, value.value) in general)
     ]
+
+
+def _offered(recap: Recap) -> list[tuple[str, str, RecapValue]]:
+    """The lines to check, as (column, row, line): a general clause once."""
+    rows = recap.template.rows()
+    return [(recap.columns[c].title, rows[r].label, v) for c, r, v in offered_once(recap)]
 
 
 def recap_to_xlsx(recap: Recap) -> bytes:

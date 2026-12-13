@@ -109,6 +109,10 @@ class ItemCounts(BaseModel):
     found_to_check: int = Field(
         default=0, description="Key values missing from their item's cells but offered to check."
     )
+    lines_to_check: int = Field(
+        default=0,
+        description="Lines the recap offers to check, on every item: a general clause once.",
+    )
     missed: dict[str, int] = Field(
         default_factory=dict, description="Key values not shown on their own item, by cause."
     )

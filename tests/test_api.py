@@ -192,17 +192,26 @@ def test_lines_to_check_are_offered_and_taken(tmp_path, sample_bytes: bytes) -> 
         assert client.post(f"/api/v1/documents/{doc}/recap/review", json=take).status_code == 201
         reviewed = client.get(f"/api/v1/documents/{doc}/recap").json()
         counts = reviewed["counts"]
-        # a general clause is taken on the items that offer it too
-        assert counts["taken"] >= 1
-        assert counts["to_check"] == draft["counts"]["to_check"] - counts["taken"]
+        # one line taken, even a general clause the items that inherit it take too
+        assert counts["taken"] == 1
+        assert counts["to_check"] == draft["counts"]["to_check"] - 1
         book = client.get(f"/api/v1/documents/{doc}/recap.xlsx").content
         workbook = load_workbook(io.BytesIO(book))
         assert workbook.sheetnames[1] == "To check"
-        once = [
-            v
-            for col in reviewed["recap"]["columns"]
+        columns = reviewed["recap"]["columns"]
+        general = {
+            (v["field"], v["value"])
+            for col in columns
+            if col["kind"] is None
             for cell in col["to_check"]
             for v in cell
-            if not v["inherited"]
+        }
+        once = [
+            v
+            for col in columns
+            for cell in col["to_check"]
+            for v in cell
+            if col["kind"] is None or not (v["inherited"] and (v["field"], v["value"]) in general)
         ]
-        assert workbook["To check"].max_row == len(once) + 1  # each clause once
+        # a general clause once, not again on the items it binds
+        assert workbook["To check"].max_row == len(once) + 1 == counts["to_check"] + 1

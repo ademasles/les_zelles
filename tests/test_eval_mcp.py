@@ -416,6 +416,8 @@ async def test_item_keys_are_scored_and_hashed_apart(settings: Settings, tmp_pat
     golden = ROOT / "evals" / "golden"
     run = await run_eval(golden, settings, save_to=tmp_path / "preds")
     assert run.items is not None and run.items.expected == 3
+    # the recap reads the lines to check of every item, found or not, a general clause once
+    assert run.items.lines_to_check > 0
     assert run.manifest and run.manifest.item_keys_sha256
     assert run.manifest.item_keys_sha256 != run.manifest.keys_sha256
     # saved sheets are scored on items too: the source is parsed again, no model runs

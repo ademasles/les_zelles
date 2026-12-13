@@ -8,9 +8,10 @@ clause also reaches the items that inherit it, so a wrong general value is fixed
 Two measures follow from a review: the share of drafted lines kept as they are (pasteable,
 the recap gate of the roadmap), and the time from the first change to the last. Lines
 offered to check are not drafted lines: one the estimator takes into the recap counts as
-added, and keeps its page and quote. The lines
-that stand after the review are the tender's draft keys, in the answer-key format of
-docs/annotation.md, so a checked review becomes one more keyed tender.
+added, and keeps its page and quote. A general clause offered to check counts once, not
+again on each item it binds. The lines that stand after the review are the tender's draft
+keys, in the answer-key format of docs/annotation.md, so a checked review becomes one more
+keyed tender.
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, computed_field
 
 from zelles.domain.spec import FIELD_CATALOG, Category, SpecField
-from zelles.recap import GENERAL_COLUMN, Recap, RecapColumn, RecapValue
+from zelles.recap import GENERAL_COLUMN, Recap, RecapColumn, RecapValue, offered_once
 from zelles.retrieval.text import comparable
 
 Change = Literal["edit", "remove", "restore", "add"]
@@ -58,9 +59,12 @@ class ReviewCounts(BaseModel):
     removed: int = 0
     added: int = 0
     taken: int = Field(
-        default=0, description="Lines to check the estimator took into the recap (also added)."
+        default=0,
+        description="Lines to check the estimator took into the recap (also added), each once.",
     )
-    to_check: int = Field(default=0, description="Lines to check left out of the recap.")
+    to_check: int = Field(
+        default=0, description="Lines to check left out of the recap: a general clause once."
+    )
 
     @computed_field  # type: ignore[prop-decorator]
     @property
@@ -204,6 +208,21 @@ def _taken(value: RecapValue, offered: list[RecapValue]) -> RecapValue | None:
     return None
 
 
+def _taken_once(columns: Sequence[RecapColumn]) -> int:
+    """Lines to check taken into the recap: a general clause once, not again on its items."""
+    taken = [
+        (column.title == GENERAL_COLUMN, v)
+        for column in columns
+        for cell in column.cells
+        for v in cell
+        if v.check is not None and v.review == "added"
+    ]
+    general = {(v.field, v.value) for in_general, v in taken if in_general}
+    return sum(
+        in_general or not (v.inherited and (v.field, v.value) in general) for in_general, v in taken
+    )
+
+
 def review_recap(recap: Recap, changes: Sequence[ReviewAction]) -> ReviewedRecap:
     """Replay the estimator's changes, in order, on a drafted recap.
 
@@ -246,9 +265,7 @@ def review_recap(recap: Recap, changes: Sequence[ReviewAction]) -> ReviewedRecap
                 value = _shown(line)
                 if value.review == "added" and (taken := _taken(value, left)) is not None:
                     value = taken
-                    counts.taken += 1
                 shown[-1].append(value)
-        counts.to_check += sum(len(left) for left in offered)
         for value in (v for cell in shown for v in cell):
             if value.review == "added":
                 counts.added += 1
@@ -261,10 +278,13 @@ def review_recap(recap: Recap, changes: Sequence[ReviewAction]) -> ReviewedRecap
             else:
                 counts.removed += 1
         columns.append(column.model_copy(update={"cells": shown, "to_check": offered}))
+    reviewed = recap.model_copy(update={"columns": columns})
+    counts.to_check = len(offered_once(reviewed))
+    counts.taken = _taken_once(columns)
     times = [c.at for c in changes if c.at is not None]
     minutes = (max(times) - min(times)).total_seconds() / 60 if times else None
     return ReviewedRecap(
-        recap=recap.model_copy(update={"columns": columns}),
+        recap=reviewed,
         counts=counts,
         minutes=minutes,
         unmatched=unmatched,

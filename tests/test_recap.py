@@ -15,11 +15,13 @@ from zelles.ingest.chunking import chunk_document
 from zelles.ingest.parsers import parse_document
 from zelles.recap import (
     DEFAULT_TEMPLATE,
+    GENERAL_COLUMN,
     RecapRow,
     RecapSection,
     RecapTemplate,
     RecapValue,
     draft_recap,
+    offered_once,
     recap_to_xlsx,
 )
 
@@ -336,6 +338,40 @@ def test_lines_of_rules_often_wrong_are_offered_to_check_not_shown() -> None:
     ]
     shown = [c.value for row in wb["Recap"].iter_rows(min_row=3) for c in row]
     assert not any("serrure" in v for v in shown if isinstance(v, str))
+
+
+def test_a_general_clause_to_check_is_read_once_a_parent_headings_on_each_item() -> None:
+    cctp = (
+        "# 2 Menuiseries extérieures\n\n"
+        "## 2.1 Généralités\n\n"
+        "Toutes les menuiseries auront un coefficient Uw ≤ 1,4 W/m².K.\n\n"
+        "## 2.2 Fenêtres\n\n"
+        "Les fenêtres de ce chapitre seront en aluminium laqué.\n\n"
+        "### 2.2.1 Fenêtre F1\n\n"
+        "Fenêtre ouvrant à la française.\n\n"
+        "### 2.2.2 Fenêtre F2\n\n"
+        "Fenêtre oscillo-battante, Uw ≤ 1,3 W/m².K.\n"
+    )
+    document, _ = parse_document(cctp.encode(), "cctp.md")
+    chunks = chunk_document(document)
+    sheet = SpecSheet(
+        document_id="d", filename="cctp.md", model="rules", requirements=extract_with_rules(chunks)
+    )
+    check = {"frame_material.1": WEAK, "uw.1": WEAK}
+    recap = draft_recap(build_items(sheet, chunks, check=check), filename="cctp.md", check=check)
+    f1, f2 = "2.2.1 Fenêtre F1", "2.2.2 Fenêtre F2"
+    # both windows would inherit the general Uw: it is read once, in the general clauses;
+    # the material stated under their parent heading is offered on each window
+    once = [(recap.columns[c].title, v.value, v.inherited) for c, _, v in offered_once(recap)]
+    assert once == [
+        (GENERAL_COLUMN, "Uw ≤ 1,4 W/m2.K", False),
+        (f1, "Aluminium", True),
+        (f2, "Aluminium", True),
+        (f2, "Uw ≤ 1,3 W/m2.K", False),
+    ]
+    listed = load_workbook(io.BytesIO(recap_to_xlsx(recap)))["To check"]
+    rows = [(r[0], r[2], r[4]) for r in listed.iter_rows(min_row=2, values_only=True)]
+    assert rows == [(column, value, "yes" if up else None) for column, value, up in once]
 
 
 def test_a_line_to_check_the_cell_already_says_is_not_offered() -> None:

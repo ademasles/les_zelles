@@ -11,7 +11,8 @@ wrong item is a miss on one item and an extra on the other. Each miss and each
 extra is then given its cause, so that a fix goes to the largest one.
 
 Values of rules that are often wrong are offered to check, not shown: they count
-apart, with the key values they would have found.
+apart, with the key values they would have found, and so do the lines the estimator
+reads to check them (a general clause once, for all the items it binds).
 """
 
 from __future__ import annotations
@@ -36,7 +37,7 @@ from zelles.evaluation.harness import (
 )
 from zelles.extraction.confidence import rules_to_check
 from zelles.pipeline import read_chunks
-from zelles.recap import item_book
+from zelles.recap import draft_recap, item_book, offered_once
 from zelles.retrieval.text import comparable
 
 ITEMS_FILE = "items.json"
@@ -211,4 +212,7 @@ def case_items(
     if chunks is None:
         chunks = read_chunks(source.read_bytes(), source.name, settings)
     check = rules_to_check(settings.recap_check_below)
-    return score_items(item_book(sheet, chunks, check), keys, read=sheet.requirements)
+    book = item_book(sheet, chunks, check)
+    counts = score_items(book, keys, read=sheet.requirements)
+    counts.lines_to_check = len(offered_once(draft_recap(book, filename=source.name, check=check)))
+    return counts
