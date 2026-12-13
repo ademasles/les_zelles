@@ -22,15 +22,27 @@ _SHUTTER_NEAR = re.compile(
     r"occultations?|rideaux?\s+métalliques?|\bVR\b",
     _I,
 )
+# The sizes of a priced line: "1200 x 1500", "2,40 m x 1,60 m".
+_PAIR = r"\d+(?:[.,]\d+)?\s*(?:m\s*)?[xX×]\s*\d+"
+# Where a shutter's description ends: its sentence's verb, or a dash before another item
+# ("stores vénitiens - Pose en applique").
+_SHUTTER_END = r"\s+(?:ne\s+)?(?:seront|sera|devront|devra|doivent|doit)\b|\s+[-–]\s"
 # One character of a shutter's description, up to its maker or model ("stores vénitiens
 # … de chez X modèle Y" gives the type, the maker and the model apart), or the sizes and
 # total of a priced line.
-_MAKER_STOP = r"(?:(?!\s+(?:de\s+chez|modèle|\d+\s*[xX×]\s*\d|(?-i:Ens|Total))\b)[^.;,\n])"
+_MAKER_STOP = (
+    rf"(?:(?!\s+(?:de\s+chez|modèle|{_PAIR}|(?-i:Ens|Total))\b"
+    rf"|{_SHUTTER_END})[^.;,\n])"
+)
 # One character of a shutter part's description, up to the next part or clause.
 _SH = (
-    r"(?:(?!\s+(?:avec|et|ou|pour|permettant|située?s?|suivant|selon|compris|seront|sera)\b)"
-    r"(?:[^.;,\n]|(?<=\d)[.,](?=\d)))"
+    r"(?:(?!\s+(?:avec|et|ou|pour|permettant|située?s?|suivant|selon|compris)\b"
+    rf"|{_SHUTTER_END})(?:[^.;,\n]|(?<=\d)[.,](?=\d)))"
 )
+# A size on a priced line: "2,40 x 1,60", "1200 mm", "4 m".
+_SIZE = r"\d+(?:[.,]\d+)?\s*(?:[xX×]|(?:mm|cm|m)\b)"
+# One character of a run of persiennes or hinged shutters, up to its sentence's verb.
+_RUN = rf"(?:(?!{_SHUTTER_END})[^.;\n])"
 # The inlets themselves, and what the lot does with them: supplied, fitted, slotted for.
 _INLET = r"(?:grilles?\s+d['’]\s*)?entr[ée]es?\s+d['’]\s*air"
 _INLET_SUBJECT = re.compile(rf"{_INLET}|grilles?\s+de\s+ventilation|bouches?\s+d['’]\s*air", _I)
@@ -50,7 +62,8 @@ RULES: list[Rule] = [
         re.compile(
             r"\bvolets?\s+roulants?(?:(?![,\s]+(?:seront\s+munis|devr(?:a|ont)|choisis|ne|le\s+cas)\b)[^.;\n]){0,90}"
             rf"|\bstores?\s+(?:intérieurs?|extérieurs?|occultants?|vénitiens?|bannes?|à\s+projection|à\s+descente\s+verticale|à\s+l'italienne|enrouleurs?|enroulables?|de\s+toiture|screens?){_MAKER_STOP}{{0,40}}"
-            r"|\bmanivelles?(?:\s+(?:amovibles?|de\s+secours|décrochables?|coudées?))?\b|\bpersiennes?\b[^.;\n]{0,80}|\bvolets?\s+battants?[^.;\n]{0,60}|\bBSO\b"
+            r"|\bmanivelles?(?:\s+(?:amovibles?|de\s+secours|décrochables?|coudées?))?\b"
+            rf"|\bpersiennes?\b{_RUN}{{0,80}}|\bvolets?\s+battants?{_RUN}{{0,60}}|\bBSO\b"
             rf"|\bbrises?[- ]soleils?{_MAKER_STOP}{{0,40}}|\brideaux?\s+métalliques?{_MAKER_STOP}{{0,60}}"
             r"|\bcoffre\s+(?![-–]|afin\b|de\s+serrure|avec\s+cylindre|en\s+tôle)[^.;,\n]{2,40}",
             _I,
@@ -62,7 +75,7 @@ RULES: list[Rule] = [
         F.SHUTTERS,
         re.compile(
             r"\b(?:monoblocs?|blocs?[- ]baies?|coffres?\s+(?:tunnels?|demi[- ]linteaux?)|"
-            r"treuils?|sangles?|tringles?|motoris[ée]e?s?|radio|filaires?)\b",
+            r"treuils?|sangles?|tringles?|motoris[ée]e?s?|filaires?)\b",
             _I,
         ),
         0.6,
@@ -218,6 +231,7 @@ RULES: list[Rule] = [
             rf"asynchrones?|silencieux|intégrée?s?|(?:de\s+)?(?:type|marque)\b){_SH}{{0,40}}"
             r"|\baxes?\s+d['’]enroulement\s+motoris\w*"
             rf"|\blames?\s+(?:de\s+\d+\s*mm|à\s+double\s+paroi|pleines?|orientables?|agrafées?|"
+            r"rigides?|souples?|ajourées?|perforées?|isolées?|thermolaquées?|laquées?|"
             rf"(?:en\s+)?(?:alu\w*|acier|PVC|bois)\b){_SH}{{0,40}}"
             rf"|\bcaissons?\s+(?:de\s+volets?\s+roulants?\s+)?(?:R\s*=|isolés?|PVC|alu\w*|monoblocs?|"
             rf"tunnels?|demi[- ]linteaux?|intégrés?){_SH}{{0,40}}"
@@ -253,8 +267,11 @@ RULES: list[Rule] = [
         F.SHUTTERS,
         re.compile(
             r"\A[^\n]*?\b((?:stores?|rideaux?\s+métalliques?|brises?[- ]soleils?|persiennes?)"
-            r"\s+(?!(?:et|ou|y|compris|avec|pour|de\s+la|des|du)\b)"
-            r"(?:(?!\s+(?:et|ou|y\s+compris|compris|avec|pour)\b)[^,;:(\n]){2,50})",
+            # the kind is a word on the heading line, not a priced line's size or quantity
+            # ("Store 2,40 x 1,60 Ens")
+            rf"[^\S\n]+(?!(?:et|ou|y|compris|avec|pour|de\s+la|des|du)\b|{_SIZE}|(?-i:Ens|Total)\b)"
+            rf"(?:(?!\s+(?:et|ou|y\s+compris|compris|avec|pour)\b|\s+{_SIZE}|\s+(?-i:Ens|Total)\b)"
+            r"[^,;:(\n]){2,50})",
             _I,
         ),
         0.6,

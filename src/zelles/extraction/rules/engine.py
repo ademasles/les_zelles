@@ -108,6 +108,12 @@ _STATEMENT = re.compile(
     r"|devront|devra|doivent|doit|pourront|pourra|porteront|bénéficieront|comprendront)\b",
     _I,
 )
+# A part removed or put back is none to supply: "dépose des volets", "dépose / repose des stores".
+_REMOVED_BEFORE = re.compile(
+    r"\b(?:dépose|repose)s?\s*(?:/\s*(?:dépose|repose)\s*)?"
+    r"(?:(?:de\s+)?(?:l['’]|la|le|les|des|du|d['’])\s*)?(?:(?:anciens?|anciennes?)\s+)?$",
+    _I,
+)
 
 
 # Head words too generic to tell two values apart on their own: "volets battants" and
@@ -229,7 +235,9 @@ def _keep(
         return False  # the accessibility note on handle height, not a handle spec
     if rule.field == F.HARDWARE and _STATEMENT.search(match.group(0)):
         return False
-    if rule.field in _PART_FIELDS and _EXISTING.search(match.group(0)):
+    if rule.field in _PART_FIELDS and (
+        _EXISTING.search(match.group(0)) or _REMOVED_BEFORE.search(before)
+    ):
         return False  # a part already there is none to supply: "repose des stores existants"
     # a threshold is an accessibility item only in a PMR context
     return not (
