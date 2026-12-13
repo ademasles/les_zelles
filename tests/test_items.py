@@ -942,3 +942,23 @@ def test_a_family_chapter_after_the_items_over_its_blind_is_one_more_item() -> N
     ]
     assert F.COLOR not in items["5.3.1 Brise-soleil orientable"].values
 
+
+def test_the_frames_colour_and_lacquer_bind_no_blind_or_gate() -> None:
+    items = _items(
+        "# 6 Menuiseries extérieures\n\n"
+        "## 6.0 Généralités\n\n"
+        "Les menuiseries seront thermolaquées, teinte RAL 7016.\n\n"
+        "Les volets seront de teinte RAL 9010.\n\n"
+        "## 6.1 Fenêtres du séjour\n\n"
+        "Fenêtres en aluminium à un vantail.\n\n"
+        "## 6.2 Volets roulants du séjour\n\n"
+        "Volets roulants à lames aluminium.\n\n"
+        "## 6.3 Portail d'entrée\n\n"
+        "Portail coulissant en acier.\n"
+    )
+    window = items["6.1 Fenêtres du séjour"]
+    assert F.FINISH in window.values and _shown(window, F.COLOR) == ["RAL 7016"]
+    shutter = items["6.2 Volets roulants du séjour"]
+    assert F.FINISH not in shutter.values and _shown(shutter, F.COLOR) == ["RAL 9010"]
+    gate = items["6.3 Portail d'entrée"]
+    assert F.FINISH not in gate.values and F.COLOR not in gate.values

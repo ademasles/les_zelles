@@ -901,6 +901,33 @@ def _is_solid(heading: str, texts: list[str]) -> bool:
     return False
 
 
+# The products a colour or finish clause can be said of: the joinery, its sun
+# protection, a gate.
+_PRODUCTS = {
+    "joinery": re.compile(
+        r"menuiseries?|ch[âa]ssis|fen[êe]tres?|\bportes?\b|profil[ée]s?|dormants?|ouvrants?|"
+        r"murs?[- ]rideaux?",
+        _I,
+    ),
+    "sun": re.compile(
+        r"\bvolets?\b|\bstores?\b|\bcoffres?\b|\btabliers?\b|brise[- ]?soleil|\bBSO\b|"
+        r"persiennes?|(?<!mur[- ])(?<!murs[- ])\brideaux?\b",
+        _I,
+    ),
+    "gate": _GATE,
+}
+
+
+def _said_of_others(req: Requirement, own: str) -> bool:
+    """Whether a colour or finish clause names products, none of them the item's own:
+    "les menuiseries seront thermolaquées" is no blind's, "volets RAL 9010" no window's."""
+    if req.field not in (F.COLOR, F.FINISH):
+        return False
+    said = req.citation.quote if req.citation and req.citation.quote else req.value
+    named = {name for name, pattern in _PRODUCTS.items() if pattern.search(said)}
+    return bool(named) and own not in named
+
+
 def _fits(
     kind: ItemKind,
     req: Requirement,
@@ -912,6 +939,9 @@ def _fits(
     door_leaf: bool = False,
 ) -> bool:
     """Whether a general clause can describe an item of this kind."""
+    own = "gate" if gate else "sun" if kind is ItemKind.SHUTTER else "joinery"
+    if _said_of_others(req, own):
+        return False
     if gate and req.field not in _GATE_INHERITS:
         return False
     if kind is ItemKind.SHUTTER:
