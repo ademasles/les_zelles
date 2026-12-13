@@ -140,6 +140,29 @@ def _req(field: SpecField, value: str, quote: str, *also: str) -> Requirement:
         (F.FRAME_MATERIAL, "acier", "Les portes pour les locaux techniques en acier.", None, []),
         (
             F.SAFETY_GLAZING,
+            "vitrage feuilleté 44.2",
+            "Allèges pleines (1 m pour les logements, 1,10 m pour les parties communes) :"
+            " vitrage feuilleté 44.2.",
+            None,
+            [],
+        ),
+        (
+            F.SAFETY_GLAZING,
+            "vitrage feuilleté 44.2",
+            "hauteurs de 1,10 m pour les parties communes) : vitrage feuilleté 44.2.",
+            None,
+            [],
+        ),
+        (
+            F.STANDARDS,
+            "NF P 20-501",
+            "Pour les fenêtres, les essais suivront la NF P 20-501.",
+            None,
+            [],
+        ),
+        (F.STANDARDS, "DTU 36.5", "Pose selon le DTU 36.5 pour les fenêtres.", None, []),
+        (
+            F.SAFETY_GLAZING,
             "Vitrage feuilleté 44.2",
             "Pour le calcul des charges, le remplissage sera un vitrage feuilleté 44.2.",
             None,

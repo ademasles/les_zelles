@@ -77,6 +77,9 @@ _FIRE = re.compile(
     r"r[ée]sistance\s+au\s+feu",
     _I,
 )
+# A standard, a certification or a rule says what it covers: a "pour …" clause beside it
+# ("essais pour l'agrément des fenêtres") labels nothing.
+_CITED = frozenset({SpecField.STANDARDS, SpecField.CERTIFICATIONS, SpecField.REGULATION})
 # The kinds of joinery a label can bind a value to.
 _KINDS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("french_window", re.compile(r"\bportes?[- ]fen[êe]tres?\b", _I)),
@@ -96,7 +99,11 @@ def qualifiers(req: Requirement) -> list[Qualifier | None]:
     nothing, which makes the value everyone's."""
     first = [req.citation.quote] if req.citation and req.citation.quote else []
     zones = req.field is SpecField.SAFETY_GLAZING
-    return [_qualifier(quote, req.value, zones=zones) for quote in [*first, *req.also_quoted]]
+    clauses = req.field not in _CITED
+    return [
+        _qualifier(quote, req.value, zones=zones, clauses=clauses)
+        for quote in [*first, *req.also_quoted]
+    ]
 
 
 def label(req: Requirement) -> str | None:
@@ -141,7 +148,9 @@ def names_fire(text: str) -> bool:
     return bool(_FIRE.search(text))
 
 
-def _qualifier(quote: str, value: str, *, zones: bool = False) -> Qualifier | None:
+def _qualifier(
+    quote: str, value: str, *, zones: bool = False, clauses: bool = True
+) -> Qualifier | None:
     if bullet := _BULLET.match(quote):
         line = quote[bullet.end() :].split("\n", 1)[0]
         head, colon, rest = line.partition(":")
@@ -150,7 +159,7 @@ def _qualifier(quote: str, value: str, *, zones: bool = False) -> Qualifier | No
         lead = _lead(line)
         if lead and _names(lead, words=6) and not _says(lead, value):
             return Qualifier(lead, binds=True)
-    at = quote.lower().find(value.lower()) if value else -1
+    at = quote.lower().find(value.lower()) if value and clauses else -1
     said = _FOR.match(quote, at + len(value)) if at >= 0 else None
     if said is not None and (clause := _for_what(said.group(1))):
         return Qualifier(clause, binds=False)
@@ -176,9 +185,15 @@ def _before(quote: str, at: int) -> str | None:
     """The "pour les …" clause said before a value in its sentence, up to a comma, a colon
     or the verb ("Pour les portes des halls, le vitrage sera …"), or up to a bracket the
     value is in. None when the words between it and the value name another kind of
-    joinery or place ("Pour les portes : A*2 …, fenêtres : A*3 …")."""
+    joinery or place ("Pour les portes : A*2 …, fenêtres : A*3 …"). A clause in brackets
+    closed before the value is an aside: "allèges (1 m pour les logements) : …"."""
     start = max((stop.end() for stop in _STOP.finditer(quote, 0, at)), default=0)
-    heads = list(_FOR_HEAD.finditer(quote, start, at))
+    asides = _asides(quote, start, at)
+    heads = [
+        head
+        for head in _FOR_HEAD.finditer(quote, start, at)
+        if not any(opened < head.start() < closed for opened, closed in asides)
+    ]
     if not heads:
         return None
     rest = quote[heads[-1].start() : at]
@@ -192,6 +207,19 @@ def _before(quote: str, at: int) -> str | None:
         return None
     clause = _for_what(rest[:end].rstrip(" ,:;-–—([").strip())
     return f"{clause[0].lower()}{clause[1:]}" if clause else None
+
+
+def _asides(text: str, start: int, end: int) -> list[tuple[int, int]]:
+    """Where the brackets closed between start and end open and close; one closed with no
+    opening there was opened before start."""
+    asides: list[tuple[int, int]] = []
+    opened: list[int] = []
+    for i in range(start, end):
+        if text[i] in "([":
+            opened.append(i)
+        elif text[i] in ")]":
+            asides.append((opened.pop() if opened else start - 1, i))
+    return asides
 
 
 def _lead(line: str) -> str | None:
