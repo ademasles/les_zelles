@@ -1114,10 +1114,8 @@ def _inherit(
         chapter = _chapter(place.path(req), req.scope, above_items)
         if path and chapter and path[: len(chapter)] != chapter:
             continue  # a general clause of another chapter or lot
-        if not same_material(_materials([req.scope or ""]), material):
-            continue  # "Menuiseries bois" clauses do not bind an aluminium door
-        if field == F.FRAME_MATERIAL and not same_material(_materials([req.value]), material):
-            continue  # the lot's "PVC" is not the frame of "3.2 Fenêtres aluminium"
+        if not _material_fits(req, item, material, text):
+            continue
         bound.append((req, len(chapter), None))
     if item.kind is ItemKind.DOOR and not fire and not gate:
         bound = _unrated(bound)
@@ -1141,6 +1139,52 @@ def _inherit(
         into.setdefault(req.field, []).append(
             ItemValue(requirement=req, inherited=True, label=label, held_for=held_for)
         )
+
+
+def _material_fits(req: Requirement, item: JoineryItem, material: set[str], text: str) -> bool:
+    """Whether a general clause can be said of an item of this material: "Menuiseries bois"
+    clauses do not bind an aluminium door, the lot's "PVC" is not the frame of "3.2
+    Fenêtres aluminium", "Les bois seront du chêne" is no fabric blind's."""
+    if not same_material(_materials([req.scope or ""]), material):
+        return False
+    if req.field == F.FRAME_MATERIAL and not same_material(_materials([req.value]), material):
+        return False
+    return not _wood_only(req) or _wooden(item, material, text)
+
+
+# Wood or a wood species, which a colour or finish clause names for wood joinery alone:
+# "Les bois utilisés seront du chêne" ...
+_WOOD = re.compile(
+    r"\bbois\b|\bch[êe]nes?\b|\bpins?\b|\bsapins?\b|\bm[ée]l[èe]zes?\b|\bdouglas\b|"
+    r"\b[ée]pic[ée]as?\b|\bh[êe]tres?\b|\bfr[êe]nes?\b|\bm[ée]rantis?\b|\bmoabis?\b|"
+    r"\birokos?\b|\bsipos?\b|\bniangons?\b|\bmovinguis?\b|\bokoum[ée]s?\b|\bred\s+cedar\b|"
+    r"\beucalyptus\b|\blamell[ée][- ]coll[ée]s?\b",
+    _I,
+)
+# ... unless the wood is a look on another material: "plaxé chêne doré", "aspect bois"
+_WOOD_LOOK = re.compile(
+    r"plax|\bfilms?\b|\bd[ée]cors?\b|\baspects?\b|\bimitations?\b|\bton\s+bois\b|\bfa[çc]on\b",
+    _I,
+)
+
+
+def _wood_only(req: Requirement) -> bool:
+    """Whether a colour or finish clause is said of wood alone: it names wood or a wood
+    species, no other material and no wood look."""
+    if req.field not in (F.COLOR, F.FINISH):
+        return False
+    said = req.citation.quote if req.citation and req.citation.quote else req.value
+    return (
+        bool(_WOOD.search(said)) and not _WOOD_LOOK.search(said) and _materials([said]) <= {"boi"}
+    )
+
+
+def _wooden(item: JoineryItem, material: set[str], text: str) -> bool:
+    """Whether an item can be of wood: a shutter or blind whose own text names wood, any
+    other item whose material is wood or not known."""
+    if item.kind is ItemKind.SHUTTER:
+        return bool(_WOOD.search(f"{item.name}\n{text}"))
+    return not material or bool(material & {"boi", "mix"})
 
 
 def _unrated(

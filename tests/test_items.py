@@ -1195,3 +1195,26 @@ def test_a_steel_door_naming_no_glass_is_offered_the_windows_glazing() -> None:
         assert held.held_for == "the steel door's own text names no glass"
     for door in (hall, office):
         assert F.GLAZING_COMPOSITION in door.values, door.name
+
+
+def test_a_wood_species_binds_the_wood_items_only() -> None:
+    items = _items(
+        "# 2 Menuiseries extérieures\n\n"
+        "## 2.1 Généralités\n\n"
+        "Les bois utilisés seront du mélèze de premier choix.\n\n"
+        "Teinte RAL 7016.\n\n"
+        "## 2.2 Fenêtres du séjour\n\nFenêtres en bois à deux vantaux.\n\n"
+        "## 2.3 Stores des chambres\n\nStores en toile, manœuvre par treuil.\n\n"
+        "## 2.4 Fenêtres de la cuisine\n\nFenêtres en aluminium.\n\n"
+        "## 2.5 Châssis du hall\n\nChâssis fixe.\n\n"  # its material is not known
+        "## 2.6 Volets du rez-de-chaussée\n\nVolets battants en bois.\n"
+    )
+    finishes = {name: _shown(item, F.FINISH) for name, item in items.items()}
+    assert finishes == {
+        "2.2 Fenêtres du séjour": ["mélèze"],
+        "2.3 Stores des chambres": [],
+        "2.4 Fenêtres de la cuisine": [],
+        "2.5 Châssis du hall": ["mélèze"],
+        "2.6 Volets du rez-de-chaussée": ["mélèze"],
+    }
+    assert all(_shown(item, F.COLOR) == ["RAL 7016"] for item in items.values())
