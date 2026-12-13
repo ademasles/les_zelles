@@ -15,12 +15,13 @@ regulations bind the whole tender and stay with the general clauses.
 from __future__ import annotations
 
 import re
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Iterator, Sequence
 from enum import StrEnum
 
 from pydantic import BaseModel, Field
 
 from zelles.domain.documents import Chunk
+from zelles.domain.sizes import size_matches
 from zelles.domain.spec import FIELD_CATALOG, Requirement, SpecField, SpecSheet
 
 _I = re.IGNORECASE
@@ -140,6 +141,15 @@ _GLAZING = frozenset(
 )
 _UD = re.compile(r"\bUd\b")
 _UW = re.compile(r"\bUw\b", _I)
+# a size just after these words is a profile's section, not the item's: "tube 40 x 40"
+_SECTION = re.compile(
+    r"\b(?:tubes?|profil\w*|corni[èe]res?|fers?|plats?|sections?|t[ôo]les?|lames?|montants?|"
+    r"traverses?|poteaux?|raidisseurs?|renforts?|parcloses?|(?:couvre-)?joints?)\b"
+    r"[^.;:,]{0,30}$",
+    _I,
+)
+# where a sentence ends, as the rules quote a value: a size is quoted the same way
+_SENTENCE_END = re.compile(r"(?<=[.;!?])(?<!\b[A-Z]\.)\s+(?=[A-ZÀ-Ÿ0-9])|\n")
 
 
 def kind_of(heading: str) -> ItemKind | None:
@@ -172,6 +182,15 @@ class ItemValue(BaseModel):
     )
 
 
+class ItemSize(BaseModel, frozen=True):
+    """A size the CCTP gives an item, width by height in mm, and where it says so."""
+
+    size: str = Field(description="Width x height in mm: '1200 x 1350'.")
+    quote: str = Field(default="", description="The heading or sentence that gives it.")
+    page: int | None = None
+    chunk_id: str | None = None
+
+
 class JoineryItem(BaseModel):
     """One joinery item of the tender and the values that apply to it."""
 
@@ -183,6 +202,10 @@ class JoineryItem(BaseModel):
     kind: ItemKind
     solid: bool = Field(
         default=False, description="A solid door or panel: it takes no glazing clause."
+    )
+    sizes: list[ItemSize] = Field(
+        default_factory=list,
+        description="The sizes its heading gives, else those its own text gives, in order.",
     )
     values: dict[SpecField, list[ItemValue]] = Field(default_factory=dict)
     held: dict[SpecField, list[ItemValue]] = Field(
@@ -378,15 +401,62 @@ def build_items(
 
 
 def _read_texts(items: dict[str, JoineryItem], chunks: Sequence[Chunk]) -> None:
-    """Each item's plan marks from its own text, and whether a door is solid."""
-    texts: dict[str, list[str]] = {}
-    for chunk in chunks:
+    """Each item's plan marks and sizes from its own text, and whether a door is solid."""
+    own: dict[str, list[Chunk]] = {}
+    for chunk in sorted(chunks, key=lambda c: c.index):
         if chunk.scope in items:
             item = items[chunk.scope]
             item.codes = list(dict.fromkeys([*item.codes, *_codes_in(chunk.text)]))
-            texts.setdefault(chunk.scope, []).append(chunk.text)
+            own.setdefault(chunk.scope, []).append(chunk)
     for scope, item in items.items():
-        item.solid = item.kind is ItemKind.DOOR and _is_solid(scope, texts.get(scope, []))
+        texts = [chunk.text for chunk in own.get(scope, [])]
+        item.solid = item.kind is ItemKind.DOOR and _is_solid(scope, texts)
+        item.sizes = _sizes(scope, own.get(scope, []))
+
+
+def _sizes(heading: str, chunks: Sequence[Chunk]) -> list[ItemSize]:
+    """The sizes the heading gives, else those of the item's own text, once each.
+
+    A heading's size is the item's own ("Porte 1800 x 2150"); the text may follow it
+    with its leaves' and transom's.
+    """
+    first = chunks[0] if chunks else None
+    named = [
+        ItemSize(
+            size=size,
+            quote=heading,
+            page=first.page_start if first else None,
+            chunk_id=first.id if first else None,
+        )
+        for size, _ in size_matches(heading)
+    ]
+    found = named or [size for chunk in chunks for size in _text_sizes(chunk)]
+    once: dict[str, ItemSize] = {}
+    for item_size in found:
+        once.setdefault(item_size.size, item_size)
+    return list(once.values())
+
+
+def _text_sizes(chunk: Chunk) -> Iterator[ItemSize]:
+    """The sizes a chunk gives, each quoted by its sentence; not a profile's section."""
+    for size, match in size_matches(chunk.text):
+        start, end = _sentence_at(chunk.text, match.start())
+        if not _SECTION.search(chunk.text[start : match.start()]):
+            yield ItemSize(
+                size=size,
+                quote=chunk.text[start:end].strip(),
+                page=chunk.page_at(match.start()),
+                chunk_id=chunk.id,
+            )
+
+
+def _sentence_at(text: str, pos: int) -> tuple[int, int]:
+    start = 0
+    for end in _SENTENCE_END.finditer(text):
+        if end.start() >= pos:
+            return start, end.start()
+        start = end.end()
+    return start, len(text)
 
 
 def _by_field(reqs: Sequence[Requirement]) -> dict[SpecField, list[Requirement]]:

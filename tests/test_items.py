@@ -381,6 +381,37 @@ def test_an_item_class_replaces_its_parent_class() -> None:
     assert [v.requirement.value for v in p1.values[F.FRAME_MATERIAL]] == ["Aluminium"]
 
 
+def test_an_item_takes_its_heading_s_size_else_those_its_text_gives() -> None:
+    sheet, chunks = _read(
+        "# 3 Menuiseries aluminium\n\n"
+        "## 3.1 Généralités\n\n"
+        "Dimensions des baies : 1200 x 1350 au plus.\n\n"
+        "## 3.2 Porte d'entrée P1 1800 x 2150\n\n"
+        "Porte à deux vantaux de 900 x 2150, imposte vitrée 1800 x 400.\n\n"
+        "## 3.3 Fenêtres F1\n\n"
+        "Dimensions : 1,20 x 1,35 m. Traverse intermédiaire 70 x 50.\n"
+        "Type F1b : 900 x 1350. Rappel : 1,20 x 1,35 m.\n\n"
+        "## 3.4 Châssis fixe\n\n"
+        "Châssis fixe vitré.\n\n"
+        "## 3.5 Volets roulants\n\n"
+        "Volets à lames aluminium, dimensions 1200 x 1350.\n"
+    )
+    door, window, fixed, shutter = build_items(sheet, chunks).items
+    # the heading gives the door's size; its leaves' and transom's follow in the text
+    assert [(s.size, s.quote) for s in door.sizes] == [
+        ("1800 x 2150", "3.2 Porte d'entrée P1 1800 x 2150")
+    ]
+    # a profile's section is no size, and a size said twice is listed once
+    assert [(s.size, s.quote) for s in window.sizes] == [
+        ("1200 x 1350", "Dimensions : 1,20 x 1,35 m."),
+        ("900 x 1350", "Type F1b : 900 x 1350."),
+    ]
+    assert all(s.chunk_id for s in [*door.sizes, *window.sizes])
+    assert fixed.sizes == []
+    # past a comma, the slats' words no longer say whose size it is
+    assert [s.size for s in shutter.sizes] == ["1200 x 1350"]
+
+
 def test_a_solid_door_takes_no_glazing_clause() -> None:
     sheet, chunks = _read(
         "# 3 Menuiseries aluminium\n\n"
