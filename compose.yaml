@@ -4,7 +4,8 @@ services:
   app:
     build: .
     image: les-zelles:latest
-    ports: ["8000:8000"]
+    # this machine only; serve a team through an HTTPS proxy (docs/deployment.md)
+    ports: ["127.0.0.1:8000:8000"]
     env_file:
       - path: .env
         required: false
