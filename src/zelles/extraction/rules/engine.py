@@ -28,8 +28,8 @@ _WORKS = re.compile(r"\bdépose|démolition|remplacement|travaux|reprise|adaptat
 # Descriptive fields: one value per article and trigger word is enough
 # ("persienne", "persienne)", "Persienne offrant..." are the same requirement).
 # Free-text fields where a match inside a longer match of the same field is the same
-# requirement read twice by two rules.
-_NESTED_ONCE = frozenset({F.INSTALLATION})
+# requirement read twice by two rules ("serrure" in "boîtier de serrure encastré").
+_NESTED_ONCE = frozenset({F.INSTALLATION, F.HARDWARE, F.AIR_INLETS})
 
 _ONE_PER_ARTICLE = frozenset(
     {
@@ -63,10 +63,11 @@ _DESCRIPTIVE = frozenset(
         F.INSTALLATION,
     }
 )
-# A list of documents to hand over names products without requiring them.
+# A list of documents to hand over names products without requiring them; so do the
+# welds and plates of metalwork (but a hinge "à platine" is a part).
 _DOCUMENT_LIST = re.compile(
     r"fiches?\s+techniques|documents?\s+à\s+fournir|plans?\s+de\s+repérage|\bDOE\b|notices?\s+d|"
-    r"soudures?|platines?",
+    r"soudures?|(?<!fiches\sà\s)(?<!fiche\sà\s)platines?",
     _I,
 )
 _REFERENCE_ITEM = re.compile(
@@ -80,7 +81,7 @@ _EXCLUSION_LEAD = re.compile(
 _NO_PART_SPEC = re.compile(
     r"bonne\s+qualité|notoirement|livrée?s?\s+avec\s+(?:\d|trois|deux)\s+cl|remise\s+en\s+état|"
     r"\bcontrôle,|voir\s+article|\btels?\s+que\b|\betc\b|provisoires?|clé\s+de\s+chantier|"
-    r"à\s+charge\s+du\s+lot|titulaire\s+du\s+(?:présent\s+)?lot|le\s+cas\s+échéant|quelconque\s+oubli|"
+    r"[àa]\s+charge\s+du\s+lot|titulaire\s+du\s+(?:présent\s+)?lot|le\s+cas\s+échéant|quelconque\s+oubli|"
     r"sont\s+décrits|raccordements?\s+électriques|\bminium\b|dimensionn|\bnoeuds?\b|\bassemblages?\b|"
     r"portail|clôtures?|boîtes?\s+aux\s+lettres|angle\s+rentrant|<\s*50\s*N\b|"
     r"(?:située?s?|comprise)\s+entre\s+0",
@@ -97,6 +98,14 @@ _CONTENTS_LINE = re.compile(r"\.{5,}|…{3,}")
 _PART_FIELDS = frozenset({F.HARDWARE, F.SHUTTERS})
 # The handle's position is an accessibility rule, not a hardware spec.
 _HANDLE_POSITION = re.compile(r"\bpositionn[ée]|\bréglementation|\bconformément", _I)
+# A part as the subject of a general statement ("les ferrures seront dissimulées …", "le
+# ferme-porte devra rester accessible") is no part spec; what it is made of still is
+# ("les vis seront en inox").
+_STATEMENT = re.compile(
+    r"\b(?:ne\s+)?(?:(?:seront|sera)(?!\s+(?:en|de\s+type|du\s+type|réalisée?s?\s+en|fabriquée?s?\s+en)\b)"
+    r"|devront|devra|doivent|doit|pourront|pourra|porteront|bénéficieront|comprendront)\b",
+    _I,
+)
 
 
 # Head words too generic to tell two values apart on their own: "volets battants" and
@@ -212,6 +221,8 @@ def _keep(
     word = match.group(0).lower()
     if rule.field == F.HARDWARE and word.startswith("poign") and _HANDLE_POSITION.search(sentence):
         return False  # the accessibility note on handle height, not a handle spec
+    if rule.field == F.HARDWARE and _STATEMENT.search(match.group(0)):
+        return False
     # a threshold is an accessibility item only in a PMR context
     return not (
         rule.field == F.ACCESSIBILITY
@@ -253,8 +264,9 @@ def extract_with_rules(chunks: list[Chunk]) -> list[Requirement]:
     found: dict[tuple[str, str, str], Requirement] = {}
     per_slot: dict[tuple[SpecField, str], tuple[str, str, str]] = {}
     for chunk in chunks:
-        # free-text spans kept in this chunk, so a value inside a longer one is not repeated
-        spans: list[tuple[int, int, tuple[str, str, str]]] = []
+        # free-text spans kept in this chunk, so a value inside a longer one of its field is
+        # not repeated
+        spans: list[tuple[SpecField, int, int, tuple[str, str, str]]] = []
         # A chapter on the existing building describes what is there, so its values are
         # not requirements; the standards and rules it cites still bind the works.
         rules = _BINDING_ANYWHERE_RULES if describes_existing(chunk) else RULES
@@ -308,14 +320,20 @@ def extract_with_rules(chunks: list[Chunk]) -> list[Requirement]:
                 key = req.dedupe_key()
                 if rule.field in _NESTED_ONCE:
                     start, end = match.span()
-                    if any(a <= start and end <= b for a, b, _ in spans):
+                    if any(f == rule.field and a <= start and end <= b for f, a, b, _ in spans):
                         continue  # "compribande" inside "calfeutrement par compribande"
-                    for a, b, inner in spans:
+                    for f, a, b, inner in spans:
                         mine = found.get(inner)
                         cited = mine.citation if mine else None
-                        if start <= a and b <= end and cited and cited.chunk_id == chunk.id:
+                        if (
+                            f == rule.field
+                            and start <= a
+                            and b <= end
+                            and cited
+                            and cited.chunk_id == chunk.id
+                        ):
                             del found[inner]
-                    spans.append((start, end, key))
+                    spans.append((rule.field, start, end, key))
                 if rule.field in _ONE_PER_ARTICLE:
                     slot = (rule.field, f"{chunk.id}:{_slot_word(value)}")
                     previous = per_slot.get(slot)

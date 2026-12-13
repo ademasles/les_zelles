@@ -796,6 +796,77 @@ def test_installation_keeps_the_value_that_names_a_material() -> None:
     assert _values(reqs, F.INSTALLATION) == {"Bavettes aluminium 15/10"}
 
 
+@pytest.mark.parametrize(
+    ("sentence", "want"),
+    [
+        ("Chaque ouvrant recevra un entrebâilleur à blocage.", "entrebâilleur à blocage"),
+        (
+            "Chaque ouvrant recevra un dispositif anti-fausse manœuvre.",
+            "dispositif anti-fausse manœuvre",
+        ),
+        ("Ferrure oscillo-battante invisible.", "Ferrure oscillo-battante invisible"),
+        ("Demi-cylindre côté rue et bouton moleté côté local.", "bouton moleté côté local"),
+        ("Serrure de sûreté, 4 points de verrouillage.", "4 points de verrouillage"),
+        ("Sélecteur de fermeture pour les portes à deux vantaux.", "Sélecteur de fermeture"),
+        ("Ouverture depuis la rue par carré pompier.", "carré pompier"),
+        ("Joint anti-pince-doigts côté paumelles.", "Joint anti-pince-doigts côté paumelles"),
+        ("Double béquillage en aluminium.", "Double béquillage en aluminium"),
+        ("Bras de compas à frein réglable.", "Bras de compas à frein réglable"),
+        ("Fiches à platine laquées blanc.", "Fiches à platine laquées blanc"),
+        (
+            "La visserie de quincaillerie sera en acier inoxydable A4.",
+            "visserie de quincaillerie sera en acier inoxydable",
+        ),
+        (
+            "Vis de réglage en inox, ou acier zingué pour les pattes.",
+            "Vis de réglage en inox",
+        ),
+        (
+            "Fixation des parcloses par visserie inviolable anti-vandalisme.",
+            "visserie inviolable anti-vandalisme",
+        ),
+        (
+            "Ferme-porte à crémaillère avec bras à compas.",
+            "Ferme-porte à crémaillère avec bras à compas",
+        ),
+        (
+            "Crémone à larder avec coffre de serrure laqué et demi-cylindre.",
+            "Crémone à larder avec coffre de serrure laqué",
+        ),
+        ("Paumelles en inox ou aluminium anodisé.", "Paumelles en inox ou aluminium anodisé"),
+        ("Crémone pompier avec poignée laquée.", "Crémone pompier"),
+        ("-serrure de sûreté à trois points", "serrure de sûreté à trois points"),
+    ],
+)
+def test_hardware_parts_named_by_their_function_component_or_material(
+    sentence: str, want: str
+) -> None:
+    assert want in _values(_extract(sentence), F.HARDWARE)
+
+
+def test_a_part_read_inside_another_is_read_once() -> None:
+    box = _values(_extract("Boîtier de crémone à verrouillage central."), F.HARDWARE)
+    assert box == {"Boîtier de crémone à verrouillage central"}, box
+    lock = _values(_extract("Crémone à larder avec coffre de serrure laqué."), F.HARDWARE)
+    assert lock == {"Crémone à larder avec coffre de serrure laqué"}, lock
+    screws = _values(
+        _extract("Les pattes seront posées en vis-à-vis des montants inox."), F.HARDWARE
+    )
+    assert not screws, screws
+
+
+def test_no_hardware_from_general_statements_or_other_doors() -> None:
+    reqs = _extract(
+        "Les ferrures seront dissimulées dans la feuillure.\n\n"
+        "Les ferme-portes devront rester accessibles pour le réglage.\n\n"
+        "Les portes des WC recevront une serrure à voyant.\n\n"
+        "A charge du lot électricité : les gâches électriques."
+    )
+    assert not _values(reqs, F.HARDWARE), _values(reqs, F.HARDWARE)
+    kept = _extract("Les poignées seront de type béquille.")
+    assert _values(kept, F.HARDWARE) == {"poignées seront de type béquille"}
+
+
 def test_a_product_named_or_similar_is_read_like_one_named_or_equivalent() -> None:
     shutters = _values(
         _extract("Volets roulants à moteur filaire, moteur type Kelvo 20 ou similaire."), F.SHUTTERS
