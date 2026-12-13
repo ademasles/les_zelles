@@ -1382,3 +1382,15 @@ def test_an_item_priced_as_a_variant_or_an_option_says_so() -> None:
     assert quotes["5.5 Fenêtres du réfectoire"] is None  # a reminder, not a price
     assert quotes["5.6 PSE2a Fenêtres de la loge"] == "5.6 PSE2a Fenêtres de la loge"
     assert quotes["6.1 Fenêtres de la tisanerie"] == "6 Prestations supplémentaires éventuelles"
+
+
+def test_a_curtain_wall_s_title_gives_its_frame_material() -> None:
+    items = _items(
+        "# 5 Menuiseries extérieures\n\n"
+        "## 5.2.2 MUR-RIDEAU EN ALUMINIUM\n\n"
+        "Ossature en profilés à rupture de pont thermique.\n\n"
+        "## 5.2.3 Fenêtres du hall\n\n"
+        "Fenêtres oscillo-battantes.\n"
+    )
+    assert _shown(items["5.2.2 MUR-RIDEAU EN ALUMINIUM"], F.FRAME_MATERIAL) == ["Aluminium"]
+    assert _shown(items["5.2.3 Fenêtres du hall"], F.FRAME_MATERIAL) == []

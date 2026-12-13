@@ -25,6 +25,13 @@ def _material(match: re.Match[str]) -> str:
     )
 
 
+_MATERIAL_NAMES = {
+    "alu": "Aluminium",
+    "aluminium": "Aluminium",
+    "acier": "Acier",
+    "bois": "Bois",
+    "pvc": "PVC",
+}
 # A material named in a standard's title ("DTU 36.1 / Menuiseries en bois") is no requirement.
 _STANDARD_TITLE = re.compile(
     r"\b(?:NF\s+)?DTU\b|D\.T\.U|\b(?:NF|XP|FD)\s?[A-Z]?\s?\d|\bnormes?\b", _I
@@ -154,7 +161,11 @@ RULES: list[Rule] = [
             _I,
         ),
         0.6,
-        requires=re.compile(r"menuiserie|fenêtre|porte|châssis|ensemble vitré|ouvrant", _I),
+        requires=re.compile(
+            r"menuiserie|fenêtre|porte|châssis|ensemble vitré|ouvrant|murs?[- ]rideaux?"
+            r"|fa[çc]ades?\s+(?:vitrées?|rideaux?|légères?)|verrières?",
+            _I,
+        ),
         excludes=re.compile(
             rf"volet|lame|poignée|renfort|coffre|grille|paumelle|charnière|\bbâtis?\b"
             rf"|menuiseries?\s+intérieures?|{_STANDARD_TITLE.pattern}"
@@ -180,6 +191,17 @@ RULES: list[Rule] = [
         ),
         0.6,
         normalize=lambda m: "Acier",
+    ),
+    Rule(  # a curtain wall's title names its frame: "5.2 MUR-RIDEAU EN ALUMINIUM"
+        F.FRAME_MATERIAL,
+        re.compile(
+            r"\b(?:murs?[- ]rideaux?|fa[çc]ades?\s+(?:vitrées?|rideaux?|légères?)|verrières?)"
+            r"\s+(?:en\s+)?(alu(?:minium)?|acier|bois|pvc)\b",
+            _I,
+        ),
+        0.6,
+        heading_only=True,
+        normalize=lambda m: _MATERIAL_NAMES[m.group(1).lower()],
     ),
     Rule(
         F.OPENING_TYPE,
