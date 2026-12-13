@@ -119,7 +119,7 @@ RULES: list[Rule] = [
             r"|(?:ch[âa]ssis|ouvrants?|exutoires?)\s+(?:de\s+)?désenfumage"
             r"|(?:parties\s+)?ouvrant(?:e|s|es)?\s+(?:à|en)\s+soufflets?"
             r"|(?:ouvrants?|vantaux|vantail|ch[âa]ssis|fenêtres?|impostes?)\s+rabatt(?:ables?|ant(?:e|s|es)?)"
-            r"|(?:fenêtres?\s+|ouvrants?\s+|ch[âa]ssis\s+)?tiercé(?:e|s|es)?|murs?[- ]rideaux?|ouvrants?\s+cachés?"
+            r"|(?:fenêtres?\s+|ouvrants?\s+|ch[âa]ssis\s+)?tiercé(?:e|s|es)?|ouvrants?\s+cachés?"
             r"|(?:simple|double)\s+action|portes?\s+d['’]entrée|portes?\s+battantes?\s+motorisées?|soufflets?)\b",
             _I,
         ),

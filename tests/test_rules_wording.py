@@ -1038,7 +1038,6 @@ def test_no_shutter_part_outside_a_shutter_article() -> None:
         ("Parties ouvrantes à soufflet en partie haute.", {"Parties ouvrantes à soufflet"}),
         ("Ouvrant à l'anglaise pour la cuisine.", {"Ouvrant à l'anglaise"}),
         ("Vantail rabattable pour le nettoyage.", {"Vantail rabattable"}),
-        ("Façade en mur-rideau à grille.", {"mur-rideau"}),
         ("Ouvrants cachés pour les grandes baies.", {"Ouvrants cachés"}),
         ("Porte simple action à fermeture automatique.", {"simple action"}),
         ("CHASSIS FIXE TRAPEZOIDAL EN PIGNON.", {"CHASSIS FIXE TRAPEZOIDAL"}),
@@ -1058,7 +1057,8 @@ def test_two_openings_of_one_frame_word_in_an_article_are_both_read() -> None:
 
 def test_no_opening_type_from_a_tilting_handle_or_a_sliding_bracket() -> None:
     reqs = _extract(
-        "Poignée basculante sur les ouvrants.\n\nAttaches coulissantes pour la dilatation."
+        "Poignée basculante sur les ouvrants.\n\nAttaches coulissantes pour la dilatation.\n\n"
+        "Façade en mur-rideau à grille."  # a facade system, kept as a profile system
     )
     assert not _values(reqs, F.OPENING_TYPE), _values(reqs, F.OPENING_TYPE)
 
