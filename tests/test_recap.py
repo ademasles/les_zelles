@@ -406,3 +406,26 @@ def test_a_cell_keeps_the_longer_of_two_lines_that_say_the_same() -> None:
         ("calfeutrement par mousse imprégnée", False),
         ("pose en tunnel sur précadre", True),
     ]
+
+
+def test_the_work_on_old_or_interior_joinery_is_listed_apart() -> None:
+    document, _ = parse_document(
+        (
+            "# 4 Menuiseries extérieures\n\n"
+            "## 4.1 Menuiseries neuves\n\n"
+            "Fenêtres en aluminium, Uw ≤ 1,4 W/m².K.\n\n"
+            "## 4.2 Menuiserie intérieure\n\n"
+            "Les huisseries seront en bois avec affaiblissement acoustique Rw ≥ 35 dB.\n"
+        ).encode(),
+        "cctp.md",
+    )
+    chunks = chunk_document(document)
+    sheet = SpecSheet(
+        document_id="d", filename="cctp.md", model="rules", requirements=extract_with_rules(chunks)
+    )
+    recap = draft_recap(build_items(sheet, chunks), filename=sheet.filename)
+    assert [c.title for c in recap.columns][1:] == ["4.1 Menuiseries neuves"]
+    wb = load_workbook(io.BytesIO(recap_to_xlsx(recap)))
+    apart = wb["Not on an item"]
+    rows = [[c.value for c in row] for row in apart.iter_rows(min_row=2)]
+    assert [r[:2] for r in rows] == [["Other work", "4.2 Menuiserie intérieure"]]

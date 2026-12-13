@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from zelles.domain.documents import Chunk
-from zelles.domain.items import ItemKind, build_items, code_of, kind_of
+from zelles.domain.items import ItemKind, JoineryItem, build_items, code_of, kind_of
 from zelles.domain.spec import SpecField, SpecSheet
 from zelles.extraction.rules import extract_with_rules
 from zelles.ingest.chunking import chunk_document
@@ -489,23 +489,26 @@ def test_a_standards_reference_is_no_plan_mark() -> None:
     assert code_of("Fenêtre P1 en applique") == "P1"
 
 
-def test_every_heading_with_a_parent_number_is_a_parent() -> None:
-    from zelles.domain.items import _parents
+def test_every_heading_with_a_parent_number_heads_its_children() -> None:
+    from zelles.domain.items import _below
 
     # one of the two used to be picked by set order, so the book changed between runs
     contents, article = "5.2 Menuiseries extérieures 12", "5.2 Menuiseries extérieures"
     scopes = {contents, article, "5.2.1 Fenêtres PVC", "5.3 Porte d'entrée"}
-    assert _parents(scopes) == {contents, article}
+    below = _below(scopes, {}, {})
+    assert {s for s, under in below.items() if under} == {contents, article}
+    assert below[article] == {"5.2.1 Fenêtres PVC"}
 
 
 def test_a_heading_heads_none_of_another_lots_headings() -> None:
-    from zelles.domain.items import _parents
+    from zelles.domain.items import _below
 
     window, demolition = "2.0040 Fenêtres oscillo-battantes", "2.0040.01 Dépose des cloisons"
     contents, article, child = "3.5 Verrières 14", "3.5 Verrières", "3.5.1 Verrière nord"
     lots = {window: "LOT 05", demolition: "LOT 01", article: "LOT 05", child: "LOT 05"}
     # the contents line sits in no lot: it heads its article's children
-    assert _parents({window, demolition, contents, article, child}, lots) == {contents, article}
+    below = _below({window, demolition, contents, article, child}, {}, lots)
+    assert {s for s, under in below.items() if under} == {contents, article}
 
 
 def test_a_lot_is_known_by_its_number() -> None:
@@ -552,3 +555,142 @@ def test_a_heading_that_names_a_material_keeps_out_another_material() -> None:
     assert F.FRAME_MATERIAL not in f1.values  # the lot's PVC is not its frame
     assert f1.values[F.COLOR]  # the lot's other clauses still bind it
     assert [v.requirement.value for v in f2.values[F.FRAME_MATERIAL]] == ["PVC"]
+
+
+def _items(text: str) -> dict[str, JoineryItem]:
+    sheet, chunks = _read(text)
+    return {i.name: i for i in build_items(sheet, chunks).items}
+
+
+def _shown(item: JoineryItem, field: SpecField) -> list[str]:
+    return [v.requirement.value for v in item.values.get(field, [])]
+
+
+def test_a_family_chapter_is_the_item_when_nothing_under_or_beside_it_names_one() -> None:
+    items = _items(
+        "# 2 Menuiseries PVC - Logements\n\n"
+        "## 2.1 Description des ouvrages\n\n"
+        "Fenêtres en PVC blanc, Uw ≤ 1,3 W/m².K.\n\n"
+        "## 2.2 Vitrages\n\n"
+        "Double vitrage 4/16/4.\n\n"
+        "# 3 Occultations\n\n"
+        "## 3.1 Volets roulants\n\n"
+        "Volets roulants électriques.\n"
+    )
+    assert list(items) == ["2 Menuiseries PVC - Logements", "3.1 Volets roulants"]
+    windows = items["2 Menuiseries PVC - Logements"]
+    assert _shown(windows, F.GLAZING_COMPOSITION) == ["4/16/4"]
+    assert windows.own(F.UW)
+
+
+def test_a_family_article_beside_named_items_holds_the_clauses_they_share() -> None:
+    items = _items(
+        "# 3 Menuiseries extérieures\n\n"
+        "## 3.1 Menuiseries aluminium\n\n"
+        "Profilés en aluminium à rupture de pont thermique, teinte RAL 7016.\n\n"
+        "## 3.2 Fenêtres\n\n"
+        "Fenêtres oscillo-battantes.\n\n"
+        "## 3.3 Porte d'entrée\n\n"
+        "Porte vitrée, serrure 3 points.\n"
+    )
+    assert list(items) == ["3.2 Fenêtres", "3.3 Porte d'entrée"]
+    for item in items.values():
+        assert _shown(item, F.COLOR) == ["RAL 7016"], item.name
+
+
+def test_removed_kept_and_interior_joinery_bind_no_item() -> None:
+    sheet, chunks = _read(
+        "# 4 Menuiseries extérieures\n\n"
+        "## 4.1 Dépose des menuiseries existantes\n\n"
+        "Les menuiseries existantes seront déposées, pose en applique des menuiseries "
+        "neuves après dépose.\n\n"
+        "## 4.2 Menuiseries neuves extérieures\n\n"
+        "Fenêtres en aluminium, Uw ≤ 1,4 W/m².K.\n\n"
+        "## 4.3 Menuiserie intérieure\n\n"
+        "Les huisseries seront en bois avec affaiblissement acoustique Rw ≥ 35 dB.\n"
+    )
+    book = build_items(sheet, chunks)
+    assert [i.name for i in book.items] == ["4.2 Menuiseries neuves extérieures"]
+    windows = book.items[0]
+    assert F.ACOUSTIC not in windows.values and F.INSTALLATION not in windows.values
+    assert set(book.other_work) == {
+        "4.1 Dépose des menuiseries existantes",
+        "4.3 Menuiserie intérieure",
+    }
+
+
+def test_a_gate_takes_only_the_colour_finish_and_hardware_of_its_chapter() -> None:
+    items = _items(
+        "# 6 Menuiseries extérieures\n\n"
+        "## 6.1 Généralités\n\n"
+        "Double vitrage 4/16/4, Uw ≤ 1,4 W/m².K. Teinte RAL 7016. "
+        "Calfeutrement par compribande.\n\n"
+        "Les menuiseries seront en bois.\n\n"
+        "## 6.2 Fenêtres\n\n"
+        "Fenêtres oscillo-battantes.\n\n"
+        "## 6.3 Portail coulissant\n\n"
+        "Portail en acier thermolaqué.\n"
+    )
+    gate = items["6.3 Portail coulissant"]
+    assert set(gate.values) == {F.COLOR, F.FINISH}
+    windows = items["6.2 Fenêtres"]
+    assert {F.GLAZING_COMPOSITION, F.UW, F.INSTALLATION, F.FRAME_MATERIAL} <= set(windows.values)
+
+
+def test_an_item_with_no_material_stated_takes_none_its_text_rules_out() -> None:
+    items = _items(
+        "# 6 Menuiseries extérieures\n\n"
+        "## 6.1 Généralités\n\n"
+        "Les menuiseries seront en bois. Teinte RAL 7016.\n\n"
+        "## 6.2 Porte de service\n\n"
+        "Vantail vitré en acier galvanisé.\n"
+    )
+    door = items["6.2 Porte de service"]
+    assert F.FRAME_MATERIAL not in door.values  # its text says steel
+    assert _shown(door, F.COLOR) == ["RAL 7016"]
+
+
+@pytest.mark.parametrize(
+    ("heading", "text", "solid"),
+    [
+        ("6.2 Porte du local", "Vantail en tôle d'acier pliée sur les deux faces.", True),
+        ("6.3 Porte métallique tôlée", "", True),
+        ("6.4 Porte d'entrée", "Porte vitrée avec soubassement tôlé.", False),
+    ],
+)
+def test_a_sheet_steel_door_is_solid(heading: str, text: str, solid: bool) -> None:
+    from zelles.domain.items import _is_solid
+
+    assert _is_solid(heading, [text]) is solid
+
+
+def test_the_windows_keep_their_roller_shutters_beside_a_sun_screen_item() -> None:
+    items = _items(
+        "# 5 Menuiseries extérieures\n\n"
+        "## 5.1 Façades vitrées\n\n"
+        "Les châssis seront équipés de volets roulants en aluminium à lames double paroi.\n\n"
+        "### 5.1.1 Ensemble type 1\n\n"
+        "Châssis oscillo-battant.\n\n"
+        "### 5.1.2 Ensemble type 2\n\n"
+        "Châssis fixe.\n\n"
+        "## 5.2 Brise-soleil orientables\n\n"
+        "BSO à lames orientables de 80 mm.\n"
+    )
+    for name in ("5.1.1 Ensemble type 1", "5.1.2 Ensemble type 2"):
+        assert any("volets roulants" in v for v in _shown(items[name], F.SHUTTERS)), name
+    assert not any(
+        "volets roulants" in v for v in _shown(items["5.2 Brise-soleil orientables"], F.SHUTTERS)
+    )
+
+
+def test_a_sun_screen_clause_stays_with_its_items() -> None:
+    items = _items(
+        "# 5 Menuiseries extérieures\n\n"
+        "## 5.1 Façades vitrées\n\n"
+        "Les châssis recevront des brise-soleil orientables à lames de 80 mm.\n\n"
+        "### 5.1.1 Ensemble type 1\n\n"
+        "Châssis oscillo-battant.\n\n"
+        "## 5.2 Brise-soleil orientables\n\n"
+        "BSO motorisés.\n"
+    )
+    assert F.SHUTTERS not in items["5.1.1 Ensemble type 1"].values

@@ -73,9 +73,16 @@ _KINDS: tuple[tuple[ItemKind, re.Pattern[str]], ...] = (
         ),
     ),
 )
-# "Menuiseries aluminium" names a family, not an item: an item only when the
-# tender describes no item more precisely.
+# "Menuiseries aluminium" names a family, not an item: an item only when nothing under
+# it or beside it describes an item more precisely.
 _FAMILY = re.compile(r"\bmenuiseries?\b", _I)
+# Joinery the lot removes, keeps or fits inside, not new joinery of the envelope: its
+# heading names no item and its clauses bind none ("4.4 Dépose des menuiseries
+# existantes", "4.5.6 Menuiserie intérieure"), unless it replaces the old joinery.
+_NOT_NEW = re.compile(r"d[ée]pos|conserv|existant|int[ée]rieur", _I)
+_NEW = re.compile(r"\bremplac|\bneu(?:f|ve)s?\b|\bnouv", _I)
+# a chapter on what the items are made of: "4.0.1 Caractéristiques des matériaux"
+_MATERIALS = re.compile(r"\bmat[ée]riaux\b", _I)
 # The item's mark on the plans: "M2", "PE 3", "CH1a", "ME01".
 _MARK = r"(?:M|F|P|PE|PF|PV|CH|VR|BS|ME|EN|MR|SR)\s?\d{1,3}(?:bis|ter|[a-z]{1,2}|')?"
 # not a standard's reference: "NF P 01-012", "XP P 20-650"
@@ -122,6 +129,16 @@ _SHUTTER_WORDS = re.compile(
     r"persiennes?|\bgrilles?\b|\brideaux?\b",
     _I,
 )
+# Kinds of sun protection. A clause on one kind binds the windows unless the tender
+# describes that kind as items of their own: "BSO" apart, the windows keep their
+# roller shutters.
+_SUN_KINDS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("roller", re.compile(r"volets?\s+roulants?|\benroulement\b", _I)),
+    ("bso", re.compile(r"\bBSO\b|brise[- ]?soleil|lames?\s+orientables?|v[ée]nitiens?", _I)),
+    ("blind", re.compile(r"\bstores?\b(?!\s+v[ée]nitiens?)|\btoiles?\b|\bscreens?\b", _I)),
+    ("swing", re.compile(r"volets?\s+(?:battants?|pliants?|coulissants?)|persiennes?", _I)),
+    ("grille", re.compile(r"rideaux?\s+m[ée]talliques?|\bgrilles?\b", _I)),
+)
 # Hardware that only a door has, and hardware that only a window has: a chapter clause
 # listing both binds each item with its own kind of parts.
 _DOOR_PARTS = re.compile(
@@ -133,7 +150,15 @@ _DOOR_PARTS = re.compile(
 _WINDOW_PARTS = re.compile(
     r"oscillo|cr[ée]mones?|poign[ée]es?\s+de\s+fen[êe]tres?|limiteurs?\s+d'ouverture", _I
 )
-_SOLID = re.compile(r"\b(?:pleines?|aveugles?)\b|\bsans\s+(?:vitrage|oculus|hublot)\b", _I)
+_SOLID = re.compile(
+    r"\b(?:pleines?|aveugles?)\b|\bsans\s+(?:vitrage|oculus|hublot)\b|\bt[ôo]l[ée]e?s?\b|"
+    r"\bt[ôo]les?\b[^.;]{0,30}\bfaces?\b|\b(?:vantaux|vantail|parements?)\s+(?:en\s+)?t[ôo]les?\b",
+    _I,
+)
+# A gate or a fence is no part of the envelope: it takes no glazing, thermal, air or
+# sealing clause of the windows, only their colour, finish and door hardware.
+_GATE = re.compile(r"\bportails?\b|\bportillons?\b|\bcl[ôo]tures?\b", _I)
+_GATE_INHERITS = frozenset({F.COLOR, F.FINISH, F.HARDWARE, F.SECURITY_CLASS, F.ACCESSIBILITY})
 _GLAZED = re.compile(
     r"\bvitr(?:[ée]e?s?|ages?)\b|\boculus\b|\bhublots?\b|\bremplissage\s+verre", _I
 )
@@ -247,6 +272,11 @@ class ItemBook(BaseModel):
     outside: dict[str, list[Requirement]] = Field(
         default_factory=dict, description="Values of other trades' articles (signage), by heading."
     )
+    other_work: dict[str, list[Requirement]] = Field(
+        default_factory=dict,
+        description="Values of articles on joinery the lot removes, keeps or fits inside, by"
+        " heading.",
+    )
     held: dict[SpecField, list[Requirement]] = Field(
         default_factory=dict,
         description="General clauses of the rules held apart: offered to check, not inherited.",
@@ -256,30 +286,109 @@ class ItemBook(BaseModel):
 _NUMBER = re.compile(r"^\s*(\d+(?:\.\d+)*)\.?\s")
 
 
-def _parents(scopes: set[str], lots: dict[str, str | None] | None = None) -> set[str]:
-    """Scopes whose number heads other scopes: "2 Menuiseries" above "2.2 Fenêtres M1".
+def _below(
+    scopes: set[str], outline: dict[str, list[str]], lots: dict[str, str | None]
+) -> dict[str, set[str]]:
+    """The headings under each heading: "2.2 Fenêtres M1" under "2 Menuiseries".
 
-    A value lands on the parent heading when it sits under a general sub-heading
-    ("2.1 Généralités"), so the parent holds the chapter's common clauses, not an item.
-    Every heading with that number is a parent (a contents line and its article share
-    it), unless all the headings below it sit in another lot: lots reuse numbers.
+    By number, since a PDF's outline can lose the nesting: every heading with that
+    number heads them (a contents line and its article share it), unless they sit in
+    another lot, since lots reuse numbers. And by the outline, for unnumbered headings.
     """
-    lots = lots or {}
     numbers: dict[str, list[str]] = {}
     for scope in scopes:
         if m := _NUMBER.match(scope):
             numbers.setdefault(m.group(1), []).append(scope)
+    below: dict[str, set[str]] = {scope: set() for scope in scopes}
+    for number, same in numbers.items():
+        under = [s for other, ss in numbers.items() if other.startswith(f"{number}.") for s in ss]
+        for scope in same:
+            lot = lots.get(scope)
+            below[scope].update(s for s in under if lot is None or lots.get(s) in (None, lot))
+    for scope, path in outline.items():
+        if scope in path:
+            for head in path[: path.index(scope)]:
+                if head in below:
+                    below[head].add(scope)
+    return below
 
-    def heads_one(scope: str, number: str) -> bool:
+
+def _not_new(heading: str) -> bool:
+    """Whether a heading is about joinery the lot removes, keeps or fits inside."""
+    return bool(_NOT_NEW.search(heading)) and not _NEW.search(heading)
+
+
+def _siblings(
+    scope: str, scopes: set[str], outline: dict[str, list[str]], lots: dict[str, str | None]
+) -> set[str]:
+    """The headings beside a heading: "3.2 Fenêtres" and "3.3 Portes" beside "3.1 Menuiseries"."""
+    beside: set[str] = set()
+    if m := _NUMBER.match(scope):
+        up = m.group(1).rpartition(".")[0]
+        depth = m.group(1).count(".")
         lot = lots.get(scope)
-        return any(
-            lot is None or lots.get(child) in (None, lot)
-            for other, children in numbers.items()
-            if other.startswith(f"{number}.")
-            for child in children
-        )
+        for other in scopes - {scope}:
+            if (n := _NUMBER.match(other)) and n.group(1).count(".") == depth:
+                same_lot = lot is None or lots.get(other) in (None, lot)
+                if n.group(1).rpartition(".")[0] == up and same_lot:
+                    beside.add(other)
+    path = outline.get(scope, [])
+    if scope in path and path.index(scope):
+        head = path[path.index(scope) - 1]
+        beside |= {
+            other
+            for other, p in outline.items()
+            if other != scope and other in p and p.index(other) and p[p.index(other) - 1] == head
+        }
+    return beside
 
-    return {scope for number, same in numbers.items() for scope in same if heads_one(scope, number)}
+
+def _families(
+    scopes: set[str],
+    named: set[str],
+    below: dict[str, set[str]],
+    outline: dict[str, list[str]],
+    lots: dict[str, str | None],
+) -> set[str]:
+    """Family headings that stand for an item: "2 Menuiseries PVC - Logements".
+
+    A family heading is the item when no heading under it names an item and no
+    heading beside it names one: "3.1 Menuiseries aluminium" before "3.2 Fenêtres"
+    and "3.3 Portes" holds the clauses its neighbours share.
+    """
+    named_items = {s for s in named if not below[s] & named}
+    heads: dict[str, set[str]] = {}  # every heading of the outline, by number
+    for path in outline.values():
+        for head in path:
+            if m := _NUMBER.match(head):
+                heads.setdefault(m.group(1), set()).add(head)
+
+    def under_general(scope: str) -> bool:
+        """Whether it sits in a general chapter: "4.0.1.1 Menuiseries aluminium" under
+        "4.0 Généralités" describes a material, not an item."""
+        path = outline.get(scope, [])
+        above = set(path[: path.index(scope)]) if scope in path else set()
+        if m := _NUMBER.match(scope):
+            parts = m.group(1).split(".")
+            above.update(
+                h for i in range(1, len(parts)) for h in heads.get(".".join(parts[:i]), ())
+            )
+        return any(_GENERAL.search(h) or _MATERIALS.search(h) for h in above)
+
+    return {
+        scope
+        for scope in scopes
+        if _FAMILY.search(scope)
+        and not (
+            _GENERAL.search(scope)
+            or _ACCESSORY.search(scope)
+            or _OTHER_TRADE.search(scope)
+            or _not_new(scope)
+        )
+        and not below[scope] & named
+        and not _siblings(scope, scopes, outline, lots) & named_items
+        and not under_general(scope)
+    }
 
 
 def _lot_key(label: str | None) -> str | None:
@@ -355,10 +464,10 @@ def build_items(
         if req.scope and req.scope not in bare:
             outline.setdefault(req.scope, place.path(req))
     scopes = set(outline)
-    candidates = {s for s in scopes if kind_of(s) is not None and not _OTHER_TRADE.search(s)}
-    if not candidates:  # "3 Menuiseries PVC" is the item when nothing names one more precisely
-        candidates = {s for s in scopes if _FAMILY.search(s) and not _GENERAL.search(s)}
-    parents = _parents(scopes, lots) | _outline_parents(candidates, outline)
+    named = {s for s in scopes if kind_of(s) is not None and not _OTHER_TRADE.search(s)}
+    below = _below(scopes, outline, lots)
+    candidates = named | _families(scopes, named, below, outline, lots)
+    parents = {scope for scope, under in below.items() if under & candidates}
     items: dict[str, JoineryItem] = {}
     for scope, path in outline.items():
         if scope in candidates and scope not in parents:
@@ -366,54 +475,82 @@ def build_items(
             items[scope] = JoineryItem(
                 name=scope, group=group, codes=_codes(scope), kind=kind_of(scope) or ItemKind.WINDOW
             )
-    _read_texts(items, chunks or ())
-    general: list[Requirement] = []
-    shared: list[Requirement] = []  # a parent item's values, for its children only
-    held: list[Requirement] = []  # general clauses of the rules held apart
-    held_shared: list[Requirement] = []
-    accessories: dict[str, list[Requirement]] = {}
-    outside: dict[str, list[Requirement]] = {}
-    for req in reqs:
-        where = req.scope or ""
-        if where and _OTHER_TRADE.search(where) and _states(req, where, place):
-            outside.setdefault(where, []).append(req)
-        elif where and _ACCESSORY.search(where):
-            accessories.setdefault(where, []).append(req)
-        elif req.rule is not None and req.rule in check:
-            if where in items:
-                items[where].held.setdefault(req.field, []).append(ItemValue(requirement=req))
-            else:
-                (held_shared if where in candidates else held).append(req)
-        elif where in items:
-            items[where].values.setdefault(req.field, []).append(ItemValue(requirement=req))
-        elif where in candidates:
-            shared.append(req)
-        else:
-            general.append(req)
+    texts = _read_texts(items, chunks or ())
+    sorted_ = _sort(reqs, items, candidates=candidates, below=below, place=place, check=check)
     for scope in _contents_twins(items):
         del items[scope]
     above_items = {h for scope in items for h in outline.get(scope, [])}
-    shutters_apart = any(i.kind is ItemKind.SHUTTER for i in items.values())
+    bind = [*sorted_.shared, *sorted_.general]
+    offer_ = [*sorted_.held_shared, *sorted_.held]
+    apart = _shutters_apart(items, texts, [*bind, *offer_])
     for scope, item in items.items():
-        for clauses, offer in (([*shared, *general], False), ([*held_shared, *held], True)):
+        for bound, offer in ((bind, False), (offer_, True)):
             _inherit(
                 item,
                 outline.get(scope, []),
-                clauses,
+                bound,
                 place,
                 above_items,
-                shutters_apart=shutters_apart,
+                apart=apart,
+                text=texts.get(scope, ""),
                 offer=offer,
             )
         item.values = {f: item.values[f] for f in FIELD_CATALOG if f in item.values}
         item.held = {f: item.held[f] for f in FIELD_CATALOG if f in item.held}
     return ItemBook(
         items=list(items.values()),
-        general=_by_field(general),
-        accessories=accessories,
-        outside=outside,
-        held=_by_field(held),
+        general=_by_field(sorted_.general),
+        accessories=sorted_.accessories,
+        outside=sorted_.outside,
+        other_work=sorted_.other_work,
+        held=_by_field(sorted_.held),
     )
+
+
+class _Sorted:
+    """The values sorted by what they describe: an item, a chapter or no item."""
+
+    def __init__(self) -> None:
+        self.general: list[Requirement] = []
+        self.shared: list[Requirement] = []  # a parent item's values, for its children only
+        self.held: list[Requirement] = []  # general clauses of the rules held apart
+        self.held_shared: list[Requirement] = []
+        self.accessories: dict[str, list[Requirement]] = {}
+        self.outside: dict[str, list[Requirement]] = {}
+        self.other_work: dict[str, list[Requirement]] = {}
+
+
+def _sort(
+    reqs: Sequence[Requirement],
+    items: dict[str, JoineryItem],
+    *,
+    candidates: set[str],
+    below: dict[str, set[str]],
+    place: _Place,
+    check: Collection[str],
+) -> _Sorted:
+    """Give each item its own values; sort the rest by what they bind."""
+    out = _Sorted()
+    for req in reqs:
+        where = req.scope or ""
+        if where and _OTHER_TRADE.search(where) and _states(req, where, place):
+            out.outside.setdefault(where, []).append(req)
+        elif where and _ACCESSORY.search(where):
+            out.accessories.setdefault(where, []).append(req)
+        elif where and _not_new(where) and not ({where} | below.get(where, set())) & candidates:
+            out.other_work.setdefault(where, []).append(req)  # it is no item and heads none
+        elif req.rule is not None and req.rule in check:
+            if where in items:
+                items[where].held.setdefault(req.field, []).append(ItemValue(requirement=req))
+            else:
+                (out.held_shared if where in candidates else out.held).append(req)
+        elif where in items:
+            items[where].values.setdefault(req.field, []).append(ItemValue(requirement=req))
+        elif where in candidates:
+            out.shared.append(req)
+        else:
+            out.general.append(req)
+    return out
 
 
 _SIZED_TITLE = re.compile(r"\d\s*[x×]\s*\d", re.IGNORECASE)
@@ -431,8 +568,11 @@ def _bare_titles(chunks: Sequence[Chunk]) -> set[str]:
     return {s for s in bare if s and not _CODE.search(s) and not _SIZED_TITLE.search(s)}
 
 
-def _read_texts(items: dict[str, JoineryItem], chunks: Sequence[Chunk]) -> None:
-    """Each item's plan marks and sizes from its own text, and whether a door is solid."""
+def _read_texts(items: dict[str, JoineryItem], chunks: Sequence[Chunk]) -> dict[str, str]:
+    """Each item's plan marks and sizes from its own text, and whether a door is solid.
+
+    Returns each item's own text.
+    """
     own: dict[str, list[Chunk]] = {}
     for chunk in sorted(chunks, key=lambda c: c.index):
         if chunk.scope in items:
@@ -443,6 +583,7 @@ def _read_texts(items: dict[str, JoineryItem], chunks: Sequence[Chunk]) -> None:
         texts = [chunk.text for chunk in own.get(scope, [])]
         item.solid = item.kind is ItemKind.DOOR and _is_solid(scope, texts)
         item.sizes = _sizes(scope, own.get(scope, []))
+    return {scope: "\n".join(c.text for c in chunks) for scope, chunks in own.items()}
 
 
 def _sizes(heading: str, chunks: Sequence[Chunk]) -> list[ItemSize]:
@@ -531,18 +672,6 @@ def _by_field(reqs: Sequence[Requirement]) -> dict[SpecField, list[Requirement]]
     return {f: by_field[f] for f in FIELD_CATALOG if f in by_field}
 
 
-def _outline_parents(candidates: set[str], outline: dict[str, list[str]]) -> set[str]:
-    """Item headings with item headings below them: "5.1 Façade vitrée" above "5.1.1 Châssis A".
-
-    The parent describes what its children share; its values bind them, not the tender.
-    """
-    above: set[str] = set()
-    for scope, path in outline.items():
-        if scope in candidates and scope in path:
-            above.update(h for h in path[: path.index(scope)] if h in candidates)
-    return above
-
-
 def _codes(heading: str) -> list[str]:
     code = code_of(heading)
     return [code] if code else []
@@ -608,8 +737,11 @@ def _fits(
     shutters_apart: bool,
     ud_stated: bool,
     solid: bool = False,
+    gate: bool = False,
 ) -> bool:
     """Whether a general clause can describe an item of this kind."""
+    if gate and req.field not in _GATE_INHERITS:
+        return False
     if kind is ItemKind.SHUTTER:
         if req.field == F.INSTALLATION:
             return bool(_SHUTTER_WORDS.search(req.value))
@@ -642,19 +774,23 @@ def _inherit(
     place: _Place,
     above_items: set[str],
     *,
-    shutters_apart: bool = False,
+    apart: Collection[int] = (),
+    text: str = "",
     offer: bool = False,
 ) -> None:
     """Give an item the general clauses that bind it; with ``offer``, as held values.
 
     A class or material the item does not state comes from the nearest heading that
     states it: a chapter's "aluminium" is not joined by the lot's "PVC". When the item
-    states no frame material, the nearest of its headings that names one stands for it.
+    states no frame material, the nearest of its headings that names one stands for it,
+    else the materials its own text names ("portail en acier thermolaqué"). ``apart``
+    holds the sun-protection clauses of a kind the tender describes as items of their own.
     """
     ud_stated = any(r.field == F.UW and _UD.search(r.value) for r in general)
     material = _materials(r.value for r in item.own(F.FRAME_MATERIAL))
     if not material and item.kind is not ItemKind.SHUTTER:  # a shutter's heading names its slats
-        material = _heading_material(path)
+        material = _heading_material(path) or _materials([text])
+    gate = item.kind is ItemKind.DOOR and bool(_GATE.search(item.name))
     own = item.own_fields()
     bound: list[tuple[Requirement, int]] = []
     for req in general:
@@ -666,7 +802,12 @@ def _inherit(
         if field in TENDER_WIDE or (field in own and not adds):
             continue
         if not _fits(
-            item.kind, req, shutters_apart=shutters_apart, ud_stated=ud_stated, solid=item.solid
+            item.kind,
+            req,
+            shutters_apart=id(req) in apart,
+            ud_stated=ud_stated,
+            solid=item.solid,
+            gate=gate,
         ):
             continue
         chapter = _chapter(place.path(req), req.scope, above_items)
@@ -686,6 +827,41 @@ def _inherit(
         if req.field in _CLASSES and depth < nearest[req.field]:
             continue  # a nearer heading states this class or material
         into.setdefault(req.field, []).append(ItemValue(requirement=req, inherited=True))
+
+
+def _sun_kinds(text: str) -> set[str]:
+    return {kind for kind, pattern in _SUN_KINDS if pattern.search(text)}
+
+
+def _shutters_apart(
+    items: dict[str, JoineryItem], texts: dict[str, str], clauses: Sequence[Requirement]
+) -> set[int]:
+    """The sun-protection clauses that describe items of their own, by ``id``.
+
+    A clause naming a kind the shutter items cover is theirs. A clause naming no kind
+    ("commande individuelle") goes with the clauses of its article that name one, and is
+    theirs when its article names no kind the shutter items leave out. A shutter item
+    whose heading and text name no kind covers every kind.
+    """
+    covered: set[str] = set()
+    for scope, item in items.items():
+        if item.kind is ItemKind.SHUTTER:
+            named = _sun_kinds(scope) or _sun_kinds(texts.get(scope, ""))
+            covered |= named or {kind for kind, _ in _SUN_KINDS}
+    if not covered:
+        return set()
+    shutters = [r for r in clauses if r.field == F.SHUTTERS]
+    kinds = {
+        id(r): _sun_kinds(r.value) or _sun_kinds(r.citation.quote if r.citation else "")
+        for r in shutters
+    }
+    # the articles that name a kind no shutter item covers
+    left = {r.scope for r in shutters if kinds[id(r)] - covered}
+    return {
+        id(r)
+        for r in shutters
+        if (kinds[id(r)] <= covered if kinds[id(r)] else r.scope not in left)
+    }
 
 
 def _materials(texts: Iterable[str]) -> set[str]:

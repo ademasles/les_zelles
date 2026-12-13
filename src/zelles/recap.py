@@ -217,6 +217,10 @@ class Recap(BaseModel):
     columns: list[RecapColumn]
     accessories: dict[str, list[tuple[SpecField, RecapValue]]] = Field(default_factory=dict)
     outside: dict[str, list[tuple[SpecField, RecapValue]]] = Field(default_factory=dict)
+    other_work: dict[str, list[tuple[SpecField, RecapValue]]] = Field(
+        default_factory=dict,
+        description="Values of articles on joinery the lot removes, keeps or fits inside.",
+    )
     unlinked: list[DpgfLine] = Field(
         default_factory=list, description="DPGF lines that price no item of the book."
     )
@@ -397,6 +401,10 @@ def draft_recap(
         outside={
             heading: [(r.field, _value(r, check=check)) for r in reqs]
             for heading, reqs in book.outside.items()
+        },
+        other_work={
+            heading: [(r.field, _value(r, check=check)) for r in reqs]
+            for heading, reqs in book.other_work.items()
         },
         unlinked=links.unlinked,
         has_dpgf=dpgf is not None,
@@ -679,12 +687,17 @@ def _sources(ws: object, recap: Recap) -> None:
 
 
 def _not_on_an_item(ws: object, recap: Recap) -> None:
-    """The values of accessory and other-trade articles, which no item column takes."""
+    """The values of accessory, other-trade and other-work articles, which no item takes."""
     from openpyxl.worksheet.worksheet import Worksheet  # noqa: PLC0415
 
     assert isinstance(ws, Worksheet)
     ws.append(["Where", "Article", "Field", "Value", "Page", "Quote", "To check"])
-    for where, groups in (("Accessory", recap.accessories), ("Other trade", recap.outside)):
+    groups_by_kind = (
+        ("Accessory", recap.accessories),
+        ("Other trade", recap.outside),
+        ("Other work", recap.other_work),
+    )
+    for where, groups in groups_by_kind:
         for heading, found in groups.items():
             for spec, value in found:
                 ws.append(
