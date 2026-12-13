@@ -17,6 +17,7 @@ from __future__ import annotations
 import re
 from collections.abc import Collection, Iterator, Sequence
 from enum import StrEnum
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -150,6 +151,10 @@ _SECTION = re.compile(
 )
 # after the item's own size, these bring in its parts: "2600 x 2200 composé d'une porte de ..."
 _PART_LIST = re.compile(r"\b(?:compos|constitu)[ée]e?s?\s+d|\bcomprenant\b|\bdont\b", _I)
+# a limit, not the size itself: "dimensions minimales : 900 x 2100", "1200 x 1350 au plus"
+_MINIMUM = r"minim(?:um|ale?s?|aux)|mini|au\s+moins"
+_MAXIMUM = r"maxim(?:um|ale?s?|aux)|maxi|au\s+plus"
+SizeNote = Literal["part", "minimum", "maximum"]
 # where a sentence ends, as the rules quote a value: a size is quoted the same way
 _SENTENCE_END = re.compile(r"(?<=[.;!?])(?<!\b[A-Z]\.)\s+(?=[A-ZÀ-Ÿ0-9])|\n")
 
@@ -194,6 +199,11 @@ class ItemSize(BaseModel, frozen=True):
     quote: str = Field(default="", description="The heading or sentence that gives it.")
     page: int | None = None
     chunk_id: str | None = None
+    note: SizeNote | None = Field(
+        default=None,
+        description="A size that is not the item's own: a part's, listed after it (a leaf, a"
+        " side light), or a limit ('900 x 2100 minimum').",
+    )
 
 
 class JoineryItem(BaseModel):
@@ -423,7 +433,8 @@ def _sizes(heading: str, chunks: Sequence[Chunk]) -> list[ItemSize]:
     """The sizes the heading gives, else those of the item's own text, once each.
 
     A heading's size is the item's own ("Porte 1800 x 2150"); the text may follow it
-    with its leaves' and transom's.
+    with its leaves' and transom's. A size given as the item's own and as a part or a
+    limit is listed as the item's own.
     """
     first = chunks[0] if chunks else None
     named = [
@@ -432,31 +443,33 @@ def _sizes(heading: str, chunks: Sequence[Chunk]) -> list[ItemSize]:
             quote=heading,
             page=first.page_start if first else None,
             chunk_id=first.id if first else None,
+            note=_limit(heading, match),
         )
-        for size, _, _ in size_matches(heading)
+        for size, match, _ in size_matches(heading)
     ]
     found = named or [size for chunk in chunks for size in _text_sizes(chunk)]
     once: dict[str, ItemSize] = {}
     for item_size in found:
-        once.setdefault(item_size.size, item_size)
+        if item_size.size not in once or (once[item_size.size].note and not item_size.note):
+            once[item_size.size] = item_size
     return list(once.values())
 
 
 def _text_sizes(chunk: Chunk) -> Iterator[ItemSize]:
-    """The sizes a chunk gives, each quoted by its sentence.
+    """The sizes a chunk gives, each quoted by its sentence, but a profile's section.
 
-    Not a profile's section ("traverse 70 x 50", a size that states no unit), nor the
-    sizes of the parts a sentence lists after the item's own ("2600 x 2200 composé d'une
-    porte de 1000 x 2200").
+    A size that states no unit just after a profile word is a section ("traverse 70 x
+    50"). The sizes a sentence lists after the item's own are its parts' ("2600 x 2200
+    composé d'une porte de 1000 x 2200"), and a size can be a limit ("900 x 2100
+    minimum"): both are noted as such.
     """
     text = chunk.text
     own: tuple[int, int] | None = None  # the sentence of a size kept, and where that size ends
     for size, match, unit_stated in size_matches(text):
         start, end = _sentence_at(text, match.start())
-        if own and own[0] == start and _PART_LIST.search(text, own[1], match.start()):
-            continue
         if not unit_stated and _SECTION.search(text[start : match.start()]):
             continue
+        part = own and own[0] == start and _PART_LIST.search(text, own[1], match.start())
         if not own or own[0] != start:
             own = (start, match.end())
         yield ItemSize(
@@ -464,7 +477,26 @@ def _text_sizes(chunk: Chunk) -> Iterator[ItemSize]:
             quote=text[start:end].strip(),
             page=chunk.page_at(match.start()),
             chunk_id=chunk.id,
+            note="part" if part else _limit(text[start:end], match, start),
         )
+
+
+def _limit(sentence: str, match: re.Match[str], offset: int = 0) -> SizeNote | None:
+    """Whether the words around a size make it a limit: 'au moins 900 x 2100'."""
+    before, after = sentence[: match.start() - offset], sentence[match.end() - offset :]
+    if _says(_MINIMUM, "≥>", before, after):
+        return "minimum"
+    if _says(_MAXIMUM, "≤<", before, after):
+        return "maximum"
+    return None
+
+
+def _says(words: str, signs: str, before: str, after: str) -> bool:
+    """Whether the words or signs of a limit come just before a size, or just after it."""
+    return bool(
+        re.search(rf"\b(?:{words})\b[^.;,]{{0,25}}$|[{signs}]\s*$", before, _I)
+        or re.match(rf"\s*(?:{words})\b", after, _I)
+    )
 
 
 def _sentence_at(text: str, pos: int) -> tuple[int, int]:

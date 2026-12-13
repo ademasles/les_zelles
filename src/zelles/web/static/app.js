@@ -256,7 +256,7 @@ function sizeLines(col, c) {
   const check = (s) => s.dpgf === false
     ? ` <span class="badge invalid" title="The item's DPGF lines give other sizes">≠ DPGF</span>`
     : s.dpgf ? ` <span class="muted" title="A DPGF line of the item gives the same size">= DPGF</span>` : "";
-  return `<div class="small">${col.sizes.map((s, i) => `<span class="size" data-c="${c}" data-i="${i}" title="Click for the source">${esc(s.size)} mm</span>${check(s)}`).join("<br>")}</div>`;
+  return `<div class="small">${col.sizes.map((s, i) => `<span class="size" data-c="${c}" data-i="${i}" title="Click for the source">${esc(s.size)} mm</span>${s.note ? ` <span class="muted">${esc(s.note)}</span>` : ""}${check(s)}`).join("<br>")}</div>`;
 }
 
 async function review(change) {

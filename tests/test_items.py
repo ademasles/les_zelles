@@ -412,24 +412,35 @@ def test_an_item_takes_its_heading_s_size_else_those_its_text_gives() -> None:
     assert [s.size for s in shutter.sizes] == ["1200 x 1350"]
 
 
-def test_an_item_s_size_is_not_its_parts_nor_a_profile_s() -> None:
+def test_an_item_s_own_size_is_told_from_its_parts_a_limit_and_a_profile_s() -> None:
     sheet, chunks = _read(
         "# 4 Menuiseries extérieures\n\n"
         "## 4.1 Ensemble vitré E1\n\n"
         "Ensemble de 2600 x 2200 mm composé d'une porte de 1000 x 2200 mm "
-        "et d'un châssis fixe de 1600 x 2200 mm. Variante E1b : 2400 x 2200 mm.\n\n"
+        "et d'un châssis fixe de 1600 x 2200 mm. Variante E1b : 1600 x 2200 mm.\n\n"
         "## 4.2 Portail P3\n\n"
         "Portail battant avec poteaux latéraux 3000 x 1800 mm.\n\n"
         "## 4.3 Châssis rampant C2\n\n"
-        "Châssis de 1,10 x 2,20/2,55 m, montants de 70 x 50.\n"
+        "Châssis de 1,10 x 2,20/2,55 m, montants de 70 x 50.\n\n"
+        "## 4.4 Porte P4\n\n"
+        "Porte de 1000 x 2200 mm, passage libre au moins 900 x 2040 mm.\n"
     )
-    ensemble, gate, sloped = build_items(sheet, chunks).items
-    # the parts a sentence lists after the item's own size are not the item's
-    assert [s.size for s in ensemble.sizes] == ["2600 x 2200", "2400 x 2200"]
+    ensemble, gate, sloped, door = build_items(sheet, chunks).items
+    # the sizes a sentence lists after the item's own are its parts'; one the text also
+    # gives as the item's own is the item's own
+    assert [(s.size, s.note) for s in ensemble.sizes] == [
+        ("2600 x 2200", None),
+        ("1000 x 2200", "part"),
+        ("1600 x 2200", None),
+    ]
     # a size that states its unit is no profile's section, even after "poteaux"
     assert [s.size for s in gate.sizes] == ["3000 x 1800"]
     # a sloped bay keeps both heights; its posts' section, with no unit, is left out
     assert [s.size for s in sloped.sizes] == ["1100 x 2200/2550"]
+    assert [(s.size, s.note) for s in door.sizes] == [
+        ("1000 x 2200", None),
+        ("900 x 2040", "minimum"),
+    ]
 
 
 def test_a_solid_door_takes_no_glazing_clause() -> None:

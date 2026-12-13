@@ -179,13 +179,15 @@ class RecapSize(ItemSize):
     dpgf: bool | None = Field(
         default=None,
         description="Whether a DPGF line of the item gives the same size (a sloped bay's"
-        " width and first height): None when its lines give no size, or there is no DPGF.",
+        " width and first height): None when its lines give no size, or there is no DPGF."
+        " A part's size or a limit is only said to agree: a DPGF need not give them.",
     )
 
     def line(self) -> str:
-        page = f" (p. {self.page})" if self.page is not None else ""
+        where = [n for n in (self.note, f"p. {self.page}" if self.page is not None else "") if n]
+        said = f" ({', '.join(where)})" if where else ""
         check = "" if self.dpgf is None else " = DPGF" if self.dpgf else " ≠ DPGF"
-        return f"{self.size}{page}{check}"
+        return f"{self.size}{said}{check}"
 
 
 class RecapColumn(BaseModel):
@@ -369,8 +371,7 @@ def draft_recap(
         column.codes = list(dict.fromkeys([*item.codes, *(m for ln in lines for m in ln.marks)]))
         given = {base_size(size) for ln in lines for size in ln.dimensions}
         column.sizes = [
-            RecapSize(**size.model_dump(), dpgf=base_size(size.size) in given if given else None)
-            for size in item.sizes
+            RecapSize(**size.model_dump(), dpgf=_given(size, given)) for size in item.sizes
         ]
         columns.append(column)
     return Recap(
@@ -633,6 +634,21 @@ def _to_check(ws: object, offered: list[tuple[str, str, RecapValue, list[str]]])
         )  # fmt: skip
 
 
+def _given(size: ItemSize, given: Collection[str]) -> bool | None:
+    """Whether the item's DPGF lines give a size.
+
+    None when they give no size to compare with, or when the size is a part's or a limit,
+    which a DPGF need not give.
+    """
+    if base_size(size.size) in given:
+        return True
+    return None if not given or size.note else False
+
+
+def _sized(size: ItemSize) -> str:
+    return f"{size.size} ({size.note})" if size.note else size.size
+
+
 def _sources(ws: object, recap: Recap) -> None:
     """Every size and value of the recap with its page and quote, column by column."""
     from openpyxl.worksheet.worksheet import Worksheet  # noqa: PLC0415
@@ -643,7 +659,15 @@ def _sources(ws: object, recap: Recap) -> None:
     for column in recap.columns:
         for size in column.sizes:
             ws.append(
-                [_safe(column.title), "Sizes (mm)", size.size, size.page, "", _safe(size.quote), ""]
+                [
+                    _safe(column.title),
+                    "Sizes (mm)",
+                    _sized(size),
+                    size.page,
+                    "",
+                    _safe(size.quote),
+                    "",
+                ]
             )
         for row, cell in zip(rows, column.cells, strict=True):
             for v in _shown(cell):

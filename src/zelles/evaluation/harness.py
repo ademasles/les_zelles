@@ -143,11 +143,12 @@ class SizeCounts(BaseModel):
     """The sizes the CCTP gives the items, against the sizes the tender's DPGF lines give.
 
     The DPGF is an answer key that costs nothing: a size a DPGF line of the item gives
-    too is right, unless both documents are wrong the same way.
+    too is right, unless both documents are wrong the same way. Only an item's own sizes
+    count, not its parts' or a limit.
     """
 
     items: int = 0
-    sized: int = Field(default=0, description="Items with a size from the CCTP.")
+    sized: int = Field(default=0, description="Items with a size of their own from the CCTP.")
     priced: int = Field(default=0, description="Items whose DPGF lines give a size.")
     both: int = Field(default=0, description="Items with a size from each.")
     checked: int = Field(

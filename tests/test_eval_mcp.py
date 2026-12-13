@@ -432,7 +432,7 @@ SIZED_CCTP = (
     "## 2.1 Fenêtres PVC M1\n\n"
     "Fenêtres en PVC, dimensions 1,20 x 1,35 m ou 0,60 x 0,90 m. Uw ≤ 1,3 W/m².K.\n\n"
     "## 2.2 Porte d'entrée P1\n\n"
-    "Porte en aluminium de 1,00 x 2,15 m.\n\n"
+    "Porte en aluminium de 1,00 x 2,15 m dont imposte de 1,00 x 0,40 m.\n\n"
     "## 2.3 Châssis fixe M3\n\n"
     "Châssis fixe en aluminium.\n"
 )
@@ -450,7 +450,7 @@ def _sized_case(folder: Path) -> Path:
         ["N°", "Désignation", "U", "Qté"],
         ["2.1", "Fenêtre M1 - 1200 x 1350", "U", 4],
         ["2.1", "Fenêtre M1 - 600 x 950", "U", 2],
-        ["2.2", "Porte P1", "U", 1],
+        ["2.2", "Porte P1 - 1000 x 2150", "U", 1],
         ["2.3", "Châssis fixe M3 - 1000 x 1000", "U", 1],
     ):
         wb.active.append(row)
@@ -464,10 +464,11 @@ async def test_the_sizes_of_items_are_checked_against_the_case_s_dpgf(
     golden = _sized_case(tmp_path)
     run = await run_eval(golden, settings, save_to=tmp_path / "preds")
     assert run.sizes is not None
-    # the window and the door are sized from the CCTP; the window and the fixed light
-    # from the DPGF, which gives one of the window's two sizes
+    # the window and the door are sized from the CCTP, all three items from the DPGF,
+    # which gives one of the window's two sizes and the door's; the door's transom, a
+    # part, is not checked
     assert run.sizes.model_dump() == {
-        "items": 3, "sized": 2, "priced": 2, "both": 1, "checked": 2, "agreed": 1, "unread": 0
+        "items": 3, "sized": 2, "priced": 3, "both": 2, "checked": 3, "agreed": 2, "unread": 0
     }  # fmt: skip
     assert run.blinded().sizes == run.sizes
     # saved sheets are checked too: the source is parsed again, no model runs

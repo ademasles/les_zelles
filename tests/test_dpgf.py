@@ -196,22 +196,25 @@ def test_each_cctp_size_says_whether_the_item_s_dpgf_lines_give_it() -> None:
         ItemSize(size="1200 x 1350", page=3),
         ItemSize(size="1300 x 1350", page=3),
         ItemSize(size="600 x 900/1100", page=3),  # sloped: its width and first height agree
+        ItemSize(size="500 x 1350", page=3, note="part"),  # a DPGF need not give a part's
     ]
     door.sizes = [ItemSize(size="900 x 2150", quote="Porte de 0,90 x 2,15 m.", page=4)]
     recap = draft_recap(book, filename=name, dpgf=read_dpgf(DPGF, "dpgf.xlsx"))
-    assert [s.dpgf for s in recap.columns[1].sizes] == [True, False, True]
+    assert [s.dpgf for s in recap.columns[1].sizes] == [True, False, True, None]
     assert [s.dpgf for s in recap.columns[2].sizes] == [None]  # its lines give no size
     ws = load_workbook(io.BytesIO(recap_to_xlsx(recap)))
     rows = {row[0]: row for row in ws["Recap"].iter_rows(values_only=True)}
     assert rows["Sizes (mm)"][1:] == (
         None,
-        "1200 x 1350 (p. 3) = DPGF\n1300 x 1350 (p. 3) ≠ DPGF\n600 x 900/1100 (p. 3) = DPGF",
+        "1200 x 1350 (p. 3) = DPGF\n1300 x 1350 (p. 3) ≠ DPGF\n600 x 900/1100 (p. 3) = DPGF\n"
+        "500 x 1350 (part, p. 3)",
         "900 x 2150 (p. 4)",
     )
     sources = [r for r in ws["Sources"].iter_rows(values_only=True) if r[1] == "Sizes (mm)"]
     assert sources[-1][2:6] == ("900 x 2150", 4, None, "Porte de 0,90 x 2,15 m.")
+    assert ("500 x 1350 (part)", 3) in [(r[2], r[3]) for r in sources]
     # without a DPGF, sizes are only shown
-    assert [s.dpgf for s in draft_recap(book, filename=name).columns[1].sizes] == [None] * 3
+    assert [s.dpgf for s in draft_recap(book, filename=name).columns[1].sizes] == [None] * 4
 
 
 def test_a_recap_whose_items_have_no_size_has_no_size_row() -> None:
