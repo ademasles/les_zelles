@@ -76,6 +76,7 @@ async function openDoc(id) {
   $("doc-meta").textContent = [s.title ? s.filename : null, s.lots.join(" · ") || "No lot detected", `analysed with ${s.model}`].filter(Boolean).join(" · ");
   for (const fmt of ["xlsx", "csv", "json"]) $(`x-${fmt}`).href = withKey(`${API}/documents/${id}/export.${fmt}`);
   $("x-recap").href = withKey(`${API}/documents/${id}/recap.xlsx`);
+  $("x-keys").href = withKey(`${API}/documents/${id}/recap/keys.zip`);
   const verified = s.requirements.filter((r) => r.status === "verified").length;
   const cost = s.usage.cost_usd == null ? "n/a" : `$${s.usage.cost_usd.toFixed(4)}`;
   $("stats").innerHTML = [
@@ -88,6 +89,7 @@ async function openDoc(id) {
   renderSheet();
   refreshDocs();
   graphLoaded = false;
+  if (!$("tab-recap").classList.contains("hidden")) loadRecap();
   if (!$("tab-questions").classList.contains("hidden")) loadQuestions();
   if (!$("tab-graph").classList.contains("hidden")) loadGraph();
 }
@@ -160,6 +162,99 @@ async function showSource(citation, notes = []) {
     $("viewer-text").classList.remove("hidden");
     $("viewer-text").textContent = chunk.text;
   }
+}
+
+// ------------------------------------------------------------------ recap review
+let reviewed = null;
+const pct = (x) => `${Math.round(x * 100)}%`;
+
+async function loadRecap() {
+  const id = current.sheet.document_id;
+  const data = await api(`/documents/${id}/recap`);
+  if (current?.sheet.document_id !== id) return;  // another document was opened meanwhile
+  reviewed = data;
+  renderRecap();
+}
+
+function recapLine(v, c, r, i) {
+  const page = v.page == null ? "" : ` <span class="muted small">p. ${v.page}</span>`;
+  const hint = v.review === "edited" ? `Draft: ${v.drafted}` : v.review === "added" ? "Added in the review" : v.quote;
+  const acts = v.review === "removed"
+    ? `<button class="act" data-a="restore" title="Bring it back">↺</button>`
+    : `<button class="act" data-a="edit" title="Correct">✎</button><button class="act" data-a="remove" title="Remove">✕</button>`
+      + (v.review === "edited" ? `<button class="act" data-a="restore" title="Back to the draft">↺</button>` : "");
+  return `<div class="line ${v.review}" data-c="${c}" data-r="${r}" data-i="${i}" title="${esc(hint)}">
+    <span class="text">${v.inherited ? "↑ " : ""}${esc(v.value)}${page}</span><span class="acts">${acts}</span></div>`;
+}
+
+function renderRecap() {
+  const { recap, counts, minutes, unmatched } = reviewed;
+  const time = minutes == null ? "" : ` · ${minutes < 1 ? "under a minute" : `${Math.round(minutes)} min`} from your first change to your last`;
+  $("recap-counts").innerHTML = `<b>${pct(counts.pasteable)}</b> of the ${counts.drafted} drafted lines kept as they are`
+    + ` · ${counts.edited} corrected · ${counts.removed} removed · ${counts.added} added${time}`
+    + (unmatched ? ` · ${unmatched} earlier changes name lines the draft no longer shows` : "");
+  const cols = recap.columns;
+  let r = 0;
+  const body = recap.template.sections.map((section) => `
+    <tr class="section"><th class="rowhead">${esc(section.title)}</th><td colspan="${cols.length}"></td></tr>
+    ${section.rows.map((row) => { const at = r++; return `<tr><th class="rowhead">${esc(row.label)}</th>${cols.map((col, c) => `
+      <td>${col.cells[at].map((v, i) => recapLine(v, c, at, i)).join("")}<button class="add" data-c="${c}" data-r="${at}" title="Add a line">+</button></td>`).join("")}</tr>`; }).join("")}`).join("");
+  $("recap").innerHTML = `<table class="recap"><thead><tr><th class="rowhead"></th>${cols.map((col) => `
+    <th>${esc(col.title)}${col.codes.length ? `<div class="small muted">${esc(col.codes.join(", "))}</div>` : ""}</th>`).join("")}</tr></thead>
+    <tbody>${body}</tbody></table>`;
+  document.querySelectorAll("#recap .line .text").forEach((t) => t.addEventListener("click", () => {
+    const { c, r: row, i } = t.parentElement.dataset;
+    const v = cols[c].cells[row][i];
+    const locator = `${cols[c].title} · ${recapRows()[row].label}`;
+    if (v.chunk_id) showSource({ chunk_id: v.chunk_id, page: v.page, quote: v.quote, locator, match_score: 1 });
+  }));
+  document.querySelectorAll("#recap .act").forEach((b) => b.addEventListener("click", () => lineAction(b)));
+  document.querySelectorAll("#recap .add").forEach((b) => b.addEventListener("click", () => addLine(b)));
+}
+
+function recapRows() { return reviewed.recap.template.sections.flatMap((s) => s.rows); }
+
+async function review(change) {
+  try {
+    await api(`/documents/${current.sheet.document_id}/recap/review`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(change),
+    });
+  } catch (err) { $("recap-counts").innerHTML = `<span class="badge invalid">${esc(err.message)}</span>`; return; }
+  await loadRecap();
+}
+
+function lineAction(button) {
+  const line = button.closest(".line");
+  const { c, r, i } = line.dataset;
+  const v = reviewed.recap.columns[c].cells[r][i];
+  const change = { column: reviewed.recap.columns[c].title, row: recapRows()[r].label, field: v.field, value: v.value };
+  if (button.dataset.a === "remove") return review({ ...change, action: "remove" });
+  if (button.dataset.a === "restore") return review({ ...change, action: "restore", value: v.drafted ?? v.value });
+  const input = Object.assign(document.createElement("input"), { value: v.value });
+  line.replaceChildren(input);
+  input.focus();
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") renderRecap();
+    if (e.key === "Enter" && input.value.trim() && input.value.trim() !== v.value) review({ ...change, action: "edit", new_value: input.value });
+  });
+}
+
+function addLine(button) {
+  const { c, r } = button.dataset;
+  const fields = recapRows()[r].fields;
+  const form = document.createElement("div");
+  form.className = "adder";
+  form.innerHTML = (fields.length > 1 ? `<select>${fields.map((f) => `<option value="${f}">${esc(f.replaceAll("_", " "))}</option>`).join("")}</select>` : "")
+    + `<input placeholder="New line, Enter to add">`;
+  button.replaceWith(form);
+  const input = form.querySelector("input");
+  input.focus();
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") renderRecap();
+    if (e.key !== "Enter" || !input.value.trim()) return;
+    const field = form.querySelector("select")?.value || fields[0];
+    review({ column: reviewed.recap.columns[c].title, row: recapRows()[r].label, field, action: "add", new_value: input.value });
+  });
 }
 
 // ------------------------------------------------------------------ ask, product, questions
@@ -275,6 +370,7 @@ function drawGraph({ nodes, links }) {
 document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => {
   document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("active", x === b));
   document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("hidden", t.id !== `tab-${b.dataset.tab}`));
+  if (b.dataset.tab === "recap") loadRecap();
   if (b.dataset.tab === "questions") loadQuestions();
   if (b.dataset.tab === "graph") loadGraph();
 }));

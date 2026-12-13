@@ -1,5 +1,7 @@
 import io
+import json
 import time
+import zipfile
 
 import pytest
 from fastapi.testclient import TestClient
@@ -111,3 +113,45 @@ def test_api_key(tmp_path, sample_bytes: bytes) -> None:  # type: ignore[no-unty
         assert c.get("/api/v1/documents").status_code == 401
         assert c.get("/api/v1/documents", headers={"X-API-Key": "s3cret"}).status_code == 200
         assert c.get("/health").status_code == 200
+
+
+def test_the_recap_is_reviewed_line_by_line(client: TestClient, sample_bytes: bytes) -> None:
+    res = client.post(
+        "/api/v1/documents", files={"file": ("cctp.md", sample_bytes, "text/markdown")}
+    )
+    assert _wait(client, res.json()["job_id"])["status"] == "done"
+    doc = res.json()["document_id"]
+    draft = client.get(f"/api/v1/documents/{doc}/recap").json()
+    assert draft["counts"]["pasteable"] == 1.0 and draft["counts"]["drafted"] > 0
+    rows = [row for section in draft["recap"]["template"]["sections"] for row in section["rows"]]
+    column = draft["recap"]["columns"][1]
+    index, line = next(
+        (i, cell[0]) for i, cell in enumerate(column["cells"]) if cell and not cell[0]["inherited"]
+    )
+    change = {
+        "column": column["title"],
+        "row": rows[index]["label"],
+        "field": line["field"],
+        "action": "remove",
+        "value": line["value"],
+    }
+    assert client.post(f"/api/v1/documents/{doc}/recap/review", json=change).status_code == 201
+    reviewed = client.get(f"/api/v1/documents/{doc}/recap").json()
+    assert reviewed["counts"]["removed"] == 1
+    assert reviewed["recap"]["columns"][1]["cells"][index][0]["review"] == "removed"
+
+    keys = zipfile.ZipFile(
+        io.BytesIO(client.get(f"/api/v1/documents/{doc}/recap/keys.zip").content)
+    )
+    items = json.loads(keys.read("items.draft.json"))["items"]
+    own = next(i for i in items if i["heading"] == column["title"])["values"]
+    assert {"field": line["field"], "value": line["value"]} not in own
+
+    workbook = load_workbook(io.BytesIO(client.get(f"/api/v1/documents/{doc}/recap.xlsx").content))
+    notes = [r[-1].value for r in workbook["Sources"].iter_rows(min_row=2)]
+    assert len(notes) == reviewed["counts"]["drafted"] - 1  # the removed line is left out
+
+    no_text = {**change, "action": "edit"}
+    assert client.post(f"/api/v1/documents/{doc}/recap/review", json=no_text).status_code == 422
+    unknown = client.post("/api/v1/documents/0123456789abcdef/recap/review", json=change)
+    assert unknown.status_code == 404
