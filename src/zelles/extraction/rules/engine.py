@@ -1,0 +1,391 @@
+"""Run the rules over a tender's chunks: context checks, one value per slot, cited values."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterator
+
+from zelles.domain.documents import Chunk
+from zelles.domain.spec import (
+    FIELD_CATALOG,
+    Citation,
+    Requirement,
+    RequirementSource,
+    RequirementStatus,
+    SpecField,
+)
+from zelles.domain.validators import validate
+from zelles.extraction.rules.base import _BEFORE, _I, F, Rule
+from zelles.extraction.rules.catalog import RULES
+from zelles.retrieval.text import comparable
+
+_SENTENCE_END = re.compile(r"(?<=[.;!?])(?<!\b[A-Z]\.)\s+(?=[A-ZÀ-Ÿ0-9])|\n")
+
+# Sections that describe the existing building, not what the contractor must supply.
+_EXISTING = re.compile(r"\bexistant(?:e?s)?\b|\bétat\s+des\s+lieux\b|\bconstat\b", _I)
+_WORKS = re.compile(r"\bdépose|démolition|remplacement|travaux|reprise|adaptation|neuf", _I)
+
+# Descriptive fields: one value per article and trigger word is enough
+# ("persienne", "persienne)", "Persienne offrant..." are the same requirement).
+# Free-text fields where a match inside a longer match of the same field is the same
+# requirement read twice by two rules.
+_NESTED_ONCE = frozenset({F.INSTALLATION})
+
+_ONE_PER_ARTICLE = frozenset(
+    {
+        F.SHUTTERS,
+        F.HARDWARE,
+        F.AIR_INLETS,
+        F.COLOR,
+        F.FINISH,
+        F.INSTALLATION,
+        F.ACCESSIBILITY,
+        F.PROFILE_SYSTEM,
+        F.GLAZING_TYPE,
+        F.SPACER,
+        F.OPENING_TYPE,
+        F.SAFETY_GLAZING,
+    }
+)
+
+# Descriptive fields are not read from a reference list item ("- NF P 78-303 Verre feuilleté",
+# "N.F. P 26 303 Crémone : caractéristiques") nor from a list of works outside the lot.
+_DESCRIPTIVE = frozenset(
+    {
+        F.HARDWARE,
+        F.SAFETY_GLAZING,
+        F.GLAZING_TYPE,
+        F.ACCESSIBILITY,
+        F.FINISH,
+        F.OPENING_TYPE,
+        F.FRAME_MATERIAL,
+        F.SHUTTERS,
+        F.INSTALLATION,
+    }
+)
+# A list of documents to hand over names products without requiring them.
+_DOCUMENT_LIST = re.compile(
+    r"fiches?\s+techniques|documents?\s+à\s+fournir|plans?\s+de\s+repérage|\bDOE\b|notices?\s+d|"
+    r"soudures?|platines?",
+    _I,
+)
+_REFERENCE_ITEM = re.compile(
+    r"^\W*(?:NF\b|N\.\s?F\.|EN\s?\d|ISO\s?\d|D\.?\s?T\.?\s?U\b|[PBA]\s?\d{2}[.\-]\d)"
+)
+_EXCLUSION_LEAD = re.compile(
+    r"\bne\s+(?:font|fait)\s+pas\s+partie\b|\bprestations?\s+exclues?\b|\bsont\s+exclus\b", _I
+)
+# Sentences about parts in general, their upkeep or works outside the joinery: no part spec
+# ("ferrures de bonne qualité", "serrure livrée avec 3 clés", "remise en état des paumelles").
+_NO_PART_SPEC = re.compile(
+    r"bonne\s+qualité|notoirement|livrée?s?\s+avec\s+(?:\d|trois|deux)\s+cl|remise\s+en\s+état|"
+    r"\bcontrôle,|voir\s+article|\btels?\s+que\b|\betc\b|provisoires?|clé\s+de\s+chantier|"
+    r"à\s+charge\s+du\s+lot|titulaire\s+du\s+(?:présent\s+)?lot|le\s+cas\s+échéant|quelconque\s+oubli|"
+    r"sont\s+décrits|raccordements?\s+électriques|\bminium\b|dimensionn|\bnoeuds?\b|\bassemblages?\b|"
+    r"portail|clôtures?|boîtes?\s+aux\s+lettres|angle\s+rentrant|<\s*50\s*N\b|"
+    r"(?:située?s?|comprise)\s+entre\s+0",
+    _I,
+)
+# Articles that frame the works rather than describe a product.
+_NO_SPEC_HEADING = re.compile(
+    r"objet\s+du\s+marché|limites?\s+de\s+prestations|installation\s+de\s+chantier|\blégende\b|"
+    r"reconnaissance|\bétudes\b|vérification|structure\s+bois|pièces\s+métalliques|portes?\s+provisoires?",
+    _I,
+)
+# A table-of-contents line: "3.6 Volets bois extérieurs ........ 36".
+_CONTENTS_LINE = re.compile(r"\.{5,}|…{3,}")
+_PART_FIELDS = frozenset({F.HARDWARE, F.SHUTTERS})
+# The handle's position is an accessibility rule, not a hardware spec.
+_HANDLE_POSITION = re.compile(r"\bpositionn[ée]|\bréglementation|\bconformément", _I)
+
+
+# Head words too generic to tell two values apart on their own: "volets battants" and
+# "volets roulants", "pose en tunnel" and "pose en applique" are different requirements.
+_GENERIC_HEADS = frozenset(
+    {"volet", "pose", "posé", "posée", "ral"}  # "RAL 8004 ou … RAL 8003": two colours
+    | {"dan", "sur"}  # location items: "dans les coffres …", "dans les traverses …"
+)
+_FILLERS = frozenset({"en", "de", "du", "des", "la", "le", "les", "l", "d", "sur", "à", "par"})
+
+
+def _slot_word(value: str) -> str:
+    """The word that names a descriptive value within its article.
+
+    Usually the first word, so that "persienne" and "Persienne offrant …" count
+    once; when that word is a generic head, its first qualifier is added.
+    """
+    words: list[str] = [str(w).rstrip("s") for w in re.findall(r"\w+", value.lower())]
+    if not words:
+        return ""
+    head = words[0]
+    if head not in _GENERIC_HEADS:
+        return head
+    qualifier = next((w for w in words[1:] if w not in _FILLERS), "")
+    return f"{head} {qualifier}".strip()
+
+
+_ACCESS_CONTEXT = re.compile(
+    r"\bPMR\b|handicap|accessib|mobilité\s+réduite|\d\s*cm\b|ressaut|plan\s+incliné", _I
+)
+
+
+def _excluded_spans(body: str) -> list[tuple[int, int]]:
+    """Lines listed after "Ne font pas partie du présent lot :" up to the next lead-in line."""
+    spans: list[tuple[int, int]] = []
+    for lead in _EXCLUSION_LEAD.finditer(body):
+        start = body.find("\n", lead.end())
+        if start < 0:
+            continue
+        end = start
+        for line in re.finditer(r"[^\n]*\n?", body[start + 1 :]):
+            text = line.group(0).strip()
+            if not text.startswith(("-", "•", "▪", "–", "o ")):  # the list ends with its items
+                break
+            end = start + 1 + line.end()
+        spans.append((start, end))
+    return spans
+
+
+_BINDING_ANYWHERE_RULES = [
+    r for r in RULES if r.field in {F.STANDARDS, F.CERTIFICATIONS, F.REGULATION}
+]
+
+
+def describes_existing(chunk: Chunk) -> bool:
+    """True when the chunk sits under a heading about the existing building."""
+    return any(_EXISTING.search(s) and not _WORKS.search(s) for s in chunk.section_path)
+
+
+def sentences(text: str) -> Iterator[tuple[int, int]]:
+    start = 0
+    for m in _SENTENCE_END.finditer(text):
+        yield start, m.start()
+        start = m.end()
+    yield start, len(text)
+
+
+def _sentence_around(text: str, pos: int) -> str:
+    for start, end in sentences(text):
+        if start <= pos <= end:
+            return text[start:end].strip()
+    return text.strip()
+
+
+def _keep(
+    rule: Rule,
+    match: re.Match[str],
+    *,
+    body: str,
+    sentence: str,
+    headings: str,
+    outside_lot: list[tuple[int, int]],
+) -> bool:
+    """Apply a rule's context checks to one match."""
+    if rule.requires is not None and not rule.requires.search(sentence):
+        return False
+    if rule.excludes is not None and rule.excludes.search(sentence):
+        return False
+    if rule.context_requires is not None and not rule.context_requires.search(
+        f"{sentence} {headings}"
+    ):
+        return False
+    before = body[max(0, match.start() - _BEFORE) : match.start()]
+    if rule.before_excludes is not None and rule.before_excludes.search(before):
+        return False
+    if rule.before_requires is not None and not rule.before_requires.search(before):
+        return False
+    if rule.field in _PART_FIELDS and (
+        _NO_PART_SPEC.search(sentence) or _NO_SPEC_HEADING.search(headings.rsplit(" > ", 1)[-1])
+    ):
+        return False
+    line_start = body.rfind("\n", 0, match.start()) + 1
+    line_end = body.find("\n", match.start())
+    line = body[line_start : line_end if line_end >= 0 else len(body)]
+    if rule.field in _DESCRIPTIVE and _CONTENTS_LINE.search(line):
+        return False
+    if rule.field in _DESCRIPTIVE and (
+        _REFERENCE_ITEM.search(sentence)
+        or _DOCUMENT_LIST.search(sentence)
+        or any(a <= match.start() < b for a, b in outside_lot)
+    ):
+        return False
+    word = match.group(0).lower()
+    if rule.field == F.HARDWARE and word.startswith("poign") and _HANDLE_POSITION.search(sentence):
+        return False  # the accessibility note on handle height, not a handle spec
+    # a threshold is an accessibility item only in a PMR context
+    return not (
+        rule.field == F.ACCESSIBILITY
+        and word.startswith("seuil")
+        and not _ACCESS_CONTEXT.search(f"{sentence} {headings}")
+    )
+
+
+def _whole_words(body: str, match: re.Match[str]) -> str:
+    """The match, finished to the end of its last word.
+
+    Rules take a bounded window after a keyword ("5 chambres" + up to 50
+    characters), which can stop mid-word: "type Gamme Con". The value an
+    estimator reads must not end on a fragment.
+    """
+    end = match.end()
+    if end == match.start() or not body[end - 1 : end].isalnum():
+        return match.group(0)
+    while end < len(body) and end - match.end() < 40 and body[end].isalnum():
+        end += 1
+    return body[match.start() : end]
+
+
+# Quotes around a word are typography, not part of the value ('crémone "pompier"').
+_QUOTES = re.compile(r"[\"“”«»]")
+# Known text-extraction artefacts, mended in the value (the citation keeps the source as read).
+_OCR_FIXES = ((re.compile(r"\bmanceuvre", _I), "manœuvre"),)
+
+
+def _clean(text: str) -> str:
+    """A value as an estimator reads it: one space between words, no quotes, no OCR slips."""
+    for slip, fix in _OCR_FIXES:
+        text = slip.sub(fix, text)
+    return " ".join(_QUOTES.sub(" ", text).split()).rstrip(" ,;:")
+
+
+def extract_with_rules(chunks: list[Chunk]) -> list[Requirement]:
+    """Run every rule over every chunk and return cited requirements."""
+    found: dict[tuple[str, str, str], Requirement] = {}
+    per_slot: dict[tuple[SpecField, str], tuple[str, str, str]] = {}
+    for chunk in chunks:
+        # free-text spans kept in this chunk, so a value inside a longer one is not repeated
+        spans: list[tuple[int, int, tuple[str, str, str]]] = []
+        # A chapter on the existing building describes what is there, so its values are
+        # not requirements; the standards and rules it cites still bind the works.
+        rules = _BINDING_ANYWHERE_RULES if describes_existing(chunk) else RULES
+        body = chunk.text
+        # The heading line is context, not a requirement ("4.1 Volets roulants").
+        skip = len(chunk.heading) if chunk.heading and body.startswith(chunk.heading) else 0
+        headings = " > ".join(chunk.section_path)
+        outside_lot = _excluded_spans(body)
+        for rule in rules:
+            if rule.heading_excludes is not None and rule.heading_excludes.search(headings):
+                continue
+            if rule.heading_requires is not None and not rule.heading_requires.search(headings):
+                continue
+            for match in rule.pattern.finditer(body):
+                if match.start() < skip and not rule.in_heading:
+                    continue
+                sentence = _sentence_around(body, match.start())
+                if not _keep(
+                    rule,
+                    match,
+                    body=body,
+                    sentence=sentence,
+                    headings=headings,
+                    outside_lot=outside_lot,
+                ):
+                    continue
+                raw = _clean(_whole_words(body, match))
+                value = rule.normalize(match) if rule.normalize else raw
+                check = validate(rule.field, value)
+                if not check.ok:
+                    continue
+                req = Requirement(
+                    field=rule.field,
+                    value=check.normalized or value,
+                    numeric_value=check.numeric_value,
+                    unit=FIELD_CATALOG[rule.field].unit,
+                    comparator=check.comparator,
+                    scope=chunk.scope,
+                    citation=Citation(
+                        chunk_id=chunk.id,
+                        quote=sentence,
+                        page=chunk.page_at(match.start()),
+                        locator=chunk.locator(),
+                        match_score=1.0,
+                    ),
+                    source=RequirementSource.RULES,
+                    status=RequirementStatus.VERIFIED,
+                    confidence=rule.confidence,
+                    rule=rule.name,
+                )
+                key = req.dedupe_key()
+                if rule.field in _NESTED_ONCE:
+                    start, end = match.span()
+                    if any(a <= start and end <= b for a, b, _ in spans):
+                        continue  # "compribande" inside "calfeutrement par compribande"
+                    for a, b, inner in spans:
+                        mine = found.get(inner)
+                        cited = mine.citation if mine else None
+                        if start <= a and b <= end and cited and cited.chunk_id == chunk.id:
+                            del found[inner]
+                    spans.append((start, end, key))
+                if rule.field in _ONE_PER_ARTICLE:
+                    slot = (rule.field, f"{chunk.id}:{_slot_word(value)}")
+                    previous = per_slot.get(slot)
+                    if previous is not None and previous in found:
+                        # Keep the most informative value for this sentence.
+                        if _informative(req) <= _informative(found[previous]):
+                            continue
+                        del found[previous]
+                    if key not in found:
+                        per_slot[slot] = key
+                found.setdefault(key, req)
+    return _drop_repeated_standards(_drop_bare_parts(list(found.values())))
+
+
+# What makes an installation value specific: a size, a material, a sealant.
+_INSTALL_DETAIL = re.compile(
+    r"\d|\balu|acier|galva|inox|\bpvc\b|\bbois\b|tôle|élastom|silicon|polyur|acryl|epdm|butyl|"
+    r"mastic|mousse|bande|compri",
+    _I,
+)
+
+
+def _informative(req: Requirement) -> tuple[bool, int]:
+    """How much a value says: an installation value naming a material or size first, then length."""
+    specific = req.field == F.INSTALLATION and bool(_INSTALL_DETAIL.search(req.value))
+    return specific, len(req.value)
+
+
+def _drop_bare_parts(reqs: list[Requirement]) -> list[Requirement]:
+    """Drop a bare hardware name ("serrures") from an article that describes its parts.
+
+    An article that specifies "serrure à larder 3 points" names other parts in
+    passing ("gâches", "poignée"); the bare word adds no requirement there.
+    """
+    described = {
+        r.citation.chunk_id
+        for r in reqs
+        if r.field == F.HARDWARE and r.citation is not None and len(r.value.split()) > 1
+    }
+    return [
+        r
+        for r in reqs
+        if not (
+            r.field == F.HARDWARE
+            and r.citation is not None
+            and len(r.value.split()) == 1
+            and r.citation.chunk_id in described
+        )
+    ]
+
+
+def _drop_repeated_standards(reqs: list[Requirement]) -> list[Requirement]:
+    """Drop a code that a longer code in the same sentence already states.
+
+    A reference list repeats the code in its title ("NF DTU 34.5 P2 - DTU 34.5
+    Travaux de bâtiment"): the bare repeat is the same standard, not another one.
+    """
+    by_sentence: dict[tuple[str, str], list[Requirement]] = {}
+    for req in reqs:
+        if req.field == F.STANDARDS and req.citation is not None:
+            by_sentence.setdefault((req.citation.chunk_id, req.citation.quote), []).append(req)
+    dropped: set[int] = set()
+    for group in by_sentence.values():
+        for req in group:
+            short = re.compile(rf"(?<!\S){re.escape(comparable(req.value))}(?!\S)")
+            if any(
+                other is not req
+                and len(comparable(other.value)) > len(comparable(req.value))
+                and short.search(comparable(other.value))
+                for other in group
+            ):
+                dropped.add(id(req))
+    return [req for req in reqs if id(req) not in dropped]
