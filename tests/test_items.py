@@ -1152,3 +1152,23 @@ def test_safety_glass_of_products_listed_by_title_is_offered_to_check(
             ("une face feuilletée", "one of the products its general chapter lists"),
             ("deux faces feuilletées", "one of the products its general chapter lists"),
         ]
+
+
+@pytest.mark.parametrize(
+    "said", ["Châssis bois, vitrage non feuilleté.", "Le vitrage ne sera pas trempé."]
+)
+def test_an_item_whose_glass_is_not_laminated_is_offered_the_general_safety_glass(
+    said: str,
+) -> None:
+    sheet, chunks = _read(
+        "# 3 Menuiseries extérieures bois\n\n"
+        "## 3.1 Généralités\n\n"
+        "Les vitrages des châssis seront en vitrage feuilleté 44.2.\n\n"
+        f"## 3.2 Châssis des sanitaires\n\n{said}\n\n"
+        "## 3.3 Châssis des chambres\n\nChâssis bois à un vantail.\n"
+    )
+    plain, laminated = build_items(sheet, chunks).items
+    assert F.SAFETY_GLAZING not in plain.values
+    (held,) = plain.held[F.SAFETY_GLAZING]
+    assert held.held_for == "the item's own text says its glass is not laminated"
+    assert _shown(laminated, F.SAFETY_GLAZING) == ["vitrage feuilleté 44.2"]

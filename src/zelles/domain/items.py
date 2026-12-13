@@ -1093,6 +1093,11 @@ def _inherit(
     if item.kind is ItemKind.DOOR and not fire and not gate:
         bound = _unrated(bound)
     bound = _products(bound)
+    if _NOT_LAMINATED.search(f"{item.name}\n{text}"):
+        bound = [
+            (r, depth, _UNLAMINATED if r.field == F.SAFETY_GLAZING else why)
+            for r, depth, why in bound
+        ]
     nearest: dict[SpecField, int] = {}
     for req, depth, _ in bound:
         if req.field in _CLASSES:
@@ -1125,6 +1130,12 @@ def _unrated(
 
 
 _UNRATED = "the door gives no fire rating of its own"
+# An item's own text that says its glass is not laminated or toughened: the general
+# chapter's safety glass is offered to check, not given ("vitrage non feuilleté").
+_NOT_LAMINATED = re.compile(
+    r"\b(?:non|pas)[- ]\s*(?:de\s+(?:vitrages?|verres?)\s+)?(?:feuillet|tremp)", _I
+)
+_UNLAMINATED = "the item's own text says its glass is not laminated"
 
 
 def _products(
