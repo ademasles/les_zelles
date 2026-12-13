@@ -613,45 +613,48 @@ class RecapQuestion(BaseModel):
     @computed_field  # type: ignore[prop-decorator]
     @property
     def text(self) -> str:
-        """The question: "Aluminium or Acier?", each value with what its line says it is for."""
-        said = [f"{v.value} ({v.label})" if v.label else v.value for v in self.values]
-        return f"{', '.join(said[:-1])} or {said[-1]}?"
+        """The question: "Aluminium or Acier?", with what the values' lines say they are
+        for: "RAL 8004 or RAL 8003 (occultants)?"."""
+        said = [v.value for v in self.values]
+        labels = {v.label for v in self.values}
+        label = labels.pop() if len(labels) == 1 else None
+        if len(labels) > 1:
+            said = [f"{v.value} ({v.label})" if v.label else v.value for v in self.values]
+        return f"{', '.join(said[:-1])} or {said[-1]}{f' ({label})' if label else ''}?"
 
 
 def questions(recap: Recap) -> list[RecapQuestion]:
-    """The classes or colours an item shows two or more of, one question per row and set
-    of values, with the items that show them: "Aluminium or Acier?" for ten window types
-    that two general articles each claim. Lines the estimator removed are not asked about,
-    nor values that each say what they are for."""
+    """The classes or colours an item shows two or more of for the same thing, one
+    question per row and set of values, with the items that show them: "Aluminium or
+    Acier?" for ten window types that two general articles each claim. Values whose lines
+    say they are for different things ("Fenêtres", "Portes-fenêtres") are not asked
+    about, nor lines the estimator removed."""
     rows = recap.template.rows()
-    asked: dict[tuple[str, SpecField, tuple[str, ...]], RecapQuestion] = {}
+    asked: dict[tuple[str, SpecField, str | None, tuple[str, ...]], RecapQuestion] = {}
     for column in recap.columns:
         if column.kind is None:
             continue
         for row, cell in zip(rows, column.cells, strict=True):
             for field in _ONE_VALUE:
-                firsts: dict[str, RecapValue] = {}
+                by_label: dict[str | None, dict[str, RecapValue]] = {}
                 for v in _shown(cell):
                     if v.field == field:
-                        firsts.setdefault(comparable(v.value), v)
-                if len(firsts) < 2 or not _compete(field, [*firsts.values()]):
-                    continue
-                key = (row.label, field, tuple(sorted(firsts)))
-                question = asked.setdefault(
-                    key,
-                    RecapQuestion(row=row.label, field=field, values=[*firsts.values()], items=[]),
-                )
-                question.items.append(column.title)
+                        by_label.setdefault(v.label, {}).setdefault(comparable(v.value), v)
+                for label, firsts in by_label.items():
+                    if len(firsts) < 2 or not _compete(field, [*firsts.values()]):
+                        continue
+                    key = (row.label, field, label, tuple(sorted(firsts)))
+                    values = [*firsts.values()]
+                    question = asked.setdefault(
+                        key, RecapQuestion(row=row.label, field=field, values=values, items=[])
+                    )
+                    question.items.append(column.title)
     return list(asked.values())
 
 
 def _compete(field: SpecField, values: list[RecapValue]) -> bool:
-    """Whether an item's values leave a choice: not when each says what it is for
-    ("Fenêtres", "Portes-fenêtres"), nor colours said for a side or none of them a RAL
-    code ("blanc", "gris anthracite")."""
-    labels = [v.label for v in values]
-    if all(labels) and len(set(labels)) == len(labels):
-        return False
+    """Whether values said for the same thing leave a choice: not colours said for a side
+    or none of them a RAL code ("blanc", "gris anthracite")."""
     if field is SpecField.COLOR:
         return any(_RAL_CODE.search(v.value) for v in values) and not any(
             _SIDE.search(v.quote or v.value) for v in values

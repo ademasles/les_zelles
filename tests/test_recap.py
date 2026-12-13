@@ -584,6 +584,17 @@ def test_only_values_that_compete_on_an_item_raise_a_question() -> None:
             [said(F.AEV, "A*3 E*7B V*A3"), said(F.AEV, "A*2 E*5B V*A2")],
         ),
         item("3 Porte", ItemKind.DOOR, [said(F.COLOR, "RAL 3004"), said(F.COLOR, "RAL 6005")], []),
+        # the frame's colour, and two for its blinds
+        item(
+            "5 Baies du séjour",
+            ItemKind.WINDOW,
+            [
+                said(F.COLOR, "RAL 7022"),
+                said(F.COLOR, "RAL 8004", "occultants"),
+                said(F.COLOR, "RAL 8003", "occultants"),
+            ],
+            [],
+        ),
         # no code to choose between
         item("4 Volets", ItemKind.SHUTTER, [said(F.COLOR, "blanc"), said(F.COLOR, "beige")], []),
     ]
@@ -592,4 +603,5 @@ def test_only_values_that_compete_on_an_item_raise_a_question() -> None:
         ("Colour", "RAL 8019 or au choix de l'architecte?", ["1 Fenêtres et portes-fenêtres"]),
         ("AEV", "A*3 E*7B V*A3 or A*2 E*5B V*A2?", ["2 Châssis fixes"]),
         ("Colour", "RAL 3004 or RAL 6005?", ["3 Porte"]),
+        ("Colour", "RAL 8004 or RAL 8003 (occultants)?", ["5 Baies du séjour"]),
     ]
