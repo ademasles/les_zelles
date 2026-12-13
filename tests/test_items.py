@@ -763,3 +763,78 @@ def test_a_sun_protection_clause_naming_no_kind_takes_the_kind_named_before_it()
     shown = _shown(items["5.1.1 Ensemble type 1"], F.SHUTTERS)
     assert any("volets roulants" in v for v in shown)
     assert not any("motoris" in v or "commande" in v for v in shown), shown
+
+
+def test_a_title_the_pdf_ran_into_its_sentence_still_sorts_the_clauses() -> None:
+    tilt, door = _items(
+        "# 5 Menuiseries extérieures\n\n"
+        "## 5.1 Façades vitrées\n\n"
+        "Châssis ouvrants oscillo-battants Les ouvrants recevront une poignée à clé.\n\n"
+        "Portes vitrées d'accès L'ensemble des portes recevra des paumelles de 140 mm.\n\n"
+        "### 5.1.1 Ensemble type A\n\n"
+        "Châssis oscillo-battant.\n\n"
+        "### 5.1.2 Ensemble type B\n\n"
+        "Porte vitrée à deux vantaux.\n"
+    ).values()
+    assert _shown(tilt, F.HARDWARE) == ["poignée à clé"]
+    assert _shown(door, F.HARDWARE) == ["paumelles de 140 mm"]
+
+
+def test_a_title_holds_over_the_part_of_its_article_in_the_next_chunk() -> None:
+    document, _ = parse_document(
+        (
+            "# 5 Menuiseries extérieures\n\n"
+            "## 5.1 Façades vitrées\n\n"
+            "Ouvrants coulissants\n\n"
+            "Les dimensions des ouvrants sont données sur les plans de l'architecte.\n\n"
+            "Les vantaux recevront une crémone encastrée.\n\n"
+            "### 5.1.1 Ensemble type A\n\n"
+            "Châssis oscillo-battant.\n\n"
+            "### 5.1.2 Ensemble type B\n\n"
+            "Châssis coulissant.\n"
+        ).encode(),
+        "cctp.md",
+    )
+    chunks = chunk_document(document, max_chars=120)  # the article is cut before the clause
+    assert [c.section_path[-1] for c in chunks[:2]] == ["5.1 Façades vitrées"] * 2
+    sheet = SpecSheet(
+        document_id="d", filename="cctp.md", model="rules", requirements=extract_with_rules(chunks)
+    )
+    tilt, sliding = build_items(sheet, chunks).items
+    assert F.HARDWARE not in tilt.values
+    assert _shown(sliding, F.HARDWARE) == ["crémone encastrée"]
+
+
+def test_a_sun_protection_clause_skips_openings_with_none_or_another_kind() -> None:
+    items = _items(
+        "# 5 Menuiseries extérieures\n\n"
+        "## 5.1 Façades vitrées\n\n"
+        "Les coffres de volets roulants seront isolés et munis d'une trappe de visite.\n\n"
+        "### 5.1.1 Ensemble type 1\n\n"
+        "Châssis oscillo-battant avec brise-soleil orientable.\n\n"
+        "### 5.1.2 Ensemble type 2\n\n"
+        "Châssis oscillo-battant avec volet roulant.\n\n"
+        "### 5.1.3 Ensemble type 3\n\n"
+        "Châssis fixe sans occultation.\n\n"
+        "### 5.1.4 Ensemble type 4\n\n"
+        "Châssis à la française.\n"
+    )
+    boxed = [
+        name
+        for name, item in items.items()
+        if any("coffres" in v or "isolés" in v for v in _shown(item, F.SHUTTERS))
+    ]
+    # an opening that names no sun protection takes the clause, as before
+    assert boxed == ["5.1.2 Ensemble type 2", "5.1.4 Ensemble type 4"]
+
+
+def test_an_item_shows_a_colour_once_in_its_fullest_wording() -> None:
+    (item,) = _items(
+        "# 5 Menuiseries extérieures\n\n"
+        "## 5.1 Généralités\n\n"
+        "Teinte RAL au choix de l'architecte.\n\n"
+        "Les coloris au choix de l'architecte seront présentés sur échantillons.\n\n"
+        "## 5.2 Fenêtres aluminium\n\n"
+        "Fenêtres oscillo-battantes en aluminium.\n"
+    ).values()
+    assert _shown(item, F.COLOR) == ["RAL au choix de l'architecte"]

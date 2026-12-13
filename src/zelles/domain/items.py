@@ -24,6 +24,7 @@ from pydantic import BaseModel, Field
 from zelles.domain.documents import Chunk
 from zelles.domain.sizes import size_matches
 from zelles.domain.spec import FIELD_CATALOG, Requirement, SpecField, SpecSheet
+from zelles.retrieval.text import comparable
 
 _I = re.IGNORECASE
 F = SpecField
@@ -155,6 +156,11 @@ _SUN_KINDS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("swing", re.compile(r"volets?\s+(?:battants?|pliants?|coulissants?)|persiennes?", _I)),
     ("grille", re.compile(r"rideaux?\s+m[ée]talliques?|\bgrilles?\b", _I)),
 )
+# An opening said to have no sun protection ("châssis fixe sans volet")
+_UNSHELTERED = re.compile(
+    r"\bsans\s+(?:volets?|occultations?|BSO|brise[- ]?soleil|stores?|protections?\s+solaires?)\b",
+    _I,
+)
 # Kinds of opening. An article often sorts its clauses under titles in its text, by
 # kind of opening ("Châssis ouvrants coulissants", "Portes vitrées d'accès"): a clause
 # on hardware, opening, profile or shutters binds the items that hold that kind.
@@ -172,6 +178,15 @@ _OPENINGS: tuple[tuple[str, re.Pattern[str]], ...] = (
 _BY_OPENING = frozenset({F.OPENING_TYPE, F.HARDWARE, F.PROFILE_SYSTEM, F.SHUTTERS})
 # a title inside an article's text: a short line with no sentence in it ...
 _TEXT_TITLE = re.compile(r"^[ \t\-–•*]*([A-ZÀ-Ÿ][^.;:!?\n]{2,80}?)[ \t]*:?[ \t]*$", re.M)
+# ... or a title the PDF ran into the sentence after it ("Portes vitrées d'accès L'ensemble
+# des portes ..."): a part of the joinery named first, then a sentence's first words
+_JOINED_TITLE = re.compile(
+    r"^[ \t\-–•*]*((?:Ensembles?|Ch[âa]ssis|Menuiseries?|Portes?|Fen[êe]tres?|Baies?|Ouvrants?|"
+    r"Vantaux|Vantail)\b[^.;:!?\n]{0,60}?)[ \t]+"
+    r"(?=(?:Pour\s+)?[LC]['’]ensemble\s+d|L[ae]s?\s|Ces\s|Chaque\s|Tou(?:te)?s\s+les\s)",
+    re.M,
+)
+_VERB = re.compile(r"\b(?:ser(?:a|ont)|devr(?:a|ont)|doi(?:t|vent)|recevr(?:a|ont))\b", _I)
 # ... that names a part of the joinery
 _BLOCK = re.compile(
     r"\b(?:ensembles?|ch[âa]ssis|menuiseries?|portes?|fen[êe]tres?|baies?|ouvrants?|vantaux|"
@@ -447,9 +462,18 @@ class _Place:
 
     def __init__(self, chunks: Sequence[Chunk] | None) -> None:
         self.by_id = {c.id: c for c in chunks or ()}
+        self.by_index = {c.index: c for c in chunks or ()}
 
     def chunk(self, req: Requirement) -> Chunk | None:
         return self.by_id.get(req.citation.chunk_id) if req.citation else None
+
+    def earlier(self, chunk: Chunk) -> Iterator[Chunk]:
+        """The parts of the same article before a chunk, nearest first: a long article
+        is cut into several chunks."""
+        index = chunk.index - 1
+        while (prev := self.by_index.get(index)) and prev.section_path == chunk.section_path:
+            yield prev
+            index -= 1
 
     def path(self, req: Requirement) -> list[str]:
         chunk = self.chunk(req)
@@ -541,6 +565,7 @@ def build_items(
                 text=texts.get(scope, ""),
                 offer=offer,
             )
+        _drop_said_colours(item)
         item.values = {f: item.values[f] for f in FIELD_CATALOG if f in item.values}
         item.held = {f: item.held[f] for f in FIELD_CATALOG if f in item.held}
     return ItemBook(
@@ -839,6 +864,7 @@ def _inherit(
         material = _heading_material(path) or _materials([text])
     gate = item.kind is ItemKind.DOOR and bool(_GATE.search(item.name))
     openings = set() if item.kind is ItemKind.SHUTTER else _openings(f"{item.name}\n{text}")
+    sun = _sun_kinds(f"{item.name}\n{text}") - {"grille"}  # its own sun protection, if named
     own = item.own_fields()
     bound: list[tuple[Requirement, int]] = []
     for req in general:
@@ -862,12 +888,18 @@ def _inherit(
         kinds = _clause_openings(req, place)
         if kinds and openings and not kinds & openings:
             continue  # a clause on another kind of opening
+        if (
+            field == F.SHUTTERS
+            and item.kind is not ItemKind.SHUTTER
+            and not _shelters(req, place, sun, text)
+        ):
+            continue
         chapter = _chapter(place.path(req), req.scope, above_items)
         if path and chapter and path[: len(chapter)] != chapter:
             continue  # a general clause of another chapter or lot
-        if not _same_material(_materials([req.scope or ""]), material):
+        if not same_material(_materials([req.scope or ""]), material):
             continue  # "Menuiseries bois" clauses do not bind an aluminium door
-        if field == F.FRAME_MATERIAL and not _same_material(_materials([req.value]), material):
+        if field == F.FRAME_MATERIAL and not same_material(_materials([req.value]), material):
             continue  # the lot's "PVC" is not the frame of "3.2 Fenêtres aluminium"
         bound.append((req, len(chapter)))
     nearest: dict[SpecField, int] = {}
@@ -879,6 +911,30 @@ def _inherit(
         if req.field in _CLASSES and depth < nearest[req.field]:
             continue  # a nearer heading states this class or material
         into.setdefault(req.field, []).append(ItemValue(requirement=req, inherited=True))
+
+
+def _shelters(req: Requirement, place: _Place, sun: set[str], text: str) -> bool:
+    """Whether a sun-protection clause can describe an opening's own: not when its text
+    says it has none, nor when it names its kind and the clause another ("coffre de
+    volet roulant" on a window with a BSO)."""
+    if _UNSHELTERED.search(text):
+        return False
+    kinds = _sun_kinds_of(req, place)
+    return not (sun and kinds and not kinds & sun)
+
+
+def _drop_said_colours(item: JoineryItem) -> None:
+    """Drop a colour another colour of the item says in full: "au choix de l'architecte"
+    beside "RAL au choix de l'architecte"."""
+    values = item.values.get(F.COLOR, [])
+    said = [comparable(v.requirement.value) for v in values]
+    kept = [
+        v
+        for v, mine in zip(values, said, strict=True)
+        if not any(o != mine and mine in o for o in said)
+    ]
+    if values and len(kept) < len(values):
+        item.values[F.COLOR] = kept
 
 
 def _openings(text: str) -> set[str]:
@@ -905,10 +961,26 @@ def _clause_openings(req: Requirement, place: _Place) -> set[str]:
     at = chunk.text.find(req.citation.quote[:60])
     if at < 0:
         return set()
-    line = chunk.text.rfind("\n", 0, at) + 1  # the clause's own line is no title
-    titles = [m.group(1) for m in _TEXT_TITLE.finditer(chunk.text, 0, line)]
-    blocks = [t for t in titles if _BLOCK.search(t)]
-    return _openings(blocks[-1]) if blocks else set()
+    title = _last_title(chunk.text, at)
+    for earlier in place.earlier(chunk):  # a title on the page before still holds
+        if title is not None:
+            break
+        title = _last_title(earlier.text, len(earlier.text))
+    return _openings(title) if title else set()
+
+
+def _last_title(text: str, at: int) -> str | None:
+    """The last title naming a part of the joinery before ``at`` in an article's text."""
+    line = text.rfind("\n", 0, at) + 1  # the clause's own line is no title ...
+    end = text.find("\n", at)
+    found = [(m.start(), m.group(1)) for m in _TEXT_TITLE.finditer(text, 0, line)]
+    found += [  # ... unless a title was run into it
+        (m.start(), m.group(1))
+        for m in _JOINED_TITLE.finditer(text, 0, len(text) if end < 0 else end)
+        if m.start() <= at and not _VERB.search(m.group(1))
+    ]
+    blocks = [title for _, title in sorted(found) if _BLOCK.search(title)]
+    return blocks[-1] if blocks else None
 
 
 def _sun_kinds(text: str) -> set[str]:
@@ -968,9 +1040,19 @@ def _materials(texts: Iterable[str]) -> set[str]:
     return {m.group(1).lower()[:3] for text in texts for m in _MATERIAL.finditer(text)}
 
 
-def _same_material(named: set[str], material: set[str]) -> bool:
+def same_material(named: set[str], material: set[str]) -> bool:
     """Whether a text naming these materials can describe an item of this material."""
     return not named or not material or "mix" in named | material or bool(named & material)
+
+
+def materials_in(text: str) -> set[str]:
+    """The frame materials a text names, by their first three letters: {"alu", "aci"}."""
+    return _materials([text])
+
+
+def item_materials(item: JoineryItem) -> set[str]:
+    """The frame materials an item states, else those its heading names."""
+    return _materials(r.value for r in item.own(F.FRAME_MATERIAL)) or _materials([item.name])
 
 
 def _heading_material(path: list[str]) -> set[str]:
