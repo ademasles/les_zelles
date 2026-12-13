@@ -16,7 +16,7 @@ from zelles.config import Settings, get_settings
 from zelles.domain.dpgf import DpgfLine
 from zelles.domain.spec import FIELD_CATALOG, RequirementStatus, SpecSheet
 from zelles.exports import to_csv, to_xlsx
-from zelles.llm.registry import create_embedder, create_llm
+from zelles.llm.registry import create_embedder, create_llm, text_destinations
 from zelles.observability import configure_logging
 
 if TYPE_CHECKING:
@@ -131,6 +131,7 @@ def analyze(
         _check_target(recap, (".xlsx",), "--recap")
         templates = load_templates(settings.recap_template) if settings.recap_template else []
     lines = _read_dpgf(dpgf, recap=recap) if dpgf else None
+    _say_where_text_goes(settings)
 
     async def run() -> Analysis:
         from zelles.pipeline import analyze as run_pipeline  # noqa: PLC0415
@@ -199,6 +200,16 @@ def _read_dpgf(path: Path, *, recap: Path | None) -> list[DpgfLine]:
     return lines
 
 
+def _say_where_text_goes(settings: Settings) -> None:
+    """Say before a run that the tender text leaves this computer's network, and where to."""
+    hosts = text_destinations(settings)
+    if hosts:
+        console.print(
+            f"[yellow]The tender text is sent to {', '.join(hosts)}, "
+            "outside this computer's network.[/]"
+        )
+
+
 def _check_target(path: Path, suffixes: tuple[str, ...], option: str) -> None:
     if path.suffix.lower() not in suffixes:
         raise typer.BadParameter(f"must end with {' or '.join(suffixes)}", param_hint=option)
@@ -214,6 +225,7 @@ def ask(
 ) -> None:
     """Ask a question about an analysed CCTP and get a cited answer."""
     settings = _settings(model, None)
+    _say_where_text_goes(settings)
 
     async def run() -> None:
         from zelles.qa import answer_question  # noqa: PLC0415
@@ -247,6 +259,7 @@ def agent(
 ) -> None:
     """Let the agent answer using the tools (search, requirements, graph, product checks)."""
     settings = _settings(model, None)
+    _say_where_text_goes(settings)
     mode = _tool_calls(tool_calls)
 
     async def run() -> None:
@@ -292,7 +305,9 @@ def serve(
 
     from zelles.api.app import create_app  # noqa: PLC0415
 
-    uvicorn.run(create_app(_settings(model, embeddings)), host=host, port=port)
+    settings = _settings(model, embeddings)
+    _say_where_text_goes(settings)
+    uvicorn.run(create_app(settings), host=host, port=port)
 
 
 @app.command()

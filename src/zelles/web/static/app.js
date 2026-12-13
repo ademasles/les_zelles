@@ -383,7 +383,15 @@ drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.ad
 drop.addEventListener("dragleave", () => drop.classList.remove("over"));
 drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); e.dataTransfer.files[0] && upload(e.dataTransfer.files[0]); });
 
-api("/info").then((i) => { $("engine").textContent = `model: ${i.llm} · embeddings: ${i.embeddings} · v${i.version}`; }).catch(() => {});
+api("/info").then((i) => {
+  $("engine").textContent = `model: ${i.llm} · embeddings: ${i.embeddings} · v${i.version}`;
+  const where = (i.sends_text_to || []).join(", ");
+  if (!where) return;
+  $("sent").textContent = `Tender text is sent to ${where}`;
+  $("sent").title = "The model or the embeddings run outside this computer's network: each analysis and each question sends tender text there.";
+  $("drop-sent").textContent = `Its text will be sent to ${where}`;
+  ["sent", "drop-sent"].forEach((id) => $(id).classList.remove("hidden"));
+}).catch(() => {});
 refreshDocs().catch(() => {});
 
 $("dpgf-file").addEventListener("change", async (e) => {

@@ -17,7 +17,7 @@ from zelles.llm.base import (
 )
 from zelles.llm.ollama import OllamaLLM
 from zelles.llm.openai_compat import OpenAICompatibleLLM, extract_json
-from zelles.llm.registry import create_llm, split_spec
+from zelles.llm.registry import create_llm, sends_text_to, split_spec, text_destinations
 
 URL = "http://llm.test/v1/chat/completions"
 
@@ -269,3 +269,37 @@ async def test_ollama_native_tool_calls() -> None:
     assert sent["stream"] is False and sent["think"] is False
     assert sent["messages"][2]["tool_calls"][0]["function"]["arguments"] == {"field": "aev"}
     assert sent["messages"][3] == {"role": "tool", "content": "A*4", "tool_name": "lookup"}
+
+
+@pytest.mark.parametrize(
+    ("spec", "base_url", "host"),
+    [
+        ("none", None, None),
+        ("rules", None, None),
+        ("hash:test", None, None),
+        ("ollama:qwen3:8b", None, None),
+        ("ollama:qwen3:8b", "http://192.168.1.20:11434", None),
+        ("ollama:qwen3:8b", "http://host.docker.internal:11434", None),
+        ("ollama:qwen3:8b", "http://gpu-box:11434", None),
+        ("vllm:model", "http://[::1]:8000/v1", None),
+        ("ollama:qwen3:8b", "https://gpu.example.com", "gpu.example.com"),
+        ("openrouter:nvidia/model:free", None, "openrouter.ai"),
+        ("openai-compatible:model", "https://api.together.xyz/v1", "api.together.xyz"),
+        ("anthropic:claude-sonnet-5-5", "http://localhost:8000", "api.anthropic.com"),
+    ],
+)
+def test_where_a_model_sends_the_tender_text(
+    spec: str, base_url: str | None, host: str | None
+) -> None:
+    assert sends_text_to(spec, base_url) == host
+
+
+def test_an_ollama_host_set_in_the_environment_counts(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OLLAMA_HOST", "gpu.example.com:11434")
+    assert sends_text_to("ollama:qwen3:8b") == "gpu.example.com"
+
+
+def test_every_host_an_analysis_sends_text_to() -> None:
+    cloud = Settings(llm_model="openrouter:nvidia/model:free", embedding_model="openai:small")
+    assert text_destinations(cloud) == ["api.openai.com", "openrouter.ai"]
+    assert text_destinations(Settings(llm_model="ollama:qwen3:8b", embedding_model="none")) == []
