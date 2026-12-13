@@ -1022,3 +1022,42 @@ def test_no_shutter_part_outside_a_shutter_article() -> None:
         "Commande centralisée de l'éclairage."
     )
     assert not _values(reqs, F.SHUTTERS), _values(reqs, F.SHUTTERS)
+
+
+@pytest.mark.parametrize(
+    ("sentence", "want"),
+    [
+        ("Ensemble avec ouvrant à la française et imposte fixe.", {"imposte fixe"}),
+        ("Châssis de désenfumage à commande pneumatique.", {"Châssis de désenfumage"}),
+        (
+            "Accès au hall par portes coulissantes automatiques.",
+            {"portes coulissantes automatiques"},
+        ),
+        ("Châssis vitré fixe en partie haute.", {"Châssis vitré fixe"}),
+        ("Fenêtre tiercée pour la chambre.", {"Fenêtre tiercée"}),
+        ("Parties ouvrantes à soufflet en partie haute.", {"Parties ouvrantes à soufflet"}),
+        ("Ouvrant à l'anglaise pour la cuisine.", {"Ouvrant à l'anglaise"}),
+        ("Vantail rabattable pour le nettoyage.", {"Vantail rabattable"}),
+        ("Façade en mur-rideau à grille.", {"mur-rideau"}),
+        ("Ouvrants cachés pour les grandes baies.", {"Ouvrants cachés"}),
+        ("Porte simple action à fermeture automatique.", {"simple action"}),
+        ("CHASSIS FIXE TRAPEZOIDAL EN PIGNON.", {"CHASSIS FIXE TRAPEZOIDAL"}),
+        ("Châssis fixe de forme pentagonale en pignon.", {"Châssis fixe de forme pentagonale"}),
+        ("Baie à 3 vantaux coulissants.", {"3 vantaux coulissants"}),
+        ("Châssis composé d'un fixe et d'un ouvrant.", {"Châssis composé"}),
+    ],
+)
+def test_opening_types_an_estimator_prices_apart(sentence: str, want: set[str]) -> None:
+    assert want <= _values(_extract(sentence), F.OPENING_TYPE)
+
+
+def test_two_openings_of_one_frame_word_in_an_article_are_both_read() -> None:
+    reqs = _extract("Châssis fixe en partie basse, châssis de désenfumage en partie haute.")
+    assert {"Châssis fixe", "châssis de désenfumage"} <= _values(reqs, F.OPENING_TYPE)
+
+
+def test_no_opening_type_from_a_tilting_handle_or_a_sliding_bracket() -> None:
+    reqs = _extract(
+        "Poignée basculante sur les ouvrants.\n\nAttaches coulissantes pour la dilatation."
+    )
+    assert not _values(reqs, F.OPENING_TYPE), _values(reqs, F.OPENING_TYPE)
