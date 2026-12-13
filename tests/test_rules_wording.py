@@ -1655,3 +1655,13 @@ def test_a_named_product_is_the_glass_s_only_when_the_glass_leads_to_it() -> Non
     assert _values(_extract(vent), F.SAFETY_GLAZING) == {"vitrage feuilleté"}
     vent_glass = "Le châssis de désenfumage sera de type Rapido ou équivalent, avec double vitrage."
     assert _values(_extract(vent_glass), F.GLAZING_TYPE) == {"double vitrage"}
+
+
+def test_a_projecting_sash_and_a_paint_finish_are_read() -> None:
+    projecting = "Fenêtre de toit à ouverture par projection, commande manuelle."
+    assert _values(_extract(projecting), F.OPENING_TYPE) == {"ouverture par projection"}
+    assert not _values(_extract("Les stores à projection seront motorisés."), F.OPENING_TYPE)
+    paint = "Châssis bois : application d'une couche de finition de peinture blanche."
+    assert _values(_extract(paint), F.FINISH) == {"couche de finition de peinture blanche"}
+    painter = "La peinture de finition des menuiseries sera réalisée par le lot peinture."
+    assert not _values(_extract(painter), F.FINISH)

@@ -363,4 +363,32 @@ RULES: list[Rule] = [
         re.compile(r"\bV\s?\*\s?\d\s+E\s?\*\s?\d\s+M\s?\*\s?\d\s+C\s?R?O\s?S\s?\*\s?\d\b"),
         0.8,
     ),
+    Rule(  # a projecting sash said by how it opens: "ouverture par projection"
+        F.OPENING_TYPE,
+        re.compile(
+            r"\b(?:ouvertures?|ouvrants?|fen[êe]tres?|ch[âa]ssis|vantaux|vantail)\s+(?:par|à)\s+"
+            r"projection(?:\s+(?:extérieure|à\s+l['’]italienne))?\b",
+            _I,
+        ),
+        0.6,
+        excludes=re.compile(rf"\b(?:NF\s+)?(?:DTU|EN)\s?\d|\bdépose|\banciens?\b|{_MAY}", _I),
+    ),
+    Rule(  # a paint finish: "une couche de finition de peinture blanche"
+        F.FINISH,
+        re.compile(
+            r"\b(?:couches?\s+de\s+)?finition\s+(?:de\s+|en\s+)?peinture\b[^.;,\n]{0,40}"
+            r"|\bpeinture\s+(?:de\s+finition|glycérophtalique|acrylique|microporeuse|"
+            r"polyuréthann?e)\b[^.;,\n]{0,40}",
+            _I,
+        ),
+        0.6,
+        requires=re.compile(
+            r"menuiseries?|bois|profil|châssis|fenêtres?|portes?|dormants?|ouvrants?|finition", _I
+        ),
+        excludes=re.compile(
+            r"volets?|\blames?\b|tabliers?|coffres?|quincaillerie|poignées?|paumelles?|"
+            r"\blot\s+peinture|\bpar\s+le\s+lot\b|charge\s+du\s+lot|murs?\b|plafonds?",
+            _I,
+        ),
+    ),
 ]
