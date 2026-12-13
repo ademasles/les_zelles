@@ -138,7 +138,7 @@ Either way the app answers this machine only. To serve a team, put it behind an 
 |---|---|
 | Web UI | `zelles serve`, then open `/`. Upload, follow progress live, browse the sheet with page highlights, ask questions, check a product, view the graph, review the recap line by line, download it (with the DPGF if you pick one), delete a document. |
 | CLI | `zelles analyze`, `ask`, `agent --trace`, `eval`, `serve`, `mcp`, `purge --older-than DAYS`, and `corpus find`, `split`, `manifest` to build a tender set, `corpus examples` for the article reader. Run `zelles --help`. |
-| REST API | `/api/v1`, OpenAPI docs at `/docs`. Optional `X-API-Key` header, never taken from a URL; the web UI asks for the key once and reads downloads, page images and progress with a 12-hour session cookie (`POST /api/v1/session`). `GET .../recap.xlsx` drafts the recap; `POST` it a `dpgf` file to add the priced lines. `GET .../recap` gives the recap with its review as JSON, `POST .../recap/review` records one change to a line, `GET .../recap/keys.zip` gives the reviewed lines as draft keys. `DELETE /api/v1/documents/{id}` removes a document, its files, its analysis and its review. |
+| REST API | `/api/v1`, OpenAPI docs at `/docs`. Optional `X-API-Key` header, the server's own key or a person's (`zelles users add`), never taken from a URL; the web UI asks for the key once and reads downloads, page images and progress with a 12-hour session cookie (`POST /api/v1/session`). `GET .../recap.xlsx` drafts the recap; `POST` it a `dpgf` file to add the priced lines. `GET .../recap` gives the recap with its review as JSON, `POST .../recap/review` records one change to a line, `GET .../recap/keys.zip` gives the reviewed lines as draft keys. `GET .../recap/changes` lists each change with who made it. `DELETE /api/v1/documents/{id}` (administrators) removes a document, its files, its analysis and its review. `GET /api/v1/me` says who the key signs in as. |
 | MCP | `zelles mcp` (stdio). See [docs/agent-and-graph.md](docs/agent-and-graph.md) for the Claude Desktop config. |
 | Python | `from zelles.pipeline import analyze` |
 
@@ -165,7 +165,7 @@ All settings are environment variables prefixed `ZELLES_` (or a `.env` file). Se
 | `ZELLES_LLM_READER` | `groups` | `articles` has a small extraction model read each joinery article; see [docs/models.md](docs/models.md) |
 | `ZELLES_LLM_MAX_COST_USD` | unset | A tender whose model calls would cost more is read by the rules alone; `zelles analyze --estimate` gives the cost without running |
 | `ZELLES_DATABASE_URL` | SQLite in `data/` | Any SQLAlchemy URL; migrations run on startup |
-| `ZELLES_API_KEY` | unset | Protects the API when set |
+| `ZELLES_API_KEY` | unset | Protects the API when set; it signs in as `owner`, an administrator. Users added with `zelles users add` have keys of their own |
 | `ZELLES_LABS` | `false` | Shows the features still being proven: free questions and the agent, knowledge graph, product check, tool API, MCP server |
 | `ZELLES_ALLOWED_HOSTS` | `[]` | Names the server is reached by, beside `localhost`; other `Host` headers get a 400 |
 | `ZELLES_LOG_FILE` | `true` | The server keeps a rotating log file in `<data dir>/logs`, with no tender text |
