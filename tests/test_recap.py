@@ -496,3 +496,27 @@ def test_an_item_shows_the_labels_of_the_lines_that_bind_it() -> None:
     assert _cell(recap, window, "AEV classification") == ["↑ A*4 E*9A V*A2 (Fenêtres)"]
     assert _cell(recap, door, "AEV classification") == ["↑ A*4 E*9A V*A2 (Portes)"]
     assert _cell(recap, 0, "AEV classification") == ["A*4 E*9A V*A2 (Fenêtres, Portes)"]
+
+
+def test_a_door_with_no_rating_of_its_own_is_offered_the_classes_to_check() -> None:
+    cctp = (
+        "# 6 Portes intérieures\n\n"
+        "## 6.1 Généralités\n\n"
+        "Blocs-portes EI 120 pour les locaux techniques.\n\n"
+        "Blocs-portes EI 60 pour les circulations du sous-sol.\n\n"
+        "## 6.2 Porte P7 des bureaux\n\nPorte vitrée à un vantail.\n\n"
+        "## 6.3 Porte P8 du local technique\n\nPorte pleine EI 120 à un vantail.\n"
+    )
+    document, _ = parse_document(cctp.encode(), "cctp.md")
+    chunks = chunk_document(document)
+    sheet = SpecSheet(
+        document_id="d", filename="cctp.md", model="rules", requirements=extract_with_rules(chunks)
+    )
+    recap = draft_recap(build_items(sheet, chunks), filename="cctp.md")
+    held = [(recap.columns[c].title, v.value, v.check) for c, _, v in offered_once(recap)]
+    assert held == [
+        ("6.2 Porte P7 des bureaux", "EI 120", "the door gives no fire rating of its own"),
+        ("6.2 Porte P7 des bureaux", "EI 60", "the door gives no fire rating of its own"),
+    ]
+    rated = next(c for c in recap.columns if c.title == "6.3 Porte P8 du local technique")
+    assert [v.value for cell in rated.cells for v in cell if v.field == F.FIRE_RATING] == ["EI 120"]
