@@ -1373,3 +1373,24 @@ def test_safety_glass_naming_other_faces_is_kept_beside_the_first() -> None:
     )
     assert "feuilleté face extérieure" in glass and "feuilleté 2 faces" in glass
     assert "feuilleté" not in glass  # said again by the longer values
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "Châssis des sanitaires : VITRAGE NON FEUILLETE, 4/16/4.",
+        "Les impostes recevront une glace non feuilletée.",
+        "Le verre des cloisons ne sera pas trempé.",
+        "Vitrage non-feuilleté de type VX 12 ou équivalent.",
+    ],
+)
+def test_glass_said_not_to_be_laminated_or_toughened_is_no_safety_glass(body: str) -> None:
+    assert _values(_extract(body), F.SAFETY_GLAZING) == set()
+
+
+def test_safety_glass_is_still_read_beside_glass_said_not_to_be_laminated() -> None:
+    glass = _values(
+        _extract("Vitrage non feuilleté pour les châssis fixes, vitrage feuilleté 44.2 en allège."),
+        F.SAFETY_GLAZING,
+    )
+    assert glass == {"vitrage feuilleté 44.2"}

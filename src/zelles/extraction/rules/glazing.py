@@ -12,7 +12,11 @@ from zelles.extraction.rules.base import (
     Rule,
 )
 
-_SAFETY_GLASS = re.compile(r"feuillet|stadip|anti-?\s?chute|effraction|s[ée]curit|\bSP\s?\d", _I)
+# Glass said not to be laminated or toughened: "vitrage non feuilleté", "ne sera pas trempé".
+_NOT = r"(?<!\bnon\s)(?<!\bnon-)(?<!\bpas\s)"
+_SAFETY_GLASS = re.compile(
+    _NOT + r"feuillet|stadip|anti-?\s?chute|effraction|s[ée]curit|\bSP\s?\d", _I
+)
 _SAFETY_CONTEXT = re.compile(rf"{_GLASS_SUBJECT.pattern}|{_SAFETY_GLASS.pattern}", _I)
 
 
@@ -81,7 +85,8 @@ RULES: list[Rule] = [
     Rule(
         F.SAFETY_GLAZING,
         re.compile(
-            r"\b(?:vitrage\s+)?(?:feuillet[ée]|tremp(?:é|(?-i:E)))(?:\s+de\s+s[ée]curit[ée])?"
+            r"\b" + _NOT + r"(?:vitrage\s+)?" + _NOT + r"(?:feuillet[ée]|tremp(?:é|(?-i:E)))"
+            r"(?:\s+de\s+s[ée]curit[ée])?"
             # which faces: "feuilleté 1 face", "feuilleté sur les 2 faces", "(feuilleté
             # face extérieure)"
             r"(?:\s+(?:(?:sur\s+les|sur|aux)\s+)?(?:(?:1|une|2|deux)\s+faces?\b|faces?\s+"
