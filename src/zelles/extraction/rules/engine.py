@@ -92,6 +92,9 @@ _DOCUMENT_LIST = re.compile(
 _REFERENCE_ITEM = re.compile(
     r"^\W*(?:NF\b|N\.\s?F\.|EN\s?\d|ISO\s?\d|D\.?\s?T\.?\s?U\b|[PBA]\s?\d{2}[.\-]\d)"
 )
+# A label that starts another statement after a value, on lines a PDF joined: "… de
+# type X Dimensions approximatives : suivant plan de repérage".
+_NEXT_LABEL = re.compile(r"\s[A-ZÀ-Ý][\w'’-]*(?:\s+[\w'’-]+){0,3}\s*:(?=\s|$)")
 _EXCLUSION_LEAD = re.compile(
     r"\bne\s+(?:font|fait)\s+pas\s+partie\b|\bprestations?\s+exclues?\b|\bsont\s+exclus\b", _I
 )
@@ -211,6 +214,15 @@ def _sentence_around(text: str, pos: int) -> str:
     return text.strip()
 
 
+def _own_statement(body: str, match: re.Match[str]) -> str:
+    """A match's sentence up to a label that starts another statement after the match."""
+    for start, end in sentences(body):
+        if start <= match.start() <= end:
+            label = _NEXT_LABEL.search(body, match.end(), end)
+            return body[start : label.start() if label else end]
+    return body
+
+
 def _keep(
     rule: Rule,
     match: re.Match[str],
@@ -260,7 +272,7 @@ def _keep(
         return False
     if rule.field in _DESCRIPTIVE and (
         _REFERENCE_ITEM.search(sentence)
-        or _DOCUMENT_LIST.search(sentence)
+        or (_DOCUMENT_LIST.search(sentence) and _DOCUMENT_LIST.search(_own_statement(body, match)))
         or any(a <= match.start() < b for a, b in outside_lot)
     ):
         return False

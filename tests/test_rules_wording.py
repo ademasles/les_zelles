@@ -693,6 +693,14 @@ def test_removal_and_no_values_from_document_lists_or_list_titles() -> None:
         assert want in installation, (want, installation)
     documents = _extract("Fournir les fiches techniques des serrures, mastics et paumelles.")
     assert not _values(documents, F.HARDWARE)
+    # a label on a line the PDF joined starts another statement: its plan lists no glass
+    joined = _extract(
+        "Châssis fixe vitré en aluminium, double vitrage feuilleté de composition 6/12/4 de type"
+        " CLAIR Dimensions approximatives : suivant plan de repérage et DPGF"
+    )
+    assert any(v.startswith("double vitrage") for v in _values(joined, F.GLAZING_TYPE))
+    listed = _extract("Fournir les plans de repérage des châssis à double vitrage 6/12/4.")
+    assert not _values(listed, F.GLAZING_TYPE)
     title = _extract("Tablier :\n- lames en aluminium", heading="4.2 Volets roulants")
     assert "Tablier" not in _values(title, F.SHUTTERS)
 
