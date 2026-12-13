@@ -10,6 +10,7 @@ uv run zelles eval --blind --json r.json   # counts only, for a held-out set
 uv run zelles eval -m openrouter:<model> --save-predictions preds/  # keep each sheet
 uv run zelles eval -m openrouter:<model> --save-predictions preds/ --resume  # finish it later
 uv run zelles eval --predictions preds/    # score the saved sheets again, no model call
+uv run zelles compare base.json new.json  # paired difference of two runs
 ```
 
 ## A golden case
@@ -39,6 +40,7 @@ Each report carries a **run manifest**: scorer version, code commit (marked `+di
 
 - **Precision, recall, F1** per case and micro-averaged, strict and lenient, with misses and extras per field.
 - **95 % interval** of micro F1, by bootstrap over cases. Tenders are the unit of evidence, so with three held-out tenders the interval is wide; a change inside it is not a measured improvement.
+- **Paired difference** (`zelles compare`): two runs on the same cases and keys, resampled together. A hard tender is hard for both runs, so the interval of the difference is much narrower than either run's own interval, and it is the one that says whether a change helps. Reports hold counts only, so blind runs compare too.
 - **Grounded:** the share of predicted requirements whose quote was found in the source.
 - **Overlap:** for each value, the share of words it has in common with its key value (token F1 after folding), summed over a one-to-one pairing of value groups and key values, best pairs first. Divided by the number of value groups it is a precision, by the number of key values a recall. Numbers and AEV classes score 1 or 0. A value cut two words short keeps most of its credit where the strict score gives none, and a value that runs on past the key's words loses some where the strict score gives it all. Overlap tells whether a change brought value boundaries closer to the key's even when no match changed. The public case scores 0.72 on it (strict 0.87): its values are longer than its key.
 - **Per rule:** every value the rules find carries the name of its rule (`hardware.3`: the third hardware rule in `extraction/rules.py`), and the report counts each rule's value groups and how many were right under the strict scorer. A rule that mostly adds extras on train is the first one to fix or remove. Blind reports leave these counts out, since rules are tuned on train only.
