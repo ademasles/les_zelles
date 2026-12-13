@@ -1087,3 +1087,10 @@ def test_laminated_glass_by_faces_make_up_and_class(
     reqs = _extract(sentence, heading=heading) if heading else _extract(sentence)
     found = _values(reqs, F.SAFETY_GLAZING)
     assert any(want in v for v in found), found
+
+
+def test_glazing_bars_between_the_panes_are_no_spacer() -> None:
+    reqs = _extract("Double vitrage avec petits bois intercalaires en laiton.")
+    assert not _values(reqs, F.SPACER), _values(reqs, F.SPACER)
+    reqs = _extract("Double vitrage à intercalaire warm-edge noir.")
+    assert _values(reqs, F.SPACER)
