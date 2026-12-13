@@ -82,7 +82,10 @@ RULES: list[Rule] = [
         F.SAFETY_GLAZING,
         re.compile(
             r"\b(?:vitrage\s+)?(?:feuillet[ée]|tremp(?:é|(?-i:E)))(?:\s+de\s+s[ée]curit[ée])?"
-            r"(?:\s+(?:(?:sur\s+les|sur|aux)\s+)?(?:2|deux)\s+faces|\s+\d{2}[./]\d)?"
+            # which faces: "feuilleté 1 face", "feuilleté sur les 2 faces", "(feuilleté
+            # face extérieure)"
+            r"(?:\s+(?:(?:sur\s+les|sur|aux)\s+)?(?:(?:1|une|2|deux)\s+faces?\b|faces?\s+"
+            r"(?:ext|int)[ée]rieures?)|\s+\d{2}[./]\d)?"
             r"|\b(?:1|une|2|deux)\s+faces?\s+feuillet[ée]e?s?|\bSP\s?\d{2,3}\b|\bP[1-8][AB]\b",
             _I,
         ),

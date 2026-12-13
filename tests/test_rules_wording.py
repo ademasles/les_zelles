@@ -1348,3 +1348,15 @@ def test_a_shutter_box_sentence_is_read_as_the_box() -> None:
     )
     assert not any(v.lower().startswith("volet roulant") for v in shutters)
     assert "manœuvre manuelle par treuil" in shutters
+
+
+@pytest.mark.parametrize(
+    ("body", "value"),
+    [
+        ("Les vitrages des allèges seront feuilleté 1 face.", "feuilleté 1 face"),
+        ("Vitrages bas des portes (feuilleté face extérieure).", "feuilleté face extérieure"),
+        ("Prévoir un vitrage feuilleté sur les 2 faces.", "vitrage feuilleté sur les 2 faces"),
+    ],
+)
+def test_safety_glass_is_read_with_the_faces_it_laminates(body: str, value: str) -> None:
+    assert value in _values(_extract(body), F.SAFETY_GLAZING)
