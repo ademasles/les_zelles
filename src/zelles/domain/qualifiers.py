@@ -8,7 +8,8 @@ that names a kind of joinery binds the value to the items of that kind. A value 
 lines state (the same class for windows and for doors) is for every kind they name.
 A value followed by what it is for ("feuilleté 2 faces pour les portes et parties fixes
 attenantes …") is shown with it but binds nothing: such a clause often reaches past the
-kind it names.
+kind it names. So is one said before the value in its sentence ("Pour les portes des
+halls, le vitrage sera …", "… pour les portes vitrées (feuilleté 2 faces)").
 """
 
 from __future__ import annotations
@@ -55,7 +56,18 @@ _FOR = re.compile(
 # Where in the frame safety glass is asked for, said anywhere in its sentence: "vitrages
 # en allège (jusqu'à 1 m) … feuilleté face extérieure".
 _ZONE = re.compile(r"\ben\s+all[èe]ges?\b(?:\s*\(([^()]{1,30})\))?", _I)
-_FOR_HEAD = re.compile(r"pour\s+(?:(?:toutes?\s+)?les|la|le|l['’]\s?|des|chaque)\s*", _I)
+_FOR_HEAD = re.compile(r"\bpour\s+(?:(?:toutes?\s+)?les|la|le|l['’]\s?|des|chaque)\s*", _I)
+# Where the sentence a value is said in starts: a stop, not a point in "1.50" or "m2.K".
+_STOP = re.compile(r"[;!?\n]|\.(?=\s)")
+# Where a clause said before its value ends: a comma or a colon (not in a figure), a dash
+# between spaces, or the sentence's verb ("Pour les portes des halls, le vitrage sera …").
+_CLAUSE_END = re.compile(
+    r",(?!\d)|:|\s[-–—]\s|\s(?:ser(?:a|ont)|sont|est|doi(?:t|vent)|devr(?:a|ont)|aur(?:a|ont)|"
+    r"pr[ée]v(?:oi|u)\w*|comporte\w*|recevr\w*|re[çc]oi(?:t|vent)|utilis\w*)\b",
+    _I,
+)
+# A value in brackets after the clause, a word or two in: "… de haut (feuilleté 2 faces)".
+_IN_BRACKETS = re.compile(r"[(\[]\s*(?:[^\s()\[\]]+\s+){0,2}$")
 _EXCEPT = re.compile(
     r"\b(?:hors|sauf|except[ée]e?s?|autres?\s+que|[àa]\s+l['’]exception\s+des?)\b", _I
 )
@@ -140,18 +152,46 @@ def _qualifier(quote: str, value: str, *, zones: bool = False) -> Qualifier | No
             return Qualifier(lead, binds=True)
     at = quote.lower().find(value.lower()) if value else -1
     said = _FOR.match(quote, at + len(value)) if at >= 0 else None
-    if said is not None:
-        clause = _closed(said.group(1).strip())
-        opening = _FOR_HEAD.match(clause)
-        what = " ".join(clause[opening.end() :].split()[:3]) if opening else ""
-        # what it is for comes first: "pour les portes …", not "pour le choix de la pression"
-        if _names(what, words=3) and len(clause.split()) <= 24:
-            return Qualifier(clause, binds=False)
+    if said is not None and (clause := _for_what(said.group(1))):
+        return Qualifier(clause, binds=False)
+    if at >= 0 and (clause := _before(quote, at)):
+        return Qualifier(clause, binds=False)
     zone = _ZONE.search(quote) if zones else None
     if zone is None:
         return None
     up_to = f", {' '.join(zone.group(1).split())}" if zone.group(1) else ""
     return Qualifier(f"en allège{up_to}", binds=False)
+
+
+def _for_what(text: str) -> str | None:
+    """A "pour les …" clause, if what it is for comes first: "pour les portes …", not "pour
+    le choix de la pression"."""
+    clause = _closed(text.strip())
+    opening = _FOR_HEAD.match(clause)
+    what = " ".join(clause[opening.end() :].split()[:3]) if opening else ""
+    return clause if _names(what, words=3) and len(clause.split()) <= 24 else None
+
+
+def _before(quote: str, at: int) -> str | None:
+    """The "pour les …" clause said before a value in its sentence, up to a comma, a colon
+    or the verb ("Pour les portes des halls, le vitrage sera …"), or up to a bracket the
+    value is in. None when the words between it and the value name another kind of
+    joinery or place ("Pour les portes : A*2 …, fenêtres : A*3 …")."""
+    start = max((stop.end() for stop in _STOP.finditer(quote, 0, at)), default=0)
+    heads = list(_FOR_HEAD.finditer(quote, start, at))
+    if not heads:
+        return None
+    rest = quote[heads[-1].start() : at]
+    if cut := _CLAUSE_END.search(rest, heads[-1].end() - heads[-1].start()):
+        end = cut.start()
+    elif bracket := _IN_BRACKETS.search(rest):
+        end = bracket.start()
+    else:
+        return None  # it runs on to the value: "pour les locaux techniques en acier"
+    if _WHAT.search(rest[end:]):
+        return None
+    clause = _for_what(rest[:end].rstrip(" ,:;-–—([").strip())
+    return f"{clause[0].lower()}{clause[1:]}" if clause else None
 
 
 def _lead(line: str) -> str | None:

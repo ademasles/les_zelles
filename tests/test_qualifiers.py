@@ -90,6 +90,61 @@ def _req(field: SpecField, value: str, quote: str, *also: str) -> Requirement:
         ),
         (F.UW, "Uw ≤ 1,4 W/m2.K", "Les fenêtres auront un Uw ≤ 1,4 W/m2.K.", None, []),
         (F.ACOUSTIC, "RA,tr ≥ 33 dB", "- Niveau d'isolement : RA,tr ≥ 33 dB", None, []),
+        # what a value is for, said before it in its sentence
+        (
+            F.SAFETY_GLAZING,
+            "feuilleté 2 faces",
+            "Vitrages de sécurité pour les portes vitrées et les impostes de moins de 2,10 m"
+            " de haut (feuilleté 2 faces).",
+            Qualifier(
+                "pour les portes vitrées et les impostes de moins de 2,10 m de haut", binds=False
+            ),
+            [],
+        ),
+        (
+            F.SAFETY_GLAZING,
+            "Vitrage feuilleté 44.2",
+            "Pour les portes des halls, le remplissage sera un vitrage feuilleté 44.2.",
+            Qualifier("pour les portes des halls", binds=False),
+            [],
+        ),
+        (
+            F.FIRE_RATING,
+            "EI 30",
+            "Pour les portes du local poubelles : EI 30, ferme-porte.",
+            Qualifier("pour les portes du local poubelles", binds=False),
+            [],
+        ),
+        (
+            F.FRAME_MATERIAL,
+            "aluminium",
+            "Les châssis pour les logements seront en aluminium laqué.",
+            Qualifier("pour les logements", binds=False),
+            [],
+        ),
+        (
+            F.AEV,
+            "A*2 E*4B V*A2",
+            "Pour les portes : A*2 E*4B V*A2, fenêtres : A*3 E*7B V*A3.",
+            Qualifier("pour les portes", binds=False),
+            [],
+        ),
+        # another kind comes between; the clause runs on to the value; it says no kind
+        (
+            F.AEV,
+            "A*3 E*7B V*A3",
+            "Pour les portes : A*2 E*4B V*A2, fenêtres : A*3 E*7B V*A3.",
+            None,
+            [],
+        ),
+        (F.FRAME_MATERIAL, "acier", "Les portes pour les locaux techniques en acier.", None, []),
+        (
+            F.SAFETY_GLAZING,
+            "Vitrage feuilleté 44.2",
+            "Pour le calcul des charges, le remplissage sera un vitrage feuilleté 44.2.",
+            None,
+            [],
+        ),
     ],
 )
 def test_a_value_says_what_it_is_for_as_its_line_does(
