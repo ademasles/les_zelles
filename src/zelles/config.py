@@ -150,7 +150,9 @@ class Settings(BaseSettings):
 
     # ---------------------------------------------------------------------- API
     api_key: SecretStr | None = Field(
-        default=None, description="If set, every API call must send it as 'X-API-Key'."
+        default=None,
+        description="If set, every API call must send it as 'X-API-Key'; a browser may read "
+        "with the session cookie POST /api/v1/session sets.",
     )
     cors_origins: list[str] = Field(default_factory=list)
     log_level: str = "INFO"

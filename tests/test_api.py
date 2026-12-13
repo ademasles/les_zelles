@@ -2,6 +2,7 @@ import io
 import json
 import time
 import zipfile
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -114,6 +115,51 @@ def test_api_key(tmp_path, sample_bytes: bytes) -> None:  # type: ignore[no-unty
         assert c.get("/api/v1/documents").status_code == 401
         assert c.get("/api/v1/documents", headers={"X-API-Key": "s3cret"}).status_code == 200
         assert c.get("/health").status_code == 200
+        # never from a link, where logs and history would keep it
+        assert c.get("/api/v1/documents", params={"api_key": "s3cret"}).status_code == 401
+
+
+def test_a_browser_session_reads_without_the_key_in_links(tmp_path: Path) -> None:
+    from zelles.api.app import SESSION_COOKIE, session_token
+
+    settings = Settings(data_dir=tmp_path, llm_model="none", api_key="s3cret")
+    with TestClient(create_app(settings)) as c:
+        assert c.post("/api/v1/session").status_code == 401
+        opened = c.post("/api/v1/session", headers={"X-API-Key": "s3cret"})
+        assert opened.status_code == 204
+        cookie = opened.headers["set-cookie"].lower()
+        assert "httponly" in cookie and "samesite=strict" in cookie and "path=/api/v1" in cookie
+        assert c.get("/api/v1/documents").status_code == 200  # the cookie opens reads
+        upload = c.post("/api/v1/documents", files={"file": ("cctp.md", b"# Lot 05\n")})
+        assert upload.status_code == 401  # but never writes
+        assert c.delete("/api/v1/session").status_code == 204
+        assert c.get("/api/v1/documents").status_code == 401
+
+        c.cookies.set(SESSION_COOKIE, session_token(b"another key", 2**40), path="/api/v1")
+        assert c.get("/api/v1/documents").status_code == 401
+        c.cookies.clear()
+        c.cookies.set(SESSION_COOKIE, "1.forged", path="/api/v1")
+        assert c.get("/api/v1/documents").status_code == 401
+
+
+def test_an_expired_session_reads_nothing(tmp_path: Path) -> None:
+    import hashlib
+
+    from zelles.api.app import SESSION_COOKIE, session_token
+
+    settings = Settings(data_dir=tmp_path, llm_model="none", api_key="s3cret")
+    secret = hashlib.sha256(b"zelles-session\0s3cret").digest()
+    with TestClient(create_app(settings)) as c:
+        c.cookies.set(SESSION_COOKIE, session_token(secret, int(time.time()) + 60), path="/api/v1")
+        assert c.get("/api/v1/documents").status_code == 200
+        c.cookies.clear()
+        c.cookies.set(SESSION_COOKIE, session_token(secret, int(time.time()) - 1), path="/api/v1")
+        assert c.get("/api/v1/documents").status_code == 401
+
+
+def test_without_a_key_the_session_sets_no_cookie(client: TestClient) -> None:
+    opened = client.post("/api/v1/session")
+    assert opened.status_code == 204 and "set-cookie" not in opened.headers
 
 
 def test_the_recap_is_reviewed_line_by_line(client: TestClient, sample_bytes: bytes) -> None:
