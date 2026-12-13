@@ -43,9 +43,11 @@ DB = r"\s*d\s?\(?B\)?(?:\s*\(?A\)?)?"  # "dB", "dB(A)", "d(B)"
 _BOX_DB = re.compile(
     r"(?:coffres?|\bEA\b|volets?\s+roulants?)(?:(?!\d\s*d\s?\(?B)[^\n]){0,70}$", _I
 )
-# "type X de chez Y ou équivalent": the product family follows the sentence's subject.
+# "type X de chez Y ou équivalent" (or "ou similaire"): the product family follows the
+# sentence's subject.
 _TYPE_X = (
-    r"\b(?:type|gamme|modèle|marque)\s+(?:de\s+)?[^.;\n]{2,60}?ou\s+(?:techniquement\s+)?équivalent"
+    r"\b(?:type|gamme|modèle|marque)\s+(?:de\s+)?[^.;\n]{2,60}?"
+    r"ou\s+(?:techniquement\s+)?(?:équivalent|similaire)"
 )
 _GLASS_SUBJECT = re.compile(r"\bvitrages?\b|\bverres?\b|\bglaces?\b", _I)
 _SHUTTER_SUBJECT = re.compile(r"\bvolets?\b|\bcoffres?\b|\bstores?\b|\btabliers?\b", _I)
