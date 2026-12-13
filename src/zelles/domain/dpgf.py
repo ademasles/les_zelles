@@ -20,7 +20,16 @@ from collections.abc import Sequence
 
 from pydantic import BaseModel, Field
 
-from zelles.domain.items import ItemBook, ItemSize, JoineryItem, is_mark, kind_of
+from zelles.domain.items import (
+    ItemBook,
+    ItemSize,
+    JoineryItem,
+    is_mark,
+    item_materials,
+    kind_of,
+    materials_in,
+    same_material,
+)
 from zelles.domain.sizes import base_size
 from zelles.retrieval.text import stem, tokenize
 
@@ -136,6 +145,13 @@ _SITE = re.compile(
     re.IGNORECASE,
 )
 _OPTION = re.compile(r"\bPSE\s?(\d+)", re.IGNORECASE)
+# the frame material a line gives its joinery ("Porte acier 2 vantaux"), not a part's
+# ("Porte vitrée, seuil acier")
+_FRAME_NAMED = re.compile(
+    r"\b(?:portes?|blocs?[- ]portes?|ch[âa]ssis|fen[êe]tres?|ensembles?|menuiseries?|baies?|"
+    r"vantaux|vantail|fa[çc]ades?)\b[^,;.()]{0,30}?\b(?:alu(?:minium)?|acier|bois|pvc|mixte)\b",
+    re.IGNORECASE,
+)
 _PROVISION = re.compile(r"\bprovisions?\b|\bsommes?\s+[àa]\s+valoir", re.IGNORECASE)
 
 
@@ -202,16 +218,23 @@ def _word_scores(items: list[JoineryItem], heads: list[set[str]], line: DpgfLine
     text = f"{line.heading or ''} {line.designation}"
     words, kind = _words(text), kind_of(text)
     option = _OPTION.search(text)
+    material = _frame_material(line.designation) or _frame_material(line.heading or "")
 
     def score(item: JoineryItem, head: set[str]) -> float:
         if not head or (kind is not None and kind is not item.kind):
             return 0.0
+        if not same_material(material, item_materials(item)):
+            return 0.0  # a steel door's line is no aluminium door's
         theirs = _OPTION.search(item.name)
         if option and theirs and option.group(1) != theirs.group(1):
             return 0.0  # another option
         return len(head & words) / len(head)
 
     return [score(item, head) for item, head in zip(items, heads, strict=True)]
+
+
+def _frame_material(text: str) -> set[str]:
+    return set().union(*(materials_in(m.group(0)) for m in _FRAME_NAMED.finditer(text)))
 
 
 def _doubt(

@@ -442,6 +442,23 @@ def test_word_links_need_a_distinctive_word_and_skip_site_lines() -> None:
     assert [[ln.row for ln in item] for item in links.by_item] == [[3], [], []]
 
 
+def test_a_word_link_needs_the_frame_material_of_the_item() -> None:
+    from zelles.domain.items import ItemBook, ItemKind, JoineryItem
+
+    book = ItemBook(items=[JoineryItem(name="1.2 Porte de hall aluminium", kind=ItemKind.DOOR)])
+
+    def line(row: int, text: str) -> DpgfLine:
+        return DpgfLine(sheet="s", row=row, number=None, designation=text)
+
+    lines = [
+        line(2, "Porte de hall acier 2 vantaux"),  # another door
+        line(3, "Porte de hall vitrée, seuil acier"),  # a part's steel
+        line(4, "Porte de hall aluminium 1 vantail"),
+    ]
+    links = link_lines(book, lines)
+    assert [ln.row for ln in links.by_item[0]] == [3, 4]
+
+
 def test_a_line_numbered_like_the_cctp_is_a_book_gap_not_a_guess() -> None:
     lines = [DpgfLine(sheet="s", row=2, number="4.3.9", designation="Châssis fixes aluminium")]
     lines += [DpgfLine(sheet="s", row=r, number=f"Z.{r}", designation="Divers") for r in (3, 4, 5)]
