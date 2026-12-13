@@ -154,6 +154,7 @@ class SizeCounts(BaseModel):
         default=0, description="CCTP sizes on the items whose DPGF lines give a size."
     )
     agreed: int = Field(default=0, description="Of those, sizes a DPGF line of the item gives.")
+    unread: int = Field(default=0, description="DPGFs that could not be read.")
 
     def add(self, other: SizeCounts) -> None:
         for name in type(self).model_fields:

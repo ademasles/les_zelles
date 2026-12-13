@@ -467,12 +467,26 @@ async def test_the_sizes_of_items_are_checked_against_the_case_s_dpgf(
     # the window and the door are sized from the CCTP; the window and the fixed light
     # from the DPGF, which gives one of the window's two sizes
     assert run.sizes.model_dump() == {
-        "items": 3, "sized": 2, "priced": 2, "both": 1, "checked": 2, "agreed": 1
+        "items": 3, "sized": 2, "priced": 2, "both": 1, "checked": 2, "agreed": 1, "unread": 0
     }  # fmt: skip
     assert run.blinded().sizes == run.sizes
     # saved sheets are checked too: the source is parsed again, no model runs
     again = await run_eval(golden, settings, predictions=tmp_path / "preds")
     assert again.sizes == run.sizes
+
+
+async def test_a_dpgf_that_cannot_be_read_leaves_the_case_s_other_scores(
+    settings: Settings, tmp_path: Path
+) -> None:
+    golden = _sized_case(tmp_path)
+    (golden / "sized" / "dpgf.xlsx").write_bytes(b"not a workbook")
+    run = await run_eval(golden, settings)
+    assert run.sizes is not None
+    assert run.sizes.model_dump() == {
+        "items": 3, "sized": 2, "priced": 0, "both": 0, "checked": 0, "agreed": 0, "unread": 1
+    }  # fmt: skip
+    [case] = run.cases  # still scored on its values
+    assert (case.expected, case.true_positives) == (1, 1)
 
 
 def test_agreement_scores_each_key_against_the_other() -> None:

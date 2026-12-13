@@ -449,11 +449,12 @@ def _print_book(report: EvalReport) -> None:
 
 
 def _print_sizes(sz: SizeCounts) -> None:
+    unread = f" · {sz.unread} DPGF unreadable" if sz.unread else ""
     console.print(
         f"sizes            {sz.sized} of {sz.items} items sized from the CCTP, "
         f"{sz.priced} from the DPGF, {sz.both} from both · "
         f"{sz.agreed} of {sz.checked} CCTP sizes on those given by the DPGF too "
-        f"({sz.agreement:.0%})"
+        f"({sz.agreement:.0%}){unread}"
     )
 
 

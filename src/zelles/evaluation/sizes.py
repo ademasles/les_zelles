@@ -3,7 +3,8 @@
 A case whose folder holds the tender's DPGF (``dpgf.xlsx``) is scored on sizes too:
 the DPGF lines are linked to the item book as the recap links them, and each size the
 CCTP gives an item counts as agreed when a DPGF line of that item gives the same (a
-sloped bay's width and first height).
+sloped bay's width and first height). A DPGF that cannot be read is counted as such,
+and the case keeps its other scores.
 """
 
 from __future__ import annotations
@@ -30,8 +31,14 @@ def case_dpgf(case_dir: Path) -> Path | None:
 def case_sizes(dpgf: Path, sheet: SpecSheet, chunks: Sequence[Chunk]) -> SizeCounts:
     """Count the sizes the CCTP gives the items against those of their DPGF lines."""
     book = item_book(sheet, chunks)
-    links = link_lines(book, read_dpgf(dpgf.read_bytes(), dpgf.name))
     counts = SizeCounts(items=len(book.items))
+    try:
+        dpgf_lines = read_dpgf(dpgf.read_bytes(), dpgf.name)
+    except Exception:  # a corrupt, protected or oversized workbook
+        counts.unread = 1
+        counts.sized = sum(bool(item.sizes) for item in book.items)
+        return counts
+    links = link_lines(book, dpgf_lines)
     for item, lines in zip(book.items, links.by_item, strict=True):
         sizes = [base_size(s.size) for s in item.sizes]
         given = {base_size(size) for line in lines for size in line.dimensions}
