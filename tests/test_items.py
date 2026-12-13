@@ -1027,3 +1027,40 @@ def test_each_lot_keeps_its_own_price_list_out_of_the_items() -> None:
 )
 def test_price_list_column_heads_are_told_from_prose(line: str, head: bool) -> None:
     assert is_price_head(line) is head
+
+
+def test_a_list_line_binds_its_value_to_the_joinery_it_names() -> None:
+    items = _items(
+        "# Lot 7 - Menuiseries\n\n"
+        "## 7.1 Dispositions communes\n\n"
+        "Exigences thermiques :\n\n"
+        "- menuiseries hors portes : Uw ≤ 1,7 W/m².K\n\n"
+        "- portes d'accès : Uw ≤ 2,1 W/m².K\n\n"
+        "Perméabilité :\n\n"
+        "- Fenêtres : classement A*4 - E*9A - V*A2\n\n"
+        "- Portes-fenêtres : classement A*4 - E*7A - V*A2\n\n"
+        "## 7.2 Fenêtres F3\n\nFenêtres en aluminium à un vantail.\n\n"
+        "## 7.3 Portes-fenêtres PF3\n\nPortes-fenêtres en aluminium.\n\n"
+        "## 7.4 Porte d'accès P3\n\nPorte d'accès en aluminium.\n"
+    )
+    window, french, door = (
+        items["7.2 Fenêtres F3"],
+        items["7.3 Portes-fenêtres PF3"],
+        items["7.4 Porte d'accès P3"],
+    )
+    assert _shown(window, F.UW) == _shown(french, F.UW) == ["Uw ≤ 1,7 W/m2.K"]
+    assert _shown(door, F.UW) == ["Uw ≤ 2,1 W/m2.K"]
+    assert _shown(window, F.AEV) == ["A*4 E*9A V*A2"]
+    assert _shown(french, F.AEV) == ["A*4 E*7A V*A2"]
+    assert F.AEV not in door.values
+
+
+def test_a_window_line_binds_the_french_windows_no_other_line_names() -> None:
+    items = _items(
+        "# Lot 7 - Menuiseries\n\n"
+        "## 7.1 Dispositions communes\n\n"
+        "- Fenêtres : Uw ≤ 1,6 W/m².K\n\n"
+        "- Portes : Uw ≤ 2,0 W/m².K\n\n"
+        "## 7.2 Portes-fenêtres PF4\n\nPortes-fenêtres en bois.\n"
+    )
+    assert _shown(items["7.2 Portes-fenêtres PF4"], F.UW) == ["Uw ≤ 1,6 W/m2.K"]
