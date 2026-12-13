@@ -1125,16 +1125,16 @@ def _inherit(
             (r, depth, _UNLAMINATED if r.field == F.SAFETY_GLAZING else why)
             for r, depth, why in bound
         ]
-    steel = material or _materials(r.value for r, _, _ in bound if r.field == F.FRAME_MATERIAL)
-    if item.kind is ItemKind.DOOR and not gate and _glassless(item.name, text, path, steel):
-        bound = [(r, depth, _GLASSLESS if _glazed(r) else why) for r, depth, why in bound]
     nearest: dict[SpecField, int] = {}
     for req, depth, _ in bound:
         if req.field in _CLASSES:
             nearest[req.field] = max(nearest.get(req.field, depth), depth)
-    for req, depth, held_for in bound:
-        if req.field in _CLASSES and depth < nearest[req.field]:
-            continue  # a nearer heading states this class or material
+    # a nearer heading states this class or material
+    bound = [b for b in bound if b[0].field not in _CLASSES or b[1] >= nearest[b[0].field]]
+    steel = material or _materials(r.value for r, _, _ in bound if r.field == F.FRAME_MATERIAL)
+    if item.kind is ItemKind.DOOR and not gate and _glassless(item.name, text, path, steel):
+        bound = [(r, depth, _GLASSLESS if _glazed(r) else why) for r, depth, why in bound]
+    for req, _, held_for in bound:
         into = item.held if offer or held_for else item.values
         label = _label_on(req, kinds, named_apart.get(req.field, set()))
         into.setdefault(req.field, []).append(

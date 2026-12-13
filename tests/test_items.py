@@ -1219,6 +1219,23 @@ def test_a_door_whose_parent_article_says_steel_is_a_steel_door() -> None:
     assert F.GLAZING_COMPOSITION in items["5.2.2 Porte du local technique"].values
 
 
+def test_a_door_s_nearest_material_says_it_is_of_steel() -> None:
+    sheet, chunks = _read(
+        "# 6 Menuiseries extérieures\n\n"
+        "## 6.1 Généralités\n\n"
+        "Les menuiseries seront en PVC blanc.\n\n"
+        "Le vitrage sera un double vitrage 4/16/4 à remplissage argon.\n\n"
+        "## 6.2 Portes de service\n\n"
+        "Blocs-portes en acier galvanisé, finition laquée.\n\n"
+        "### 6.2.1 Porte de la chaufferie\n\n"
+        "Serrure 3 points.\n"
+    )
+    door = next(i for i in build_items(sheet, chunks).items if i.name.startswith("6.2.1"))
+    assert _shown(door, F.FRAME_MATERIAL) == ["Acier"]  # the lot's PVC is farther
+    assert F.GLAZING_COMPOSITION not in door.values
+    assert F.GLAZING_COMPOSITION in door.held
+
+
 def test_a_wood_species_binds_the_wood_items_only() -> None:
     items = _items(
         "# 2 Menuiseries extérieures\n\n"
