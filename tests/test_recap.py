@@ -685,6 +685,21 @@ def test_an_empty_cell_is_asked_only_of_the_items_that_need_it() -> None:
     ]
 
 
+def test_a_variant_s_empty_cell_is_offered_the_values_of_the_article_it_repeats() -> None:
+    recap = _sisters_recap(
+        "# 3 Menuiseries extérieures\n\n"
+        "## 3.1 Fenêtres\n\n"
+        "### 3.1.1 Fenêtres des bureaux\n\n"
+        "Fenêtres en bois, double vitrage 4/16/4, Uw ≤ 1,3 W/m².K, teinte RAL 9010.\n\n"
+        "## 3.8 Variante\n\n"
+        "### 3.8.1 Fenêtres des bureaux\n\nFenêtres en aluminium, double vitrage 4/16/4.\n"
+    )
+    assert [gap.text for gap in gaps(recap)] == [
+        "Which Uw? None was read for it; 3.1.1 has Uw ≤ 1,3 W/m2.K.",
+        "Which colour? None was read for it; 3.1.1 has RAL 9010.",
+    ]
+
+
 def _blinds_recap(template: RecapTemplate = DEFAULT_TEMPLATE) -> object:
     cctp = (
         "# 4 Menuiseries extérieures\n\n"

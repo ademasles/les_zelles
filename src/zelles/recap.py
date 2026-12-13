@@ -37,7 +37,7 @@ from zelles.domain.spec import FIELD_CATALOG, Category, Requirement, SpecField, 
 from zelles.domain.topics import known_topics, topic_of
 from zelles.extraction.confidence import RuleRecord
 from zelles.extraction.scope import focus_on_joinery
-from zelles.retrieval.text import comparable
+from zelles.retrieval.text import comparable, fold
 
 _ILLEGAL_XML = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f￾￿]")
 
@@ -887,8 +887,8 @@ class RecapGap(BaseModel):
 def gaps(recap: Recap) -> list[RecapGap]:
     """The cells an item cannot be priced without that nothing read fills, on the rows of
     its form: its frame material, a window's glazing and Uw (a door set's with fixed lights
-    too), its colour. One per row and what the other items of the chapter say for it,
-    with the items it is on. A line held to check fills the
+    too), its colour. One per row and what the other items of the chapter, or an item
+    with its title, say for it, with the items it is on. A line held to check fills the
     cell, as does a line the estimator added; a line removed does not. A repair needs
     none; nor do a solid panel glass, an indoor frame a Uw, a temporary door a colour or
     a blind in fabric or inside the glass a frame material.
@@ -938,13 +938,16 @@ def _lines_for(column: RecapColumn, at: list[int], need: _Need) -> bool:
 def _said_by_others(
     recap: Recap, column: RecapColumn, at: list[int], need: _Need
 ) -> list[tuple[RecapValue, str]]:
-    """The values other items of the same kind in the column's chapter state for a need,
-    in their own text: the sister article that gives its glazing for all of them."""
-    if column.group is None:
-        return []
+    """The values other items of the same kind state for a need, in their own text: the
+    sister article of the chapter that gives its glazing for all of them, or the article
+    with its title that a variant repeats."""
+    title = _bare_title(column.title)
     said: dict[str, tuple[RecapValue, str]] = {}
     for other in recap.columns:
-        if other is column or other.group != column.group or other.kind is not column.kind:
+        if other is column or other.kind is not column.kind:
+            continue
+        sister = column.group is not None and other.group == column.group
+        if not sister and _bare_title(other.title) != title:
             continue
         for i in at:
             for v in _shown(other.cells[i]):
@@ -952,6 +955,12 @@ def _said_by_others(
                     said.setdefault(comparable(v.value), (v, _item_ref(other.title)))
     # one line per value: "4/16/4" is said by "double vitrage 4/16/4 argon"
     return distinct(said.values(), lambda s: s[0].value, lambda s: False)[:_SAID_AT_MOST]
+
+
+def _bare_title(title: str) -> str:
+    """An item's title without its number, to find the article a variant repeats."""
+    m = _ITEM_NUMBER.match(title)
+    return " ".join(fold(title[m.end() if m else 0 :]).split())
 
 
 def _item_ref(title: str) -> str:
