@@ -896,3 +896,26 @@ def test_a_clause_said_under_two_titles_binds_both_kinds_of_opening() -> None:
     )
     assert F.SHUTTERS not in door.values
 
+
+def test_a_window_over_its_own_blind_stays_an_item() -> None:
+    items = _items(
+        "# 6 Menuiseries extérieures\n\n"
+        "## 6.1 Fenêtre type A\n\n"
+        "Fenêtre en aluminium à un vantail oscillo-battant.\n\n"
+        "## 6.2 Fenêtre type B\n\n"
+        "Châssis coulissant en aluminium, teinte RAL au choix de l'architecte.\n\n"
+        "### 6.2.1 Store extérieur\n\n"
+        "Store à lames orientables motorisé.\n\n"
+        "## 6.3 Fenêtres\n\n"
+        "Les fenêtres seront conformes aux règles de l'art.\n\n"
+        "### 6.3.1 Volets roulants\n\n"
+        "Volets roulants à lames aluminium.\n"
+    )
+    assert sorted(items) == [
+        "6.1 Fenêtre type A",
+        "6.2 Fenêtre type B",
+        "6.2.1 Store extérieur",
+        "6.3.1 Volets roulants",  # a chapter that describes no window heads its shutters
+    ]
+    assert _shown(items["6.2 Fenêtre type B"], F.FRAME_MATERIAL) == ["Aluminium"]
+    assert F.COLOR not in items["6.2.1 Store extérieur"].values  # the window's colour

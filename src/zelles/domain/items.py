@@ -389,6 +389,18 @@ def _below(
     return below
 
 
+def _shuttered(scope: str, under: set[str], stated: dict[str, set[SpecField]]) -> bool:
+    """Whether a window, door or facade that describes itself heads only its own sun
+    protection: "5.2.3 Fenêtre type C" over "5.2.3.1 Store" stays an item, beside it."""
+    kind = kind_of(scope)
+    return (
+        kind is not None
+        and kind is not ItemKind.SHUTTER
+        and all(kind_of(s) is ItemKind.SHUTTER for s in under)
+        and bool(stated.get(scope, set()) & _DESCRIBES)
+    )
+
+
 def _not_new(heading: str) -> bool:
     """Whether a heading is about joinery the lot removes, keeps or fits inside."""
     return bool(_NOT_NEW.search(heading)) and not _NEW.search(heading)
@@ -573,7 +585,11 @@ def build_items(
     for req in reqs:
         stated.setdefault(req.scope or "", set()).add(req.field)
     candidates = named | _families(scopes, named, below, outline, lots=lots, stated=stated)
-    parents = {scope for scope, under in below.items() if under & candidates}
+    parents = {
+        scope
+        for scope, under in below.items()
+        if under & candidates and not _shuttered(scope, under & candidates, stated)
+    }
     items: dict[str, JoineryItem] = {}
     for scope, path in outline.items():
         if scope in candidates and scope not in parents:
