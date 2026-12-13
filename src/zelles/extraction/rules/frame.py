@@ -204,7 +204,7 @@ RULES: list[Rule] = [
     Rule(  # a door's leaves: "porte vitrée à deux vantaux", "bloc-porte double vantail"
         F.OPENING_TYPE,
         re.compile(
-            r"(?<![\w-])(?:blocs?-?)?portes?(?:\s+(?!à\b)[^\s.;,:()]+){0,3}?\s+(?:à\s+)?"
+            r"(?<![\w-])(?:blocs?-?)?portes?(?:\s+(?!à\b)[^\s.;,:()]+){0,4}?\s+(?:à\s+)?"
             rf"(?:{_LEAVES})(?:\s+(?:égaux|inégaux|tiercés|battants?|ouvrants?|vitrés?|pleins?))?"
             rf"|\b(?:simples?|doubles?)\s+vanta(?:il|ux)\b(?:\s+(?:égaux|inégaux|tiercés))?"
             rf"|\b(?:(?:deux|trois|[23])\s+)?vantaux\s+(?:égaux|inégaux|tiercés)\b",
@@ -215,6 +215,7 @@ RULES: list[Rule] = [
             r"\b(?:NF\s+)?(?:DTU|EN)\s?\d|\bdépose|\banciens?\b|\banciennes?\b|existant",
             _I,
         ),
+        in_heading=True,  # a door item's title: "Bloc-porte du hall à double vantail"
         # a part fitted to such doors, a shutter's or a gate's leaves, or a scope ("pour les
         # portes à deux vantaux") say nothing of the item's own opening
         before_excludes=re.compile(

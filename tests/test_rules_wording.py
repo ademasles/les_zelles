@@ -1347,6 +1347,14 @@ def test_a_door_s_leaves_are_its_opening_type() -> None:
         "Porte de service double vantail"
     }
     assert leaves("Châssis à deux vantaux inégaux.") == {"deux vantaux inégaux"}
+    assert leaves("Porte de la réserve vitrée à un vantail.") == {
+        "Porte de la réserve vitrée à un vantail"
+    }
+    # a door item's title says its leaves
+    titled = _extract("Serrure trois points.", heading="2.4 Bloc-porte du hall à double vantail")
+    assert {v for v in _values(titled, F.OPENING_TYPE) if "vanta" in v} == {
+        "Bloc-porte du hall à double vantail"
+    }
     # a part fitted to such doors, a shutter's leaves, a scope or a removal name no opening
     for body in (
         "Ferme-porte à bras pour porte à deux vantaux.",
