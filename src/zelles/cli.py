@@ -414,12 +414,6 @@ def evaluate(
             f"[yellow]{sum(failed)} model calls failed in {len(failed)} cases: their fields "
             "are missing. Run again with --resume to retry them.[/]"
         )
-    failed = [c.failed_groups for c in report.cases if c.failed_groups]
-    if failed:
-        console.print(
-            f"[yellow]{sum(failed)} model calls failed in {len(failed)} cases: their fields "
-            "are missing. Run again with --resume to retry them.[/]"
-        )
     fields = Table(title="Strict errors by field")
     for col in ("Field", "Expected", "Missed", "Predicted", "Extra"):
         fields.add_column(col)
