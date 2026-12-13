@@ -678,6 +678,7 @@ def build_items(
                 offer=offer,
             )
         _drop_said_colours(item)
+        _drop_located_openings(item)
         item.values = {f: item.values[f] for f in FIELD_CATALOG if f in item.values}
         item.held = {f: item.held[f] for f in FIELD_CATALOG if f in item.held}
     return ItemBook(
@@ -1361,6 +1362,23 @@ def _drop_said_colours(item: JoineryItem) -> None:
     ]
     if values and len(kept) < len(values):
         item.values[F.COLOR] = kept
+
+
+def _drop_located_openings(item: JoineryItem) -> None:
+    """Drop the opening types read on the item's location line when its own text says
+    elsewhere how it opens: "Localisation : ensemble des châssis fixes et ouvrants" names
+    every kind of the places it goes, and only when the item says nothing else is it the
+    item's own."""
+    values = item.values.get(F.OPENING_TYPE, [])
+    located = {id(v) for v in values if v.mine and _located(v.requirement)}
+    if located and any(v.mine and id(v) not in located for v in values):
+        item.values[F.OPENING_TYPE] = [v for v in values if id(v) not in located]
+
+
+def _located(req: Requirement) -> bool:
+    """Whether every sentence that gives the value is a location line."""
+    quotes = [req.citation.quote if req.citation else "", *req.also_quoted]
+    return all(_LOCATION.search(quote) for quote in quotes)
 
 
 def _openings(text: str) -> set[str]:

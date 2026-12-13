@@ -566,6 +566,22 @@ def _shown(item: JoineryItem, field: SpecField) -> list[str]:
     return [v.requirement.value for v in item.values.get(field, [])]
 
 
+def test_a_location_line_says_how_an_item_opens_only_when_its_text_does_not() -> None:
+    where = "Localisation : ensemble des châssis fixes et ouvrants à la française du site.\n\n"
+    items = _items(
+        "# 3 Menuiseries extérieures\n\n"
+        "## 3.1 Fenêtres des chambres\n\n"
+        f"Fenêtres en aluminium oscillo-battantes.\n\n{where}"
+        "## 3.2 Fenêtres des bureaux\n\n"
+        f"Fenêtres en aluminium laqué.\n\n{where}"
+    )
+    assert _shown(items["3.1 Fenêtres des chambres"], F.OPENING_TYPE) == ["oscillo-battantes"]
+    assert sorted(_shown(items["3.2 Fenêtres des bureaux"], F.OPENING_TYPE)) == [
+        "châssis fixes",
+        "ouvrants à la française",
+    ]
+
+
 def test_a_family_chapter_is_the_item_when_nothing_under_or_beside_it_names_one() -> None:
     items = _items(
         "# 2 Menuiseries PVC - Logements\n\n"

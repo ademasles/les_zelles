@@ -1381,9 +1381,6 @@ def test_what_the_contractor_may_choose_is_no_opening_type() -> None:
     chosen = _extract("Selon les baies, on pourra réaliser des châssis composés.")
     assert not _values(chosen, F.OPENING_TYPE)
     assert _values(_extract("Les baies seront des châssis composés."), F.OPENING_TYPE)
-    # where an item goes is not what it is
-    where = _extract("Localisation : ensemble des châssis composés des façades.")
-    assert not _values(where, F.OPENING_TYPE)
 
 
 def test_fixed_parts_are_read_by_where_they_sit() -> None:
