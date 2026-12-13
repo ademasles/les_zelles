@@ -100,7 +100,8 @@ RULES: list[Rule] = [
             r"(?<=\n)[-*•–]?\s*((?:la\s+|le\s+|les\s+)?(?:motorisation|moteurs?|tabliers?|lames?|coulisses?|"
             r"commandes?|inverseurs?|verrouillages?|treuils?|sangles?|manivelles?|fins?\s+de\s+course|"
             r"capteurs?|anémomètres?|stations?\s+météo|automatismes?|télécommandes?|lame\s+finale)"
-            r"\b(?!\s*:)[^;\n]{3,80})",
+            # up to 80 characters, ended after the last whole part when there is one
+            r"\b(?!\s*:)(?:[^;\n]{3,80}(?=\s*(?:[,;\n]|\.(?!\d)|\Z))|[^;\n]{3,80}))",
             _I,
         ),
         0.6,

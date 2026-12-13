@@ -320,6 +320,49 @@ def _clean(text: str) -> str:
     return " ".join(_QUOTES.sub(" ", text).split()).rstrip(" ,;:")
 
 
+def _value_of(rule: Rule, body: str, match: re.Match[str]) -> str:
+    """The value a match gives, in its rule's form, ended on whole words and parts."""
+    whole = _whole_words(body, match)
+    tail = whole[len(match.group(0)) :]  # the rest of a word the rule's window cut
+    if rule.normalize is None:
+        value = _clean(whole)
+    else:
+        value = rule.normalize(match)
+        if tail and rule.field in _DESCRIPTIVE and _clean(match.group(0)).endswith(_clean(value)):
+            value = _clean(value + tail)  # a group read to the end of the match
+    if rule.field not in _DESCRIPTIVE:
+        return value
+    return _whole_parts(value, body[match.end() + len(tail) :], cut=bool(tail))
+
+
+def _whole_parts(value: str, after: str, *, cut: bool) -> str:
+    """End a descriptive value on a whole part.
+
+    A value its window cut inside a word drops the lone word after its last comma
+    ("… fermée en haut, g" reads "… fermée en haut"), and no value ends inside a bracket:
+    one that closes a few words on is finished, else the value stops before it.
+    """
+    head, comma, last = value.rpartition(",")
+    if cut and comma and head.strip() and len(last.split()) <= 1:
+        value, after = head.rstrip(" ,;:"), ""
+    opened: list[int] = []
+    for at, char in enumerate(value):
+        if char == "(":
+            opened.append(at)
+        elif char == ")" and opened:
+            opened.pop()
+    if not opened:
+        return value
+    closing = _CLOSING.match(after)
+    if closing and len(opened) == 1:
+        return re.sub(r"\s+\)$", ")", _clean(f"{value} {closing.group(0)}"))
+    return value[: opened[0]].rstrip(" ,;:-–") or value
+
+
+# The end of a bracket a value was cut inside: "(gamme du fabricant" + " retenu)".
+_CLOSING = re.compile(r"[^.;()\n]{0,60}\)")
+
+
 def extract_with_rules(chunks: list[Chunk]) -> list[Requirement]:
     """Run every rule over every chunk and return cited requirements."""
     found: dict[tuple[str, str, str], Requirement] = {}
@@ -358,8 +401,7 @@ def extract_with_rules(chunks: list[Chunk]) -> list[Requirement]:
                     outside_lot=outside_lot,
                 ):
                     continue
-                raw = _clean(_whole_words(body, match))
-                value = rule.normalize(match) if rule.normalize else raw
+                value = _value_of(rule, body, match)
                 check = validate(rule.field, value)
                 if not check.ok:
                     continue

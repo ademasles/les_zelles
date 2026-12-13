@@ -1570,3 +1570,33 @@ def test_installation_reads_the_air_tightness_membrane_fitted_with_the_frame() -
     assert _values(_extract(membrane), F.INSTALLATION) == want
     roof = "La membrane d'étanchéité à l'air de la toiture sera posée sous les chevrons."
     assert not _values(_extract(roof), F.INSTALLATION)
+
+
+def test_a_shutter_value_ends_on_a_whole_part_and_outside_a_bracket() -> None:
+    heading = "5.3 Volets roulants des chambres"
+    listed = (
+        "- coulisses en aluminium extrudé laqué, joint brosse, coulisse fermée en haut, "
+        "glissières à joint\n"
+    )
+    assert "coulisses en aluminium extrudé laqué, joint brosse, coulisse fermée en haut" in (
+        _values(_extract(listed, heading), F.SHUTTERS)
+    )
+    near = (
+        "- commande par interrupteur filaire à chaque baie du hall (modèle du fabricant retenu)\n"
+    )
+    assert _values(_extract(near, heading), F.SHUTTERS) == {near[2:-1]}
+    far = (
+        "- commande par interrupteur filaire à chaque baie (modèle identique à celui retenu pour "
+        "les autres bâtiments du groupe scolaire et validé par la maîtrise d'œuvre)\n"
+    )
+    assert _values(_extract(far, heading), F.SHUTTERS) == {
+        "commande par interrupteur filaire à chaque baie"
+    }
+    # a window cut inside the word after a comma drops that word
+    sentence = (
+        "Les volets roulants seront à lames aluminium double paroi, coffre intérieur isolé de "
+        "type demi-linteau, coulisses aluminium à joint, motorisation radio par télécommande."
+    )
+    shutters = _values(_extract(sentence), F.SHUTTERS)
+    assert not any(v.endswith(", motorisation") for v in shutters), shutters
+    assert any(v.endswith("coulisses aluminium à joint") for v in shutters), shutters
