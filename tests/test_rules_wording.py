@@ -1763,6 +1763,10 @@ def test_a_joinery_set_and_a_blind_s_slats_give_their_material() -> None:
     assert frame("Tablier à lames en aluminium laqué, coulisses en acier.", blinds) == {"Aluminium"}
     assert frame("Lames alu double paroi.", "2.5 Brise-soleil orientables") == {"Aluminium"}
     assert frame("Volets battants en chêne massif.", "2.6 Volets battants") == {"Bois"}
+    assert frame(
+        "Rideau à lames pleines agrafées en acier galvanisé.", "2.7 Rideau métallique"
+    ) == {"Acier"}
+    assert not frame("Lames de bardage en aluminium.", "2.8 Mur-rideau")
     # a window's article, a window named beside its blind, a blind's box
     assert not frame("Tablier à lames en aluminium.", "2.1 Fenêtres")
     assert not frame("Fenêtres avec volets roulants à lames en aluminium.", blinds)

@@ -504,7 +504,7 @@ RULES: list[Rule] = [
         ),
         heading_requires=re.compile(
             r"(?:^|>)[^>]*\b(?:volets?|stores?|brise[- ]?soleil|BSO|persiennes?|jalousies?"
-            r"|occult(?:ants?|ations?))\b[^>]*$",
+            r"|occult(?:ants?|ations?)|(?<!mur[- ])(?<!murs[- ])rideaux?)\b[^>]*$",
             _I,
         ),
         normalize=lambda m: (
