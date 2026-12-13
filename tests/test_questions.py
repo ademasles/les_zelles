@@ -20,8 +20,8 @@ from zelles.evaluation.questions import (
     wilson,
 )
 from zelles.extraction.verify import FUZZY_THRESHOLD, locate_quote
-from zelles.llm.base import Message
-from zelles.llm.fake import FakeLLM
+from zelles.llm.base import AssistantTurn, Message, ToolCall, ToolSpec, Turn
+from zelles.llm.fake import FakeLLM, FakeToolLLM
 from zelles.pipeline import Analysis, analyze
 
 GOLDEN = Path(__file__).resolve().parent.parent / "evals" / "golden"
@@ -152,6 +152,7 @@ async def test_run_questions_with_the_agent_and_blind_report(settings: Settings)
 
     report = await run_questions(GOLDEN, settings, llm=FakeLLM(oracle))
     assert report.total == len(questions) and report.manifest.cases == 1
+    assert report.manifest.tool_calls == "json"
     assert report.passed == report.total - 1
     failed = next(r for r in report.results if not r.passed)
     assert (failed.id, failed.reason, failed.detail) == ("q03", "missing", "A*4 E*9A V*C3")
@@ -160,6 +161,33 @@ async def test_run_questions_with_the_agent_and_blind_report(settings: Settings)
     assert {r.case for r in blind.results} == {"case 1"}
     assert all(not (r.question or r.answer or r.detail or r.passages) for r in blind.results)
     assert next(r for r in blind.results if not r.passed).reason == "missing"
+
+
+async def test_run_questions_with_native_tool_calls(settings: Settings) -> None:
+    analysis = await analyze(_sample(), "cctp.md", settings=settings, summarize=False)
+    questions = {q.question: q for q in load_questions(SAMPLE_QUESTIONS)}
+
+    def oracle(system: str, turns: list[Turn], tools: list[ToolSpec]) -> AssistantTurn:
+        """Looks the evidence up once, then answers with final_answer."""
+        opening = turns[0]
+        assert isinstance(opening, Message)
+        question = questions[opening.content.split("\n\n", 1)[1]]
+        if len(turns) == 1:
+            search = {"document_id": analysis.document_id, "query": question.question}
+            return AssistantTurn("", (ToolCall("s", "search_passages", search),))
+        if question.kind == "absent":
+            final = {"short": "non précisé", "answer": "Rien."}
+        else:
+            short = {"yes": "oui", "no": "non"}.get(question.kind, question.answer)
+            holder = _holder(analysis, question.evidence[0])
+            final = {"short": short, "answer": "Voir le passage.", "passages": [holder]}
+        return AssistantTurn("", (ToolCall("f", "final_answer", final),))
+
+    report = await run_questions(
+        GOLDEN, settings, tool_calls="native", llm=FakeToolLLM(oracle, name="fake:native")
+    )
+    assert (report.passed, report.total) == (len(questions), len(questions))
+    assert report.manifest.tool_calls == "native" and report.tool_calls == 1.0
 
 
 async def test_run_questions_with_the_one_shot_qa(settings: Settings, tmp_path: Path) -> None:
@@ -194,12 +222,16 @@ async def test_run_questions_with_the_one_shot_qa(settings: Settings, tmp_path: 
         tmp_path / "corpus", settings, answerer="qa", llm=FakeLLM(responder)
     )
     assert (report.passed, report.total) == (2, 2), report.results
+    assert report.manifest.tool_calls is None
 
 
 def test_cli_refuses_without_a_model() -> None:
     result = CliRunner().invoke(app, ["eval-questions", str(GOLDEN), "--model", "none"])
     assert result.exit_code == 2
     assert "needs a model" in result.output
+    result = CliRunner().invoke(app, ["eval-questions", str(GOLDEN), "--tool-calls", "xml"])
+    assert result.exit_code == 2
+    assert "one of auto, native, json" in result.output
 
 
 def _case(root: Path, questions: list[dict[str, Any]]) -> None:
