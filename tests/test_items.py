@@ -1197,6 +1197,28 @@ def test_a_steel_door_naming_no_glass_is_offered_the_windows_glazing() -> None:
         assert F.GLAZING_COMPOSITION in door.values, door.name
 
 
+def test_a_door_whose_parent_article_says_steel_is_a_steel_door() -> None:
+    sheet, chunks = _read(
+        "# 5 Menuiseries extérieures\n\n"
+        "## 5.1 Généralités\n\n"
+        "Le vitrage sera un double vitrage 4/16/4 à remplissage argon.\n\n"
+        "## 5.2 Blocs-portes de service\n\n"
+        "Ensembles réalisés en profilés acier renforcé.\n\n"
+        "### 5.2.1 Porte du local poubelles\n\n"
+        "Serrure 3 points.\n\n"
+        "### 5.2.2 Porte du local technique\n\n"
+        "Porte vitrée, serrure 3 points.\n\n"
+        "## 5.3 Ensembles bloc-porte métalliques\n\n"
+        "### 5.3.1 Porte du garage\n\n"
+        "Serrure 3 points.\n"
+    )
+    items = {i.name: i for i in build_items(sheet, chunks).items}
+    for name in ("5.2.1 Porte du local poubelles", "5.3.1 Porte du garage"):
+        assert F.GLAZING_COMPOSITION not in items[name].values, name
+        assert F.GLAZING_COMPOSITION in items[name].held, name
+    assert F.GLAZING_COMPOSITION in items["5.2.2 Porte du local technique"].values
+
+
 def test_a_wood_species_binds_the_wood_items_only() -> None:
     items = _items(
         "# 2 Menuiseries extérieures\n\n"

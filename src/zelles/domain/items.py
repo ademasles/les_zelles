@@ -1125,7 +1125,8 @@ def _inherit(
             (r, depth, _UNLAMINATED if r.field == F.SAFETY_GLAZING else why)
             for r, depth, why in bound
         ]
-    if item.kind is ItemKind.DOOR and not gate and _glassless(item.name, text, material):
+    steel = material or _materials(r.value for r, _, _ in bound if r.field == F.FRAME_MATERIAL)
+    if item.kind is ItemKind.DOOR and not gate and _glassless(item.name, text, path, steel):
         bound = [(r, depth, _GLASSLESS if _glazed(r) else why) for r, depth, why in bound]
     nearest: dict[SpecField, int] = {}
     for req, depth, _ in bound:
@@ -1217,11 +1218,13 @@ _METAL = re.compile(r"\bm[ée]talliques?\b", _I)
 _GLASSLESS = "the steel door's own text names no glass"
 
 
-def _glassless(name: str, text: str, material: set[str]) -> bool:
-    """Whether a door is of steel and its heading and own text name no glass."""
+def _glassless(name: str, text: str, path: list[str], material: set[str]) -> bool:
+    """Whether a door is of steel, by its material, inherited too, or by its own or its
+    parent articles' headings ("Ensemble bloc-porte métallique"), and its heading and own
+    text name no glass."""
     said = f"{name}\n{text}"
-    steel = material == {"aci"} or (not material and bool(_METAL.search(said)))
-    return steel and not _GLAZED.search(said)
+    metal = _METAL.search("\n".join([*path, said]))
+    return (material == {"aci"} or (not material and bool(metal))) and not _GLAZED.search(said)
 
 
 def _glazed(req: Requirement) -> bool:
