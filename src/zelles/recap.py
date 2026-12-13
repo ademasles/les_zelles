@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field, model_validator
 from zelles.domain.documents import Chunk
 from zelles.domain.dpgf import DpgfLine, check_sizes, link_lines
 from zelles.domain.items import ItemBook, ItemKind, ItemSize, JoineryItem, build_items
+from zelles.domain.qualifiers import qualifier
 from zelles.domain.spec import FIELD_CATALOG, Category, Requirement, SpecField, SpecSheet
 from zelles.domain.topics import known_topics, topic_of
 from zelles.extraction.confidence import RuleRecord
@@ -155,6 +156,10 @@ class RecapValue(BaseModel):
         default=False, description="Read in a general clause of the item's chapter."
     )
     quote: str = ""
+    label: str | None = Field(
+        default=None,
+        description="What the value is for, as its line says: 'hors portes', 'Fenêtres'.",
+    )
     chunk_id: str | None = Field(default=None, description="The passage the value is read in.")
     review: ReviewState = Field(
         default="drafted", description="What the estimator did with the line, if anything."
@@ -169,8 +174,9 @@ class RecapValue(BaseModel):
     )
 
     def line(self) -> str:
+        label = f" ({self.label})" if self.label else ""
         page = f" (p. {self.page})" if self.page is not None else ""
-        return f"{'↑ ' if self.inherited else ''}{self.value}{page}"
+        return f"{'↑ ' if self.inherited else ''}{self.value}{label}{page}"
 
 
 class RecapSize(ItemSize):
@@ -249,6 +255,7 @@ def _value(
         page=citation.page if citation else None,
         inherited=inherited,
         quote=citation.quote if citation else "",
+        label=said.label if (said := qualifier(req)) else None,
         chunk_id=citation.chunk_id if citation else None,
         check="; ".join(w for w in why if w) or None,
     )

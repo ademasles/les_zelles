@@ -452,3 +452,25 @@ def test_the_work_on_old_or_interior_joinery_is_listed_apart() -> None:
     apart = wb["Not on an item"]
     rows = [[c.value for c in row] for row in apart.iter_rows(min_row=2)]
     assert [r[:2] for r in rows] == [["Other work", "4.2 Menuiserie intérieure"]]
+
+
+def test_a_line_says_what_its_value_is_for_as_the_cctp_lists_it() -> None:
+    cctp = (
+        "# 7 Menuiseries\n\n"
+        "## 7.1 Dispositions communes\n\n"
+        "- menuiseries hors portes : Uw ≤ 1,7 W/m².K\n\n"
+        "- portes d'accès : Uw ≤ 2,1 W/m².K\n\n"
+        "## 7.2 Ensemble vitré E2\n\n"
+        "Ensemble vitré avec porte d'accès à un vantail et châssis fixes latéraux.\n"
+    )
+    document, _ = parse_document(cctp.encode(), "cctp.md")
+    chunks = chunk_document(document)
+    sheet = SpecSheet(
+        document_id="d", filename="cctp.md", model="rules", requirements=extract_with_rules(chunks)
+    )
+    recap = draft_recap(build_items(sheet, chunks), filename="cctp.md")
+    column = next(i for i, c in enumerate(recap.columns) if c.title.startswith("7.2"))
+    assert _cell(recap, column, "Uw (window)") == [
+        "↑ Uw ≤ 1,7 W/m2.K (menuiseries hors portes)",
+        "↑ Uw ≤ 2,1 W/m2.K (portes d'accès)",
+    ]

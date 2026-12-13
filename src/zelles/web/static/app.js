@@ -178,23 +178,25 @@ async function loadRecap() {
 
 function recapLine(v, c, r, i) {
   const page = v.page == null ? "" : ` <span class="muted small">p. ${v.page}</span>`;
+  const label = v.label ? ` <span class="muted">(${esc(v.label)})</span>` : "";
   const hint = v.review === "edited" ? `Draft: ${v.drafted}` : v.review === "added" ? "Added in the review" : v.quote;
   const acts = v.review === "removed"
     ? `<button class="act" data-a="restore" title="Bring it back">↺</button>`
     : `<button class="act" data-a="edit" title="Correct">✎</button><button class="act" data-a="remove" title="Remove">✕</button>`
       + (v.review === "edited" ? `<button class="act" data-a="restore" title="Back to the draft">↺</button>` : "");
   return `<div class="line ${v.review}" data-c="${c}" data-r="${r}" data-i="${i}" title="${esc(hint)}">
-    <span class="text">${v.inherited ? "↑ " : ""}${esc(v.value)}${page}</span><span class="acts">${acts}</span></div>`;
+    <span class="text">${v.inherited ? "↑ " : ""}${esc(v.value)}${label}${page}</span><span class="acts">${acts}</span></div>`;
 }
 
 function checkLine(v, c, r, i, items = 0) {
   const page = v.page == null ? "" : ` <span class="muted small">p. ${v.page}</span>`;
+  const label = v.label ? ` (${esc(v.label)})` : "";
   const them = `${items} item${items > 1 ? "s" : ""}`;
   const on = items ? ` <span class="muted small">· ${them}</span>` : "";
   const hint = `To check: ${v.check || "its rule is often wrong"}.`
     + (items ? ` Taking it takes it on the ${them} that inherit it.` : "") + (v.quote ? ` ${v.quote}` : "");
   return `<div class="line check" data-c="${c}" data-r="${r}" data-i="${i}" title="${esc(hint)}">
-    <span class="text">? ${v.inherited ? "↑ " : ""}${esc(v.value)}${page}${on}</span><span class="acts"><button class="act" data-a="take" title="Take it into the recap">✓</button></span></div>`;
+    <span class="text">? ${v.inherited ? "↑ " : ""}${esc(v.value)}${label}${page}${on}</span><span class="acts"><button class="act" data-a="take" title="Take it into the recap">✓</button></span></div>`;
 }
 
 // A general clause to check is offered once, in the general clauses, with the number of items
