@@ -23,8 +23,9 @@ _SHUTTER_NEAR = re.compile(
     _I,
 )
 # One character of a shutter's description, up to its maker or model ("stores vénitiens
-# … de chez X modèle Y" gives the type, the maker and the model apart).
-_MAKER_STOP = r"(?:(?!\s+(?:de\s+chez|modèle)\b)[^.;,\n])"
+# … de chez X modèle Y" gives the type, the maker and the model apart), or the sizes and
+# total of a priced line.
+_MAKER_STOP = r"(?:(?!\s+(?:de\s+chez|modèle|\d+\s*[xX×]\s*\d|(?-i:Ens|Total))\b)[^.;,\n])"
 # One character of a shutter part's description, up to the next part or clause.
 _SH = (
     r"(?:(?!\s+(?:avec|et|ou|pour|permettant|située?s?|suivant|selon|compris|seront|sera)\b)"
@@ -67,6 +68,7 @@ RULES: list[Rule] = [
         0.6,
         requires=_SHUTTER_SUBJECT,
         excludes=re.compile(r"facteur\s+solaire|\bSw\b|entr[ée]es?\s+d'air", _I),
+        inside_once=True,  # "filaire" in "manœuvre électrique filaire"
     ),
     Rule(  # an item listed under a shutter article: "- tablier composé de lames …", "- motorisation …"
         F.SHUTTERS,
@@ -210,8 +212,10 @@ RULES: list[Rule] = [
     Rule(  # guides, motor, slats, box: "coulisses en aluminium …", "lames de 80 mm"
         F.SHUTTERS,
         re.compile(
-            rf"(?<!à\s)\bcoulisses?\b{_SH}{{0,50}}"
-            rf"|\b(?:moteurs?|motorisations?\s+(?:électriques?|tubulaires?))\b{_SH}{{0,40}}"
+            r"(?<!à\s)\bcoulisses?\s+(?:latérales\s+)?(?:(?:en\s+)?(?:alu\w*|acier|PVC|inox\w*)|"
+            rf"(?:à|avec)\s+joints?|renforcées?|profilées?|(?:de\s+)?\d+\s*mm)\b{_SH}{{0,40}}"
+            r"|\b(?:moteurs?|motorisations?)\s+(?:électriques?|tubulaires?|radio|filaires?|"
+            rf"asynchrones?|silencieux|intégrée?s?|(?:de\s+)?(?:type|marque)\b){_SH}{{0,40}}"
             r"|\baxes?\s+d['’]enroulement\s+motoris\w*"
             rf"|\blames?\s+(?:de\s+\d+\s*mm|à\s+double\s+paroi|pleines?|orientables?|agrafées?|"
             rf"(?:en\s+)?(?:alu\w*|acier|PVC|bois)\b){_SH}{{0,40}}"
@@ -245,10 +249,12 @@ RULES: list[Rule] = [
         requires=_SHUTTER_SUBJECT,
         normalize=lambda m: m.group(1),
     ),
-    Rule(  # the shutter an article's heading names: "6.1 Stores bannes"
+    Rule(  # the shutter an article's heading names, with its kind: "6.1 Stores bannes"
         F.SHUTTERS,
         re.compile(
-            r"\A[^\n]*?\b((?:stores?|rideaux?\s+métalliques?|brises?[- ]soleils?|persiennes?)\b[^\n]{0,60})",
+            r"\A[^\n]*?\b((?:stores?|rideaux?\s+métalliques?|brises?[- ]soleils?|persiennes?)"
+            r"\s+(?!(?:et|ou|y|compris|avec|pour|de\s+la|des|du)\b)"
+            r"(?:(?!\s+(?:et|ou|y\s+compris|compris|avec|pour)\b)[^,;:(\n]){2,50})",
             _I,
         ),
         0.6,

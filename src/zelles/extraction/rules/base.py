@@ -34,6 +34,8 @@ class Rule:
     heading_requires: re.Pattern[str] | None = None
     # the sentence or its two nearest headings must match this (not a lot's title)
     near_requires: re.Pattern[str] | None = None
+    # a value inside a longer one of its field in the article is that one read again
+    inside_once: bool = False
     name: str = ""  # "<field>.<n>", given by ``_named``; carried by every value it finds
 
 
