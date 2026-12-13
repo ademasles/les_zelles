@@ -1,4 +1,4 @@
-"""Command-line interface: ``zelles analyze``, ``ask``, ``agent``, ``serve``, ``mcp``, ``eval``, ``corpus``."""
+"""Command-line interface: ``zelles analyze``, ``ask``, ``agent``, ``serve``, ``mcp``, ``purge``, ``eval``, ``corpus``."""
 
 from __future__ import annotations
 
@@ -357,6 +357,37 @@ def mcp(model: ModelOpt = None) -> None:
     from zelles.mcp_server import run  # noqa: PLC0415
 
     run(_settings(model, None))
+
+
+@app.command()
+def purge(
+    older_than: Annotated[
+        float,
+        typer.Option(
+            "--older-than", min=0, help="Delete the documents added more than this many days ago."
+        ),
+    ],
+    data_dir: Annotated[
+        Path | None, typer.Option("--data-dir", help="The server's data folder (ZELLES_DATA_DIR).")
+    ] = None,
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="List them, delete nothing.")] = False,
+) -> None:
+    """Delete stored documents past an age, with their files, analysis and review."""
+    from zelles.storage.workspace import Workspace  # noqa: PLC0415
+
+    settings = _settings(None, None)
+    if data_dir is not None:
+        settings = settings.model_copy(update={"data_dir": data_dir})
+    workspace = Workspace(settings)
+    try:
+        names = {d["id"]: d["title"] or d["filename"] for d in workspace.list_documents()}
+        due = workspace.purge(older_than, dry_run=dry_run)
+    finally:
+        workspace.close()
+    for document_id in due:
+        console.print(f"{document_id}  {names.get(document_id, '')}")
+    verb = "to delete" if dry_run else "deleted"
+    console.print(f"{len(due)} document(s) {verb}; any being analysed is kept.")
 
 
 def _load_report(path: Path, hint: str) -> EvalReport:
