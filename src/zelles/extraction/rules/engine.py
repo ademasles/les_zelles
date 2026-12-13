@@ -122,8 +122,8 @@ _STATEMENT = re.compile(
     r"|devront|devra|doivent|doit|pourront|pourra|porteront|bénéficieront|comprendront)\b",
     _I,
 )
-# A line that offers a choice the text below settles: "c) Crémone ou bouton de tirage :".
-_CHOICE_LINE = re.compile(r"^\W*(?:[a-z]\s?[/)]\s*)?[^:;.\n]{2,60}\bou\b[^:;.\n]{1,60}:\s*$", _I)
+# A label that offers a choice the text after it settles: "c) Crémone ou bouton de tirage :".
+_CHOICE = re.compile(r"\W*(?:[a-z]\s?[/)]\s*)?[^:;.\n]{2,60}\bou\b[^:;.\n]{1,60}", _I)
 # A part the text says is supplied is a requirement even when named alone: "il sera
 # prévu une crémone selon le nuancier".
 _SUPPLIED = r"(?:mise?s?\s+en\s+(?:œ|oe)uvre|prévue?s?|fournie?s?|posée?s?)\s+(?:une?|des|deux)\s+"
@@ -244,8 +244,8 @@ def _keep(
     line = body[line_start : line_end if line_end >= 0 else len(body)]
     if rule.field in _DESCRIPTIVE and _CONTENTS_LINE.search(line):
         return False
-    if rule.field in _PART_FIELDS and _CHOICE_LINE.match(line):
-        return False  # the choice is settled by the text below it
+    if rule.field in _PART_FIELDS and _in_choice(body, match):
+        return False  # the choice is settled by the text after it
     window = body[max(0, match.start() - _TITLE_WINDOW) : match.start()]
     if (
         rule.field in _DESCRIPTIVE
@@ -277,6 +277,23 @@ def _keep(
         and _THRESHOLD.match(word) is not None
         and not _ACCESS_CONTEXT.search(f"{sentence} {headings}")
     )
+
+
+def _in_choice(body: str, match: re.Match[str]) -> bool:
+    """Whether a match lies in a label that offers a choice: "c) Crémone ou bouton de
+    tirage :", alone on its line or run into the sentence after it when a PDF's lines
+    come joined ("… : Il sera prévu …"); "Poignée ou béquille : en inox" is a spec."""
+    colon = body.find(":", match.start())  # a window may have read the colon itself
+    if colon < 0 or colon - match.end() > 60 or _ENDS.search(body, match.start(), colon):
+        return False
+    if not _LABEL_END.match(body, colon + 1):
+        return False
+    start = max(body.rfind(end, 0, match.start()) for end in ".;!?\n") + 1
+    return _CHOICE.fullmatch(body[start:colon].strip()) is not None
+
+
+_ENDS = re.compile(r"[.;!?\n]")
+_LABEL_END = re.compile(r"[ \t]*(?:\n|$|(?-i:[A-ZÀ-ÖØ-Þ]))")
 
 
 def _whole_words(body: str, match: re.Match[str]) -> str:

@@ -1550,6 +1550,16 @@ def test_a_choice_line_gives_way_to_the_part_the_text_below_supplies() -> None:
     # a part named in passing beside described ones is still no requirement
     passing = "Paumelles en acier inoxydable.\n\nLes serrures seront livrées avec une crémone.\n"
     assert _values(_extract(passing), F.HARDWARE) == {"Paumelles en acier inoxydable"}
+    # the same label run into the sentences around it, as a PDF's joined lines read
+    joined = (
+        "Les ouvrants recevront une butée limitant l'ouverture. b) Verrou ou poignée à clé : "
+        "Pour manœuvrer ces ouvrants il sera prévu une crémone selon le nuancier du fabricant."
+    )
+    hardware = _values(_extract(joined, "4.2 Porte-fenêtre de la salle"), F.HARDWARE)
+    assert hardware == {"butée limitant l'ouverture", "crémone"}
+    # a label whose colon leads to its own spec offers no choice
+    spec = "- Poignée ou béquille : en aluminium laqué\n"
+    assert _values(_extract(spec, "4.2 Porte-fenêtre de la salle"), F.HARDWARE)
 
 
 def test_installation_skips_other_lots_work_and_how_a_part_is_fitted() -> None:
