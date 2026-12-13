@@ -1155,3 +1155,11 @@ def test_a_drive_word_inside_a_longer_shutter_value_is_read_once() -> None:
     )
     found = _values(reqs, F.SHUTTERS)
     assert "filaire" not in found, found
+
+
+def test_tempering_is_no_tempered_glass_but_capitals_are_read() -> None:
+    reqs = _extract("Les verres exposés au soleil recevront une trempe contre la casse thermique.")
+    assert not _values(reqs, F.SAFETY_GLAZING), _values(reqs, F.SAFETY_GLAZING)
+    assert "VITRAGE TREMPE" in _values(
+        _extract("VITRAGE TREMPE EN PARTIE BASSE."), F.SAFETY_GLAZING
+    )
