@@ -209,7 +209,10 @@ RULES: list[Rule] = [
     Rule(  # a door's leaves: "porte vitrée à deux vantaux", "bloc-porte double vantail"
         F.OPENING_TYPE,
         re.compile(
-            r"(?<![\w-])(?:blocs?-?)?portes?(?:\s+(?!à\b)[^\s.;,:()]+){0,4}?\s+(?:à\s+)?"
+            # the words between a door and its leaves name no second door: a title run on
+            # into its first sentence is read from the sentence's door
+            r"(?<![\w-])(?:blocs?-?)?portes?(?:[ \t]+(?!à\b|(?:blocs?-?)?portes?\b)[^\s.;,:()]+){0,4}?"
+            r"[ \t]+(?:à[ \t]+)?"
             rf"(?:{_LEAVES})(?:\s+(?:égaux|inégaux|tiercés|battants?|ouvrants?|vitrés?|pleins?))?"
             rf"|\b(?:simples?|doubles?)\s+vanta(?:il|ux)\b(?:\s+(?:égaux|inégaux|tiercés))?"
             rf"|\b(?:(?:deux|trois|[23])\s+)?vantaux\s+(?:égaux|inégaux|tiercés)\b",

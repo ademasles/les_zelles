@@ -1359,6 +1359,8 @@ def test_a_door_s_leaves_are_its_opening_type() -> None:
     assert leaves("Porte de la réserve vitrée à un vantail.") == {
         "Porte de la réserve vitrée à un vantail"
     }
+    # a title run on into its first sentence: the sentence's door
+    assert leaves("Portes du hall Porte à deux vantaux.") == {"Porte à deux vantaux"}
     # a door item's title says its leaves
     titled = _extract("Serrure trois points.", heading="2.4 Bloc-porte du hall à double vantail")
     assert {v for v in _values(titled, F.OPENING_TYPE) if "vanta" in v} == {
