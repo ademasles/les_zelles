@@ -283,7 +283,9 @@ function sizeLines(col, c) {
   const check = (s) => s.dpgf === false
     ? ` <span class="badge invalid" title="The item's DPGF lines give other sizes">≠ DPGF</span>`
     : s.dpgf ? ` <span class="muted" title="A DPGF line of the item gives the same size">= DPGF</span>` : "";
-  return `<div class="small">${col.sizes.map((s, i) => `<span class="size" data-c="${c}" data-i="${i}" title="Click for the source">${esc(s.size)} mm</span>${s.note ? ` <span class="muted">${esc(s.note)}</span>` : ""}${check(s)}`).join("<br>")}</div>`;
+  const source = (s) => s.from_dpgf ? "Given by the item's DPGF line: the CCTP gives it no size" : "Click for the source";
+  const dpgf = (s) => s.from_dpgf ? ` <span class="muted">DPGF ${esc(s.from_dpgf)}</span>` : "";
+  return `<div class="small">${col.sizes.map((s, i) => `<span class="size" data-c="${c}" data-i="${i}" title="${source(s)}">${esc(s.size)} mm</span>${s.note ? ` <span class="muted">${esc(s.note)}</span>` : ""}${dpgf(s)}${check(s)}`).join("<br>")}</div>`;
 }
 
 async function review(change) {

@@ -218,6 +218,18 @@ def test_each_cctp_size_says_whether_the_item_s_dpgf_lines_give_it() -> None:
     assert [s.dpgf for s in draft_recap(book, filename=name).columns[1].sizes] == [None] * 4
 
 
+def test_an_item_the_cctp_gives_no_size_shows_the_sizes_of_its_dpgf_lines() -> None:
+    book, name = _book()  # the CCTP gives no size; the DPGF gives the window two, the door none
+    recap = draft_recap(book, filename=name, dpgf=read_dpgf(DPGF, "dpgf.xlsx"))
+    window, door = recap.columns[1:]
+    assert [s.line() for s in window.sizes] == [
+        "1200 x 1350 (DPGF row 6)",
+        "600 x 900 (DPGF row 7)",
+    ]
+    assert [s.dpgf for s in window.sizes] == [None, None]  # nothing to check them against
+    assert door.sizes == []
+
+
 def test_an_item_only_its_dpgf_prices_apart_says_so() -> None:
     book, name = _book()
     data = _workbook(

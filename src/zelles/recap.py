@@ -201,8 +201,15 @@ class RecapSize(ItemSize):
         " width and first height): None when its lines give no size, or there is no DPGF."
         " A part's size or a limit is only said to agree: a DPGF need not give them.",
     )
+    from_dpgf: str | None = Field(
+        default=None,
+        description="When the CCTP gives the item no size, the DPGF line that gives this one:"
+        " 'row 6', or '≈ row 6' for a line linked by its words.",
+    )
 
     def line(self) -> str:
+        if self.from_dpgf:
+            return f"{self.size} (DPGF {self.from_dpgf})"
         where = [n for n in (self.note, f"p. {self.page}" if self.page is not None else "") if n]
         said = f" ({', '.join(where)})" if where else ""
         check = "" if self.dpgf is None else " = DPGF" if self.dpgf else " ≠ DPGF"
@@ -521,7 +528,7 @@ def draft_recap(
         column.sizes = [
             RecapSize(**size.model_dump(), dpgf=dpgf)
             for size, dpgf in check_sizes(item.sizes, lines)
-        ]
+        ] or _dpgf_sizes(lines)
         columns.append(column)
     return Recap(
         filename=filename,
@@ -547,6 +554,19 @@ def draft_recap(
         unknown_numbers=links.unknown,
         has_dpgf=dpgf is not None,
     )
+
+
+def _dpgf_sizes(lines: Sequence[DpgfLine]) -> list[RecapSize]:
+    """The sizes an item's DPGF lines give, when its CCTP gives it none: each once, from the
+    first line that gives it. A line linked with a doubt gives none."""
+    sizes: dict[str, RecapSize] = {}
+    for line in lines:
+        if line.doubt:
+            continue
+        where = f"{'≈ ' if line.linked_by == 'words' else ''}row {line.row}"
+        for size in line.dimensions:
+            sizes.setdefault(size, RecapSize(size=size, quote=line.designation, from_dpgf=where))
+    return list(sizes.values())
 
 
 def _apart_lines(lines: Sequence[DpgfLine]) -> PricedApart | None:
