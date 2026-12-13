@@ -139,6 +139,29 @@ _SUN_KINDS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("swing", re.compile(r"volets?\s+(?:battants?|pliants?|coulissants?)|persiennes?", _I)),
     ("grille", re.compile(r"rideaux?\s+m[ée]talliques?|\bgrilles?\b", _I)),
 )
+# Kinds of opening. An article often sorts its clauses under titles in its text, by
+# kind of opening ("Châssis ouvrants coulissants", "Portes vitrées d'accès"): a clause
+# on hardware, opening, profile or shutters binds the items that hold that kind.
+_OPENINGS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("sliding", re.compile(r"coulissant|galandage|\btranslation\b", _I)),
+    ("tilt", re.compile(r"oscillo[- ]?battant|\bOB\b", _I)),
+    (
+        "side",
+        re.compile(r"(?<!oscillo[- ])(?<!oscillo)battant|[àa]\s+la\s+fran[çc]aise|\bOF\b", _I),
+    ),
+    ("fixed", re.compile(r"\bfixes?\b", _I)),
+    ("door", re.compile(r"\bportes?\b(?![- ]fen[êe]tres?)", _I)),
+    ("top", re.compile(r"soufflet|basculant|[àa]\s+projection|italienne", _I)),
+)
+_BY_OPENING = frozenset({F.OPENING_TYPE, F.HARDWARE, F.PROFILE_SYSTEM, F.SHUTTERS})
+# a title inside an article's text: a short line with no sentence in it ...
+_TEXT_TITLE = re.compile(r"^[ \t\-–•*]*([A-ZÀ-Ÿ][^.;:!?\n]{2,80}?)[ \t]*:?[ \t]*$", re.M)
+# ... that names a part of the joinery
+_BLOCK = re.compile(
+    r"\b(?:ensembles?|ch[âa]ssis|menuiseries?|portes?|fen[êe]tres?|baies?|ouvrants?|vantaux|"
+    r"vantail)\b",
+    _I,
+)
 # Hardware that only a door has, and hardware that only a window has: a chapter clause
 # listing both binds each item with its own kind of parts.
 _DOOR_PARTS = re.compile(
@@ -738,6 +761,7 @@ def _fits(
     ud_stated: bool,
     solid: bool = False,
     gate: bool = False,
+    door_leaf: bool = False,
 ) -> bool:
     """Whether a general clause can describe an item of this kind."""
     if gate and req.field not in _GATE_INHERITS:
@@ -756,7 +780,7 @@ def _fits(
         door_part = bool(_DOOR_PARTS.search(req.value))
         if kind is ItemKind.DOOR:
             return door_part or not _WINDOW_PARTS.search(req.value)
-        return not door_part
+        return door_leaf or not door_part  # an "ensemble" with a door leaf takes door parts
     if req.field == F.FIRE_RATING:
         return kind is ItemKind.DOOR  # a chapter's fire classes are its doors' and walls'
 
@@ -791,6 +815,7 @@ def _inherit(
     if not material and item.kind is not ItemKind.SHUTTER:  # a shutter's heading names its slats
         material = _heading_material(path) or _materials([text])
     gate = item.kind is ItemKind.DOOR and bool(_GATE.search(item.name))
+    openings = set() if item.kind is ItemKind.SHUTTER else _openings(f"{item.name}\n{text}")
     own = item.own_fields()
     bound: list[tuple[Requirement, int]] = []
     for req in general:
@@ -808,8 +833,12 @@ def _inherit(
             ud_stated=ud_stated,
             solid=item.solid,
             gate=gate,
+            door_leaf="door" in openings,
         ):
             continue
+        kinds = _clause_openings(req, place)
+        if kinds and openings and not kinds & openings:
+            continue  # a clause on another kind of opening
         chapter = _chapter(place.path(req), req.scope, above_items)
         if path and chapter and path[: len(chapter)] != chapter:
             continue  # a general clause of another chapter or lot
@@ -827,6 +856,36 @@ def _inherit(
         if req.field in _CLASSES and depth < nearest[req.field]:
             continue  # a nearer heading states this class or material
         into.setdefault(req.field, []).append(ItemValue(requirement=req, inherited=True))
+
+
+def _openings(text: str) -> set[str]:
+    return {kind for kind, pattern in _OPENINGS if pattern.search(text)}
+
+
+def _clause_openings(req: Requirement, place: _Place) -> set[str]:
+    """The kinds of opening a clause describes, if it says.
+
+    An opening type or a part of the hardware names its own ("ferrure oscillo-battante");
+    else the title the clause sits under in its article's text names them
+    ("Châssis ouvrants coulissants"), if any title does.
+    """
+    if req.field not in _BY_OPENING:
+        return set()
+    if req.field in (F.OPENING_TYPE, F.HARDWARE):
+        # "crémone cote D fixe": hardware is never a fixed light's
+        own = _openings(req.value) - ({"fixed"} if req.field == F.HARDWARE else set())
+        if own:
+            return own
+    chunk = place.chunk(req)
+    if chunk is None or req.citation is None:
+        return set()
+    at = chunk.text.find(req.citation.quote[:60])
+    if at < 0:
+        return set()
+    line = chunk.text.rfind("\n", 0, at) + 1  # the clause's own line is no title
+    titles = [m.group(1) for m in _TEXT_TITLE.finditer(chunk.text, 0, line)]
+    blocks = [t for t in titles if _BLOCK.search(t)]
+    return _openings(blocks[-1]) if blocks else set()
 
 
 def _sun_kinds(text: str) -> set[str]:

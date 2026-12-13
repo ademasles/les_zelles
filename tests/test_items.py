@@ -694,3 +694,37 @@ def test_a_sun_screen_clause_stays_with_its_items() -> None:
         "BSO motorisés.\n"
     )
     assert F.SHUTTERS not in items["5.1.1 Ensemble type 1"].values
+
+
+OPENINGS = (
+    "# 5 Menuiseries extérieures\n\n"
+    "## 5.1 Façades vitrées\n\n"
+    "Dispositions communes\n\n"
+    "Les profilés seront en aluminium laqué, ouvrants coulissants ou oscillo-battants "
+    "selon les plans.\n\n"
+    "Ouvrants coulissants\n\n"
+    "Les vantaux coulissants recevront une poignée cuvette et un verrou bas.\n\n"
+    "Ouvrants oscillo-battants\n\n"
+    "Ferrage oscillo-battant à compas de sécurité et poignée à clé.\n\n"
+    "Portes d'accès\n\n"
+    "Les portes recevront un ferme-porte à bras à coulisse et un cylindre européen.\n\n"
+    "### 5.1.1 Ensemble type A\n\n"
+    "Châssis oscillo-battant et partie fixe.\n\n"
+    "### 5.1.2 Ensemble type B\n\n"
+    "Porte vitrée à deux vantaux.\n\n"
+    "### 5.1.3 Ensemble type C\n\n"
+    "Châssis de 1200 x 1350 mm.\n"
+)
+
+
+def test_a_clause_under_a_title_of_its_article_binds_that_kind_of_opening() -> None:
+    items = _items(OPENINGS)
+    tilt, door, unknown = items.values()
+    assert _shown(tilt, F.HARDWARE) == ["poignée à clé", "compas de sécurité"]
+    assert _shown(tilt, F.OPENING_TYPE) == ["oscillo-battant", "oscillo-battants"]
+    # an "ensemble" with a door leaf takes the doors' parts, and no window's
+    assert _shown(door, F.HARDWARE) == ["ferme-porte à bras à coulisse", "cylindre européen"]
+    assert F.OPENING_TYPE not in door.values
+    # an item that names no kind of opening takes every clause, as before
+    assert len(_shown(unknown, F.HARDWARE)) == 4
+    assert all(_shown(i, F.FRAME_MATERIAL) == ["Aluminium"] for i in items.values())
