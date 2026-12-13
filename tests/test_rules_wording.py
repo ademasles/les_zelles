@@ -1645,9 +1645,21 @@ def test_a_glazing_type_reads_its_thickness_and_whole_end_words() -> None:
     assert "double vitrage 4/16/4 ITR" in _values(_extract(coated), F.GLAZING_TYPE)
 
 
-def test_a_named_product_is_the_glass_s_only_when_the_glass_leads_to_it() -> None:
+def test_a_named_product_is_not_the_glass_s_when_a_device_comes_before_it() -> None:
     glass = "Vitrage feuilleté 44.2 de marque Stadip ou équivalent."
     assert "marque Stadip ou équivalent" in _values(_extract(glass), F.SAFETY_GLAZING)
+    far = (
+        "Les vitrages du hall seront résistants aux chocs (balles, coups), de marque Vitrex"
+        " ou équivalent, en verre feuilleté."
+    )
+    assert "marque Vitrex ou équivalent" in _values(_extract(far), F.SAFETY_GLAZING)
+    device = (
+        "Un cadre en acier avec vitrage coupe-feu, équipé d'un système d'ouverture manuelle"
+        " de type Rapido ou équivalent, en verre feuilleté."
+    )
+    assert not any("Rapido" in v for v in _values(_extract(device), F.SAFETY_GLAZING))
+    led = "Système de vitrage feuilleté de marque Vitrex ou équivalent."
+    assert "marque Vitrex ou équivalent" in _values(_extract(led), F.SAFETY_GLAZING)
     vent = (
         "La fourniture et la pose d'un châssis de désenfumage de type Rapido ou équivalent, "
         "avec vitrage feuilleté."

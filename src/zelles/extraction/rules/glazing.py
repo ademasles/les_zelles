@@ -18,13 +18,17 @@ _SAFETY_GLASS = re.compile(
     _NOT + r"feuillet|stadip|anti-?\s?chute|effraction|s[ée]curit|\bSP\s?\d", _I
 )
 _SAFETY_CONTEXT = re.compile(rf"{_GLASS_SUBJECT.pattern}|{_SAFETY_GLASS.pattern}", _I)
-# A product named "type X ou équivalent" is the glass's when the glass leads to it in the
-# same clause: "vitrage feuilleté 44.2 de marque X ou équivalent", not "châssis de
-# désenfumage de type X ou équivalent" in a sentence that names glass elsewhere.
-_GLASS_LEADS = re.compile(
-    r"(?:\bvitrages?|\bverres?|\bglaces?|feuillet\w*|tremp\w*|s[ée]curit\w*)\b"
-    r"(?:[^.;:,\n]|(?<=\d)[.,](?=\d))*$",
-    _I,
+# A product named "type X ou équivalent" is not the glass's when a device comes after the
+# last glass word before it: "vitrage feu, équipé d'un système d'ouverture de type X ou
+# équivalent", "ouvrant de désenfumage de type X ou équivalent". The glass may lead to it
+# from far ("vitrages ... résistants aux chocs (ballons, ...) : de type X ou équivalent").
+_DEVICE = (
+    r"syst[èe]mes?|dispositifs?|m[ée]canismes?|commandes?|d[ée]senfumage|exutoires?"
+    r"|v[ée]rins?|treuils?|moteurs?|motorisations?|serrures?|ferme-?\s?portes?|poign[ée]es?"
+    r"|joints?|profil[ée]s?|stores?|volets?|grilles?"
+)
+_DEVICE_LEADS = re.compile(
+    rf"\b(?:{_DEVICE})\b(?:(?!\b(?:vitrages?|verres?|glaces?)\b)[^.;\n])*$", _I
 )
 
 
@@ -123,7 +127,7 @@ RULES: list[Rule] = [
         re.compile(_TYPE_X, _I),
         0.65,
         requires=_SAFETY_GLASS,
-        before_requires=_GLASS_LEADS,
+        before_excludes=_DEVICE_LEADS,
     ),
     Rule(
         F.GLAZING_TYPE,
@@ -131,7 +135,7 @@ RULES: list[Rule] = [
         0.6,
         requires=_GLASS_SUBJECT,
         excludes=_SAFETY_GLASS,
-        before_requires=_GLASS_LEADS,
+        before_excludes=_DEVICE_LEADS,
     ),
     Rule(
         F.SPACER,
