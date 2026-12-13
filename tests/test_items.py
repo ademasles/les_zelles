@@ -838,3 +838,52 @@ def test_an_item_shows_a_colour_once_in_its_fullest_wording() -> None:
         "Fenêtres oscillo-battantes en aluminium.\n"
     ).values()
     assert _shown(item, F.COLOR) == ["RAL au choix de l'architecte"]
+
+
+def test_an_article_that_says_where_it_applies_is_offered_not_spread() -> None:
+    sheet, chunks = _read(
+        "# 4 Menuiseries\n\n"
+        "## 4.1 Portes\n\n"
+        "Les portes seront en bois.\n\n"
+        "### 4.1.1 Porte d'entrée principale\n\n"
+        "Porte vitrée à deux vantaux.\n\n"
+        "### 4.1.2 Porte du bureau\n\n"
+        "Porte à un vantail, ferme-porte en aluminium, seuil en aluminium anodisé.\n\n"
+        "### 4.1.3 Porte du local technique\n\n"
+        "Porte pleine.\n\n"
+        "## 4.2 Contrôle d'accès\n\n"
+        "Ventouses électromagnétiques et lecteur de badge, poignées de tirage.\n\n"
+        "Localisation : porte d'entrée principale et porte du bureau.\n"
+    )
+    book = build_items(sheet, chunks)
+    assert all(F.HARDWARE not in i.values or i.name.startswith("4.1.2") for i in book.items)
+    assert [r.value for r in book.held[F.HARDWARE]] == [
+        "poignées de tirage",
+        "Ventouses électromagnétiques",
+    ]
+    # a closer's or a threshold's aluminium is no frame of a wooden door
+    assert all(_shown(i, F.FRAME_MATERIAL) == ["Bois"] for i in book.items)
+    assert all(F.FINISH not in i.values for i in book.items)
+
+
+def test_a_clause_said_under_two_titles_binds_both_kinds_of_opening() -> None:
+    tilt, fixed, door = _items(
+        "# 5 Menuiseries extérieures\n\n"
+        "## 5.1 Façades vitrées\n\n"
+        "Châssis ouvrants oscillo-battants\n\n"
+        "Les coffres de volets roulants seront isolés.\n\n"
+        "Châssis fixes\n\n"
+        "Les coffres de volets roulants seront isolés.\n\n"
+        "Portes vitrées\n\n"
+        "Les portes recevront des paumelles de 140 mm.\n\n"
+        "### 5.1.1 Ensemble type A\n\n"
+        "Châssis oscillo-battant.\n\n"
+        "### 5.1.2 Ensemble type B\n\n"
+        "Châssis fixe.\n\n"
+        "### 5.1.3 Ensemble type C\n\n"
+        "Porte vitrée à un vantail.\n"
+    ).values()
+    assert (
+        _shown(tilt, F.SHUTTERS) == _shown(fixed, F.SHUTTERS) == ["volets roulants seront isolés"]
+    )
+    assert F.SHUTTERS not in door.values

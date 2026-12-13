@@ -113,7 +113,8 @@ _CODE_INTRO = re.compile(rf"\b({_MARK})\s+[-–]\s+(?=[A-ZÀ-Ÿ])")
 _GENERAL = re.compile(
     r"^\s*(?:[\w.]+\s+)?(?:g[ée]n[ée]ralit[ée]s|objet|prescriptions?|sp[ée]cifications?|"
     r"principes?|dispositions?|conditions?|normes?|r[ée]glementation|documents?|"
-    r"essais|contr[ôo]les?|garanties?|limites?|interfaces?|nature|caract[ée]ristiques|"
+    r"essais|contr[ôo]les?(?!\s+d['’]\s*acc[èe]s)|garanties?|limites?|interfaces?|nature|"
+    r"caract[ée]ristiques|"
     r"calfeutrements?|joints?|mise\s+en\s+(?:œ|oe)uvre|pose|d[ée]pose|fixations?|nettoyage|"
     r"ouvrages?\s+annexes|dispositifs?\s+anti)\b",
     _I,
@@ -132,6 +133,18 @@ _OTHER_TRADE = re.compile(
     _I,
 )
 _MATERIAL = re.compile(r"\b(alu(?:minium)?|bois|pvc|acier|mixte)\b", _I)
+# A part named just before a material: "ferme-porte en aluminium" is no aluminium door
+_PART_BEFORE = re.compile(
+    r"\b(?:seuils?|ferme[\s-]?portes?|b[ée]quilles?|butoirs?|pivots?|cr[ée]mones?|g[âa]ches?|"
+    r"serrures?|cylindres?|poign[ée]es?|paumelles?|charni[èe]res?|renforts?|capots?|joints?|"
+    r"parcloses?|tablettes?|appuis?|bavettes?|habillages?|pr[ée]-?cadres?|coffres?|lames?|"
+    r"grilles?|quincailleries?)(?:\s+[\w'’-]+){0,2}?\s+(?:en\s+)?$",
+    _I,
+)
+# Where an article applies, when it says ("Localisation : porte du hall et bureaux") ...
+_LOCATION = re.compile(r"^\W*(?:localisations?|emplacements?)\b[ \t]*:?[ \t]*(.*)$", re.M | _I)
+# ... unless it applies everywhere
+_EVERYWHERE = re.compile(r"\b(?:ensemble|tou(?:te)?s|chaque|g[ée]n[ée]rale?s?)\b", _I)
 # Tender-wide fields: they stay with the general clauses.
 TENDER_WIDE = frozenset({F.STANDARDS, F.CERTIFICATIONS, F.REGULATION})
 # Classes and materials: an item's own replaces its parent's, like a measured value.
@@ -467,6 +480,20 @@ class _Place:
     def chunk(self, req: Requirement) -> Chunk | None:
         return self.by_id.get(req.citation.chunk_id) if req.citation else None
 
+    def article(self, chunk: Chunk) -> list[Chunk]:
+        """The chunks of the article a chunk is part of, in reading order."""
+        first = chunk
+        while (
+            prev := self.by_index.get(first.index - 1)
+        ) and prev.section_path == chunk.section_path:
+            first = prev
+        parts = [first]
+        while (
+            nxt := self.by_index.get(parts[-1].index + 1)
+        ) and nxt.section_path == chunk.section_path:
+            parts.append(nxt)
+        return parts
+
     def earlier(self, chunk: Chunk) -> Iterator[Chunk]:
         """The parts of the same article before a chunk, nearest first: a long article
         is cut into several chunks."""
@@ -546,7 +573,16 @@ def build_items(
                 name=scope, group=group, codes=_codes(scope), kind=kind_of(scope) or ItemKind.WINDOW
             )
     texts = _read_texts(items, chunks or ())
-    sorted_ = _sort(reqs, items, candidates=candidates, below=below, place=place, check=check)
+    localised = _localised(chunks or (), keep=candidates | parents)
+    sorted_ = _sort(
+        reqs,
+        items,
+        candidates=candidates,
+        below=below,
+        place=place,
+        check=check,
+        localised=localised,
+    )
     for scope in _contents_twins(items):
         del items[scope]
     above_items = {h for scope in items for h in outline.get(scope, [])}
@@ -599,8 +635,13 @@ def _sort(
     below: dict[str, set[str]],
     place: _Place,
     check: Collection[str],
+    localised: Collection[str] = (),
 ) -> _Sorted:
-    """Give each item its own values; sort the rest by what they bind."""
+    """Give each item its own values; sort the rest by what they bind.
+
+    An article that is no item and heads none, but says where it applies, binds the
+    items there only: its clauses are offered to check rather than given to every item.
+    """
     out = _Sorted()
     for req in reqs:
         where = req.scope or ""
@@ -619,9 +660,28 @@ def _sort(
             items[where].values.setdefault(req.field, []).append(ItemValue(requirement=req))
         elif where in candidates:
             out.shared.append(req)
+        elif where in localised and req.field not in TENDER_WIDE:
+            out.held.append(req)
         else:
             out.general.append(req)
     return out
+
+
+def _localised(chunks: Sequence[Chunk], *, keep: Collection[str]) -> set[str]:
+    """The articles, other than those in ``keep``, that say where they apply and that it
+    is not everywhere ("Localisation : porte d'entrée et bureau", "suivant plans")."""
+    texts: dict[str, list[str]] = {}
+    for chunk in chunks:
+        if chunk.scope and chunk.scope not in keep:
+            texts.setdefault(chunk.scope, []).append(chunk.text)
+    found = set()
+    for scope, parts in texts.items():
+        text = "\n".join(parts)
+        for m in _LOCATION.finditer(text):
+            where = m.group(1).strip() or text[m.end() :].strip().split("\n", 1)[0]
+            if where and not _EVERYWHERE.search(where):
+                found.add(scope)
+    return found
 
 
 _SIZED_TITLE = re.compile(r"\d\s*[x×]\s*\d", re.IGNORECASE)
@@ -861,7 +921,7 @@ def _inherit(
     ud_stated = any(r.field == F.UW and _UD.search(r.value) for r in general)
     material = _materials(r.value for r in item.own(F.FRAME_MATERIAL))
     if not material and item.kind is not ItemKind.SHUTTER:  # a shutter's heading names its slats
-        material = _heading_material(path) or _materials([text])
+        material = _heading_material(path) or _frame_materials(text)
     gate = item.kind is ItemKind.DOOR and bool(_GATE.search(item.name))
     openings = set() if item.kind is ItemKind.SHUTTER else _openings(f"{item.name}\n{text}")
     sun = _sun_kinds(f"{item.name}\n{text}") - {"grille"}  # its own sun protection, if named
@@ -958,15 +1018,23 @@ def _clause_openings(req: Requirement, place: _Place) -> set[str]:
     chunk = place.chunk(req)
     if chunk is None or req.citation is None:
         return set()
-    at = chunk.text.find(req.citation.quote[:60])
-    if at < 0:
-        return set()
-    title = _last_title(chunk.text, at)
-    for earlier in place.earlier(chunk):  # a title on the page before still holds
-        if title is not None:
-            break
-        title = _last_title(earlier.text, len(earlier.text))
-    return _openings(title) if title else set()
+    quote = req.citation.quote[:60]
+    kinds: set[str] = set()
+    # a clause said again under another title ("Châssis fixes") binds that kind too
+    for part in place.article(chunk):
+        at = part.text.find(quote)
+        while at >= 0:
+            title = _last_title(part.text, at)
+            for earlier in place.earlier(part):  # a title on the page before still holds
+                if title is not None:
+                    break
+                title = _last_title(earlier.text, len(earlier.text))
+            opened = _openings(title) if title else set()
+            if not opened:
+                return set()  # said under no kind of opening: it binds them all
+            kinds |= opened
+            at = part.text.find(quote, at + 1)
+    return kinds
 
 
 def _last_title(text: str, at: int) -> str | None:
@@ -1043,6 +1111,15 @@ def _materials(texts: Iterable[str]) -> set[str]:
 def same_material(named: set[str], material: set[str]) -> bool:
     """Whether a text naming these materials can describe an item of this material."""
     return not named or not material or "mix" in named | material or bool(named & material)
+
+
+def _frame_materials(text: str) -> set[str]:
+    """The materials a text names for the joinery itself, not for one of its parts."""
+    return {
+        m.group(1).lower()[:3]
+        for m in _MATERIAL.finditer(text)
+        if not _PART_BEFORE.search(text[max(0, m.start() - 60) : m.start()])
+    }
 
 
 def materials_in(text: str) -> set[str]:
