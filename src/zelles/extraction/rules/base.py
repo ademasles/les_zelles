@@ -34,8 +34,10 @@ class Rule:
     heading_requires: re.Pattern[str] | None = None
     # the sentence or its two nearest headings must match this (not a lot's title)
     near_requires: re.Pattern[str] | None = None
-    # a value inside a longer one of its field in the article is that one read again
-    inside_once: bool = False
+    # a value inside a longer one of its field in the article is that one read again; None
+    # leaves it to the field ("serrure" in "boîtier de serrure"), False keeps it apart
+    # (a maker: "Vachette" in "cylindre européen de chez Vachette")
+    inside_once: bool | None = None
     name: str = ""  # "<field>.<n>", given by ``_named``; carried by every value it finds
 
 
@@ -53,6 +55,13 @@ _BOX_DB = re.compile(
 _TYPE_X = (
     r"\b(?:type|gamme|modèle|marque)\s+(?:de\s+)?[^.;\n]{2,60}?"
     r"ou\s+(?:techniquement\s+)?(?:équivalent|similaire)"
+)
+# The verb of a statement about a part ("les ferrures seront dissimulées", "le ferme-porte
+# devra rester accessible"); what the part is made of or its type is no statement ("les vis
+# seront en inox", "la crémone sera de type X").
+_STATEMENT_VERB = (
+    r"(?:ne\s+)?(?:(?:seront|sera)(?!\s+(?:en|de\s+type|du\s+type|réalisée?s?\s+en|fabriquée?s?\s+en)\b)"
+    r"|devront|devra|doivent|doit|pourront|pourra|porteront|bénéficieront|comprendront)\b"
 )
 _GLASS_SUBJECT = re.compile(r"\bvitrages?\b|\bverres?\b|\bglaces?\b", _I)
 _SHUTTER_SUBJECT = re.compile(

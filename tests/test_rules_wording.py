@@ -1168,3 +1168,42 @@ def test_tempering_is_no_tempered_glass_but_capitals_are_read() -> None:
 def test_a_make_up_inside_a_laminated_glass_value_is_read_once() -> None:
     reqs = _extract("Vitrage feuilleté de sécurité 44.2 en allège.")
     assert _values(reqs, F.SAFETY_GLAZING) == {"Vitrage feuilleté de sécurité 44.2"}
+
+
+def test_a_part_labelled_before_its_sentence_is_read_in_the_sentence() -> None:
+    reqs = _extract("b) Serrures : Il sera posé sur chaque vantail une serrure 5 points à larder.")
+    assert _values(reqs, F.HARDWARE) == {"serrure 5 points à larder"}
+
+
+def test_a_described_part_is_read_up_to_its_verb_and_a_bare_one_is_not() -> None:
+    reqs = _extract(
+        "Le ferme-porte à glissière de taille 2 à 5 sera posé en applique. "
+        "Les ferrures seront dissimulées dans la feuillure."
+    )
+    assert _values(reqs, F.HARDWARE) == {"ferme-porte à glissière de taille 2 à 5"}
+
+
+def test_a_list_of_part_names_keeps_each_name() -> None:
+    reqs = _extract(
+        "Fourniture des équipements : béquilles, poignées, accessoires de condamnation."
+    )
+    found = _values(reqs, F.HARDWARE)
+    assert {"béquilles", "poignées", "accessoires de condamnation"} <= found, found
+
+
+def test_a_maker_inside_a_part_is_kept_apart() -> None:
+    reqs = _extract("Chaque porte recevra un cylindre double entrée de chez Bricard.")
+    found = _values(reqs, F.HARDWARE)
+    assert {"cylindre double entrée de chez Bricard", "Bricard"} <= found, found
+
+
+def test_parts_named_with_existing_ones_are_not_supplied() -> None:
+    reqs = _extract(
+        "Remplacement des vitrages ; conservation des paumelles et crémones existantes."
+    )
+    assert _values(reqs, F.HARDWARE) == set()
+
+
+def test_a_part_product_is_read_without_the_verb_before_it() -> None:
+    reqs = _extract("La serrure devra être de type Alpha 3 ou équivalent.")
+    assert _values(reqs, F.HARDWARE) == {"type Alpha 3 ou équivalent"}

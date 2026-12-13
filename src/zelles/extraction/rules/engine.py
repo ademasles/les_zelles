@@ -15,8 +15,9 @@ from zelles.domain.spec import (
     SpecField,
 )
 from zelles.domain.validators import validate
-from zelles.extraction.rules.base import _BEFORE, _I, F, Rule
+from zelles.extraction.rules.base import _BEFORE, _I, _STATEMENT_VERB, F, Rule
 from zelles.extraction.rules.catalog import RULES
+from zelles.extraction.rules.hardware import _BARE_PART
 from zelles.retrieval.text import comparable
 
 _SENTENCE_END = re.compile(r"(?<=[.;!?])(?<!\b[A-Z]\.)\s+(?=[A-ZÀ-Ÿ0-9])|\n")
@@ -102,11 +103,13 @@ _PART_FIELDS = frozenset({F.HARDWARE, F.SHUTTERS})
 _HANDLE_POSITION = re.compile(r"\bpositionn[ée]|\bréglementation|\bconformément", _I)
 # A part as the subject of a general statement ("les ferrures seront dissimulées …", "le
 # ferme-porte devra rester accessible") is no part spec; what it is made of still is
-# ("les vis seront en inox").
-_STATEMENT = re.compile(
-    r"\b(?:ne\s+)?(?:(?:seront|sera)(?!\s+(?:en|de\s+type|du\s+type|réalisée?s?\s+en|fabriquée?s?\s+en)\b)"
-    r"|devront|devra|doivent|doit|pourront|pourra|porteront|bénéficieront|comprendront)\b",
-    _I,
+# ("les vis seront en inox"), and so is a part its subject describes ("le ferme-porte de
+# force 3 à 6 sera encastré").
+_STATEMENT = re.compile(rf"\b{_STATEMENT_VERB}", _I)
+_STATEMENT_AFTER = re.compile(rf"\s+{_STATEMENT_VERB}", _I)
+# A part named with others that are already there: "les paumelles et crémones existantes".
+_EXISTING_AFTER = re.compile(
+    r"\s+et\s+(?:(?:les|des|leurs?)\s+)?[\w'’-]+(?:\s+[\w'’-]+)?\s+existant(?:e|s|es)?\b", _I
 )
 
 
@@ -227,9 +230,14 @@ def _keep(
     word = match.group(0).lower()
     if rule.field == F.HARDWARE and word.startswith("poign") and _HANDLE_POSITION.search(sentence):
         return False  # the accessibility note on handle height, not a handle spec
-    if rule.field == F.HARDWARE and _STATEMENT.search(match.group(0)):
+    if rule.field == F.HARDWARE and (
+        _STATEMENT.search(match.group(0))
+        or (_BARE_PART.fullmatch(match.group(0)) and _STATEMENT_AFTER.match(body, match.end()))
+    ):
         return False
-    if rule.field in _PART_FIELDS and _EXISTING.search(match.group(0)):
+    if rule.field in _PART_FIELDS and (
+        _EXISTING.search(match.group(0)) or _EXISTING_AFTER.match(body, match.end())
+    ):
         return False  # a part already there is none to supply: "repose des stores existants"
     # a threshold is an accessibility item only in a PMR context
     return not (
@@ -331,7 +339,7 @@ def extract_with_rules(chunks: list[Chunk]) -> list[Requirement]:
                 )
                 key = req.dedupe_key()
                 start, end = match.span()
-                once = rule.field in _NESTED_ONCE or rule.inside_once
+                once = rule.field in _NESTED_ONCE if rule.inside_once is None else rule.inside_once
                 if once and _inside(spans, rule.field, start, end):
                     continue  # "compribande" inside "calfeutrement par compribande"
                 if rule.field in _ONE_PER_ARTICLE:
@@ -434,12 +442,17 @@ def _drop_bare_parts(reqs: list[Requirement]) -> list[Requirement]:
     """Drop a bare hardware name ("serrures") from an article that describes its parts.
 
     An article that specifies "serrure à larder 3 points" names other parts in
-    passing ("gâches", "poignée"); the bare word adds no requirement there.
+    passing ("gâches", "poignée"); the bare word adds no requirement there. A list of
+    part names ("poignées, accessoires de condamnation") describes none of them, and a
+    maker ("Vachette") is no part name.
     """
     described = {
         r.citation.chunk_id
         for r in reqs
-        if r.field == F.HARDWARE and r.citation is not None and len(r.value.split()) > 1
+        if r.field == F.HARDWARE
+        and r.citation is not None
+        and len(r.value.split()) > 1
+        and not _BARE_PART.fullmatch(r.value)
     }
     return [
         r
@@ -448,6 +461,7 @@ def _drop_bare_parts(reqs: list[Requirement]) -> list[Requirement]:
             r.field == F.HARDWARE
             and r.citation is not None
             and len(r.value.split()) == 1
+            and _BARE_PART.fullmatch(r.value)
             and r.citation.chunk_id in described
         )
     ]

@@ -9,6 +9,7 @@ from zelles.extraction.rules.base import (
     _HARDWARE_SUBJECT,
     _I,
     _SHUTTER_SUBJECT,
+    _STATEMENT_VERB,
     _TYPE_X,
     F,
     Rule,
@@ -19,14 +20,20 @@ from zelles.extraction.rules.base import (
 # ends where a second part or another clause starts ("… avec poignée", "… et permettant",
 # "… ou équivalent", "… suivant tableau"). A component of the part itself ("… avec bras
 # à compas", "… avec son coffre de serrure") or another material ("en inox ou laiton")
-# goes on. A note in brackets is read whole; a closing bracket alone ends the part.
+# goes on. A note in brackets is read whole; a closing bracket alone ends the part. The
+# verb of the part's sentence ends it too ("le ferme-porte de force 3 à 6 | sera encastré"),
+# and so does a label's colon before the sentence it heads ("serrures | : Il sera mis …").
 _COMPONENT = r"(?:bras|barres?|coffres?\s+de\s+serrure|renvois?\s+d['’]angles?)"
 _OTHER_MATERIAL = (
     r"(?:en\s+)?(?:acier|alu(?:minium)?|inox(?:ydable)?|laiton|zamak|bronze|fonte|polyamide)"
 )
+_SENTENCE_START = (
+    r"(?:il|elle|ils|elles|on|le|la|les|l['’]|une?|des|ce|cette|ces|chaque|tout(?:e|es)?|tous)\b"
+)
 _HW = (
     rf"(?:(?!\s+(?:avec(?!\s+{_COMPONENT}\b)|ou(?!\s+{_OTHER_MATERIAL}\b)|et|pour|suivant|selon|"
-    r"compris)\b)(?:[^.;,\n()]|\([^.;,\n()]{0,30}\)))"
+    rf"compris)\b|\s+{_STATEMENT_VERB}|\s*:\s*{_SENTENCE_START})"
+    r"(?:[^.;,\n()]|\([^.;,\n()]{0,30}\)))"
 )
 # Parts whose product a tender names: the key keeps the part with it.
 _NAMED_PART = (
@@ -99,13 +106,25 @@ _PARTS = "|".join(
         r"(?:parties\s+)?ouvrantes?\s+motorisées?",
     ]
 )
+# A part named alone, with nothing that tells it apart: "poignées", "accessoires de
+# condamnation". The engine drops it from an article that describes a part.
+_BARE_PART = re.compile(
+    rf"(?:{_PARTS}|{_NAMED_PART}|crémones?-serrures?|renvois?\s+d['’]angles?|"
+    r"barres?\s+de\s+man(?:œ|oe)uvre)",
+    _I,
+)
+# The makers of window and door hardware.
+_MAKERS = (
+    r"Winkhaus|Roto|Siegenia|Ferco|Maco|Sobinco|Hoppe|Assa\s+Abloy|Dormakaba|Dorma|Vachette|"
+    r"GEZE|Bricard"
+)
 
 
 RULES: list[Rule] = [
     Rule(
         F.HARDWARE,
         re.compile(
-            rf"{_START}(?:crémone(?:-serrure)?{_HW}{{0,60}}|(?:\d\s+(?:à\s+\d\s+)?)?paumelles?{_HW}{{0,50}}|ferme-?\s?portes?{_HW}{{0,60}}|poignées?{_HW}{{0,50}}|renvois?\s+d'angle{_HW}{{0,30}}|barres?\s+de\s+man(?:œ|oe)uvre{_HW}{{0,30}}|(?:système\s+|quincaillerie\s+)?(?:Winkhaus|Roto|Siegenia|Ferco|Maco|Sobinco|Hoppe|Assa\s+Abloy|Dormakaba|Dorma|Vachette|GEZE|Bricard)\b{_HW}{{0,30}})",
+            rf"{_START}(?:crémone(?:-serrure)?{_HW}{{0,60}}|(?:\d\s+(?:à\s+\d\s+)?)?paumelles?{_HW}{{0,50}}|ferme-?\s?portes?{_HW}{{0,60}}|poignées?{_HW}{{0,50}}|renvois?\s+d'angle{_HW}{{0,30}}|barres?\s+de\s+man(?:œ|oe)uvre{_HW}{{0,30}})",
             _I,
         ),
         0.6,
@@ -128,7 +147,11 @@ RULES: list[Rule] = [
     ),
     Rule(  # a part's product, named with the part: "serrure à larder type X ou équivalent"
         F.HARDWARE,
-        re.compile(rf"(?:{_START}(?:{_NAMED_PART})\b[^.;,\n]{{0,30}}?\s+)?{_TYPE_X}", _I),
+        re.compile(
+            rf"(?:{_START}(?:{_NAMED_PART})\b(?:(?!\s+{_STATEMENT_VERB})[^.;,\n]){{0,30}}?\s+)?"
+            rf"{_TYPE_X}",
+            _I,
+        ),
         0.6,
         requires=_HARDWARE_SUBJECT,
         excludes=re.compile(rf"{_GLASS_SUBJECT.pattern}|{_SHUTTER_SUBJECT.pattern}", _I),
@@ -164,5 +187,13 @@ RULES: list[Rule] = [
         ),
         0.65,
         context_requires=re.compile(r"accès|handicap|PMR|passage|seuil", _I),
+    ),
+    Rule(  # a maker, alone or with its range: "quincaillerie Ferco", "… de chez Vachette"
+        F.HARDWARE,
+        re.compile(rf"{_START}(?:système\s+|quincaillerie\s+)?(?:{_MAKERS})\b{_HW}{{0,30}}", _I),
+        0.6,
+        before_excludes=_ABSENT,
+        # the maker of a part is a value of its own: "cylindre européen de chez Vachette"
+        inside_once=False,
     ),
 ]
