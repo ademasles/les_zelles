@@ -61,7 +61,11 @@ RULES: list[Rule] = [
     Rule(
         F.GLAZING_TYPE,
         re.compile(
-            r"\b(?:double|triple)\s+vitrage(?:\s+isolant)?(?:[^.;\n]{0,70}?(?:argon|krypton|émissif|ITR|contrôle solaire))?|\b(?:très\s+)?(?:basse|faible)\s+[ée]missivit[ée]\b|\bcontrôle\s+solaire\b",
+            # its thickness, then up to its gas or coating, read as whole words ("Vitrage"
+            # holds no "ITR")
+            r"\b(?:double|triple)\s+vitrage(?:\s+isolant)?(?:\s+(?:de\s+)?\d{2}\s?mm\b)?"
+            r"(?:[^.;\n]{0,70}?\b(?:argon|krypton|émissif|ITR\b|contrôle\s+solaire))?"
+            r"|\b(?:très\s+)?(?:basse|faible)\s+[ée]missivit[ée]\b|\bcontrôle\s+solaire\b",
             _I,
         ),
         0.75,

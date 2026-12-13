@@ -1629,3 +1629,15 @@ def test_a_shutter_value_ends_on_a_whole_part_and_outside_a_bracket() -> None:
     shutters = _values(_extract(sentence), F.SHUTTERS)
     assert not any(v.endswith(", motorisation") for v in shutters), shutters
     assert any(v.endswith("coulisses aluminium à joint") for v in shutters), shutters
+
+
+def test_a_glazing_type_reads_its_thickness_and_whole_end_words() -> None:
+    listed = (
+        "Double vitrage de 24mm avec certificat CEKAL composé de :\n"
+        "Vitrage extérieur clair 4mm.\n"
+        "Lame d'air de 16mm avec remplissage Argon à 90%.\n"
+    )
+    assert "Double vitrage de 24mm" in _values(_extract(listed), F.GLAZING_TYPE)
+    assert not any(v.endswith("Vitrage") for v in _values(_extract(listed), F.GLAZING_TYPE))
+    coated = "Les châssis recevront un double vitrage 4/16/4 ITR, remplissage argon."
+    assert "double vitrage 4/16/4 ITR" in _values(_extract(coated), F.GLAZING_TYPE)
