@@ -22,7 +22,7 @@ from zelles.config import Settings, get_settings
 from zelles.domain.dpgf import DpgfLine
 from zelles.exports import to_csv, to_xlsx
 from zelles.extraction.confidence import rules_to_check
-from zelles.ingest.dpgf import read_dpgf
+from zelles.ingest.dpgf import DpgfTooLargeError, read_dpgf
 from zelles.ingest.parsers import UnsupportedDocumentError, sniff_media_type
 from zelles.insights import ProductSpec, clarification_questions, compare_product
 from zelles.jobs.runner import JobManager
@@ -319,6 +319,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(413, f"file larger than {settings.max_upload_mb} MB")
         try:
             lines = await asyncio.to_thread(read_dpgf, data, Path(dpgf.filename or "dpgf").name)
+        except DpgfTooLargeError as exc:
+            raise HTTPException(413, str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(415, str(exc)) from exc
         except Exception as exc:  # a corrupt or password-protected workbook
