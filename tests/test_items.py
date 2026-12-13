@@ -1412,6 +1412,23 @@ def test_articles_numbered_with_hyphens_are_items_each_priced_its_own_way() -> N
     assert _shown(items["2-01 Fenêtre fixe cintrée"], F.COLOR) == []
 
 
+def test_a_chapter_named_option_prices_its_items_apart() -> None:
+    items = _items(
+        "# LOT 4 - MENUISERIES INTERIEURES\n\n"
+        "# CHAPITRE A : BLOCS-PORTES\n\n"
+        "## 4-01 Bloc-porte à options de serrure\n\n"
+        "Bloc-porte en chêne.\n\n"
+        "# CHAPITRE D : OPTION\n\n"
+        "## 4-06 Châssis vitré fixe\n\n"
+        "Châssis vitré en chêne.\n"
+    )
+    quotes = {name: item.priced_apart and item.priced_apart.quote for name, item in items.items()}
+    assert quotes == {
+        "4-01 Bloc-porte à options de serrure": None,  # a choice offered, not a price apart
+        "4-06 Châssis vitré fixe": "CHAPITRE D : OPTION",
+    }
+
+
 def test_a_curtain_wall_s_title_gives_its_frame_material() -> None:
     items = _items(
         "# 5 Menuiseries extérieures\n\n"

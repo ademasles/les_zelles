@@ -880,7 +880,12 @@ _APART_TEXT = re.compile(
     r"|\b(?:chiffr|compt|valoris|prix)\w*[^.;\n]{0,25}?\bpour\s+m[ée]moire\b",
     _I,
 )
-_APART_HEADING = re.compile(rf"{_APART}|\bpour\s+m[ée]moire\b", _I)
+# a heading that is only "Option", after its number or label: "CHAPITRE D : OPTION"
+_OPTION_TITLE = (
+    r"^\s*(?:(?:chapitre|partie|titre)\s+[\w.]{1,4}\s*[:.\-–]?\s*|[\d.\-]+\s*[:.\-–]?\s*)?"
+    r"options?\s*(?:$|[:\-–]\s)"
+)
+_APART_HEADING = re.compile(rf"{_APART}|\bpour\s+m[ée]moire\b|{_OPTION_TITLE}", _I)
 # ... unless it rules variants out, or only allows the bidder to offer one
 _NOT_APART = re.compile(
     r"\b(?:aucune|sans|sauf)\s+variantes?\b|\bpas\s+(?:\w+\s+){0,2}?d[e'’]\s*variantes?\b"
