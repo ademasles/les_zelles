@@ -438,3 +438,38 @@ def test_a_lot_is_known_by_its_number() -> None:
         == "5"
     )
     assert _lot_key(None) is None
+
+
+def test_the_nearest_heading_that_states_a_material_gives_it() -> None:
+    sheet, chunks = _read(
+        "# 1 Prescriptions générales\n\n"
+        "Les châssis seront en PVC.\n\n"
+        "# 2 Menuiseries extérieures\n\n"
+        "## 2.1 Fenêtres du bâtiment A\n\n"
+        "Les fenêtres de ce chapitre seront en aluminium.\n\n"
+        "### 2.1.1 Fenêtre F1\n\n"
+        "Fenêtre de 1200 x 1350 mm.\n\n"
+        "### 2.1.2 Fenêtre F2\n\n"
+        "Fenêtre de 600 x 800 mm.\n"
+    )
+    book = build_items(sheet, chunks)
+    assert [i.name for i in book.items] == ["2.1.1 Fenêtre F1", "2.1.2 Fenêtre F2"]
+    for item in book.items:
+        assert [v.requirement.value for v in item.values[F.FRAME_MATERIAL]] == ["Aluminium"]
+
+
+def test_a_heading_that_names_a_material_keeps_out_another_material() -> None:
+    sheet, chunks = _read(
+        "# 1 Prescriptions générales\n\n"
+        "Les châssis seront en PVC. Teinte RAL 7016.\n\n"
+        "# 2 Menuiseries aluminium\n\n"
+        "## 2.1 Fenêtre F1\n\n"
+        "Fenêtre de 1200 x 1350 mm.\n\n"
+        "# 3 Menuiseries PVC\n\n"
+        "## 3.1 Fenêtre F2\n\n"
+        "Fenêtre de 600 x 800 mm.\n"
+    )
+    f1, f2 = build_items(sheet, chunks).items
+    assert F.FRAME_MATERIAL not in f1.values  # the lot's PVC is not its frame
+    assert f1.values[F.COLOR]  # the lot's other clauses still bind it
+    assert [v.requirement.value for v in f2.values[F.FRAME_MATERIAL]] == ["PVC"]
