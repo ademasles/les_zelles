@@ -27,6 +27,7 @@ from zelles.domain.spec import (
 from zelles.extraction.prompts import EXTRACTION_SYSTEM, extraction_task, format_passages
 from zelles.extraction.verify import mentions_field
 from zelles.llm.base import LLM, LLMError, Message
+from zelles.llm.pricing import CallPlan
 from zelles.retrieval.index import DocumentIndex
 
 log = logging.getLogger(__name__)
@@ -76,6 +77,11 @@ TASK_RESERVE_CHARS = 3_000
 # A window this large reads a whole lot with room to spare: small groups, long answers.
 LARGE_CONTEXT_TOKENS = 64_000
 WHOLE_LOT_OUTPUT_TOKENS = 16_000
+# Answers to plan for: the calls reading a text answer in about 0.6 of its tokens between
+# them, the reckoning of the cost table in docs/models.md (15k tokens of answers for a
+# 25k-token lot). Thinking, where a model does it, comes on top.
+ANSWER_SHARE = 0.6
+MIN_ANSWER_TOKENS = 200
 
 
 class ExtractedItem(BaseModel):
@@ -116,6 +122,40 @@ class LLMExtractor:
             self.whole_document_chars = room
             self.max_context_chars = max(2_000, min(MAX_CONTEXT_CHARS, room))
 
+    def _layout(self, read: list[Chunk]) -> tuple[bool, str, dict[str, list[SpecField]]]:
+        """Whether the lot is read whole, the system prompt, and the field groups asked."""
+        whole = sum(len(c.text) for c in read) <= self.whole_document_chars
+        system = EXTRACTION_SYSTEM
+        if whole:  # identical prefix for every group: providers can cache it
+            system += "\n\nSOURCE DOCUMENT\n\n" + format_passages(read)
+        return whole, system, FINE_GROUPS if whole and self.large_context else FIELD_GROUPS
+
+    def plan(self, chunks: Sequence[Chunk], candidates: list[Requirement]) -> list[CallPlan]:
+        """The calls ``extract`` makes on these chunks, in tokens, before any is made.
+
+        Retrieved passages count at their limit, and answers at their usual length.
+        """
+        whole, system, groups = self._layout(list(chunks))
+        shared = len(system) // CHARS_PER_TOKEN
+        passages = 0 if whole else self.max_context_chars // CHARS_PER_TOKEN
+        if whole:  # every call reads the lot: they share its answers
+            answer = ANSWER_SHARE * sum(len(c.text) for c in chunks) / CHARS_PER_TOKEN / len(groups)
+        else:
+            answer = ANSWER_SHARE * passages
+        cap = WHOLE_LOT_OUTPUT_TOKENS if whole and self.large_context else OUTPUT_RESERVE_TOKENS
+        answer = min(max(int(answer), MIN_ANSWER_TOKENS), cap)
+        plans: list[CallPlan] = []
+        for n, fields in enumerate(groups.values()):
+            task = extraction_task(fields, [c for c in candidates if c.field in fields])
+            sent = shared + passages + len(task) // CHARS_PER_TOKEN
+            if whole:  # the first call writes the lot to the cache, the others read it
+                plans.append(
+                    CallPlan(sent, answer, cached=shared if n else 0, written=0 if n else shared)
+                )
+            else:
+                plans.append(CallPlan(sent, answer))
+        return plans
+
     async def extract(
         self,
         index: DocumentIndex,
@@ -124,12 +164,7 @@ class LLMExtractor:
     ) -> list[GroupOutcome]:
         """Extract every field group from ``chunks`` (the joinery lot; default: all)."""
         read = list(chunks) if chunks is not None else index.chunks
-        total_chars = sum(len(c.text) for c in read)
-        whole = total_chars <= self.whole_document_chars
-        system = EXTRACTION_SYSTEM
-        if whole:  # identical prefix for every group: providers can cache it
-            system += "\n\nSOURCE DOCUMENT\n\n" + format_passages(read)
-        groups = FINE_GROUPS if whole and self.large_context else FIELD_GROUPS
+        whole, system, groups = self._layout(read)
         allowed = {c.id for c in read}
         tasks = [
             self._run_group(

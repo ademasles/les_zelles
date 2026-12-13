@@ -104,9 +104,10 @@ uv run zelles analyze path/to/cctp.pdf --recap recap.xlsx --dpgf path/to/dpgf.xl
 ollama pull qwen3:8b && ollama pull bge-m3
 uv run zelles analyze path/to/cctp.pdf -m ollama:qwen3:8b -e ollama:bge-m3 --save
 
-# 3. With Claude
+# 3. With Claude: what it would cost, then the run
 uv sync --extra anthropic
 export ZELLES_LLM_API_KEY=sk-ant-...
+uv run zelles analyze path/to/cctp.pdf -m anthropic:claude-sonnet-5-5 --estimate
 uv run zelles analyze path/to/cctp.pdf -m anthropic:claude-sonnet-5-5 --save
 
 # Web UI and API on http://127.0.0.1:8000
@@ -143,6 +144,7 @@ All settings are environment variables prefixed `ZELLES_` (or a `.env` file). Se
 | `ZELLES_EMBEDDING_MODEL` | `none` | `none` means BM25 only; `ollama:bge-m3` adds dense retrieval |
 | `ZELLES_LLM_CONCURRENCY` | `2` | Use `1` on a single local GPU |
 | `ZELLES_LLM_READER` | `groups` | `articles` has a small extraction model read each joinery article; see [docs/models.md](docs/models.md) |
+| `ZELLES_LLM_MAX_COST_USD` | unset | A tender whose model calls would cost more is read by the rules alone; `zelles analyze --estimate` gives the cost without running |
 | `ZELLES_DATABASE_URL` | SQLite in `data/` | Any SQLAlchemy URL; migrations run on startup |
 | `ZELLES_API_KEY` | unset | Protects the API when set |
 | `ZELLES_OCR_ENABLED` | `true` | OCR for scanned pages (Tesseract, else Docling) |

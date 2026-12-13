@@ -85,6 +85,10 @@ Reading a 40-page lot whole is about 25k input tokens written once to the cache 
 
 Prices are [Anthropic's](https://platform.claude.com/docs/en/about-claude/pricing) as of December 2026. They change: override them with `ZELLES_LLM_PRICE_INPUT_PER_MTOK` and `ZELLES_LLM_PRICE_OUTPUT_PER_MTOK`.
 
+**Before the model reads.** An analysis counts the calls it is about to make, and says what they will cost before the first one: `Reading the specification with anthropic:claude-haiku-5-5: 11 calls, about 23,700 tokens of prompt, under $0.01`. The command line prints that line, and the web app shows it while the job runs. `zelles analyze <cctp> -m <model> --estimate` stops there and sends nothing. The prompts are counted as they will be sent, with the lot written to the provider's cache once and read back by the other calls. Answers are counted at 0.6 of the text read, the share the table above reckons with, so a model that thinks before it answers costs more than planned. A model with no price in the table shows "cost unknown": give it one with the two variables above. OpenRouter's free variants (model ids ending in `:free`) cost nothing.
+
+`ZELLES_LLM_MAX_COST_USD` sets a limit per tender. A tender planned above it, or read by a model whose price is unknown, is left to the rules, and its spec sheet says why.
+
 ## How a provider is called
 
 - **Ollama adapter:** uses the native `/api/chat` endpoint so it can set the context window (`ZELLES_OLLAMA_NUM_CTX`, default 6144, which keeps an 8B model fully on an 8 GB GPU; Ollama's own default is often 4096 and silently cuts the start of long prompts) and turn reasoning off (`ZELLES_OLLAMA_THINK=false`). Thinking models such as granite4 or qwen3 otherwise spend the whole output budget reasoning and return no JSON. Passages sent to the model are sized to fit the window. A prompt already in the model's own format goes to `/api/generate` with `raw` set.

@@ -208,10 +208,14 @@ async def test_only_articles_with_the_fields_vocabulary_are_read() -> None:
         _chunk("Le chantier sera nettoyé chaque semaine.", index=2),
         _chunk("La crémone actuelle est rouillée.", index=3, section=("1 État des lieux",)),
     ]
-    outcome = await ArticleReader(model, fields=[F.HARDWARE]).read(chunks)
+    reader = ArticleReader(model, fields=[F.HARDWARE])
+    plan = reader.plan(chunks)
+    outcome = await reader.read(chunks)
     assert outcome.articles_read == 1 and len(model.prompts) == 1
     assert [r.value for r in outcome.requirements] == ["crémone Dupont à 3 points"]
     assert outcome.usage.calls == 1
+    # planned before the call: one article, its prompt as sent
+    assert [c.input_tokens for c in plan] == [int(len(model.prompts[0]) / 3)]
 
 
 async def test_a_value_repeated_for_another_scope_stays() -> None:

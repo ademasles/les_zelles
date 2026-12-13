@@ -1,7 +1,8 @@
 from zelles.config import Settings
 from zelles.domain.spec import RequirementStatus, SpecField
 from zelles.llm.fake import FakeLLM, HashEmbedder
-from zelles.pipeline import analyze
+from zelles.llm.pricing import Price
+from zelles.pipeline import analyze, estimate
 
 from .fakes import extraction_responder
 
@@ -71,3 +72,55 @@ async def test_rules_can_be_turned_off_to_measure_a_model_alone(
     llm = FakeLLM(extraction_responder)
     reqs = (await analyze(sample_bytes, "cctp.md", settings=off, llm=llm)).sheet.requirements
     assert reqs and all(r.source == "llm" for r in reqs)
+
+
+async def test_the_plan_counts_each_prompt_as_it_is_sent(
+    sample_bytes: bytes, settings: Settings
+) -> None:
+    from zelles.extraction.llm_extractor import FINE_GROUPS
+
+    llm = FakeLLM(extraction_responder)
+    llm.context_tokens = 200_000  # type: ignore[attr-defined]
+    plan = await estimate(sample_bytes, "cctp.md", settings=settings, llm=llm)
+    assert not llm.calls  # nothing was sent
+    assert len(plan.calls) == len(FINE_GROUPS) + 1  # and the estimator brief
+    assert plan.cost_usd is None and "cost unknown" in plan.describe()
+
+    await analyze(sample_bytes, "cctp.md", settings=settings, llm=llm)
+    # three characters a token, counted on the prompts sent (the last call is the brief)
+    sent = sorted(len(s + "".join(m.content for m in ms)) / 3 for s, ms in llm.calls[:-1])
+    extraction = plan.calls[: len(FINE_GROUPS)]
+    planned = sorted(c.input_tokens for c in extraction)
+    assert all(0 <= n - c < 2 for c, n in zip(planned, sent, strict=True))
+    # the first call writes the lot to the provider's cache, the others read it back
+    shared = extraction[0].written
+    assert shared > 0 and all(c.cached == shared and not c.written for c in extraction[1:])
+
+
+async def test_a_tender_over_the_cost_limit_is_left_to_the_rules(
+    sample_bytes: bytes, settings: Settings
+) -> None:
+    llm = FakeLLM(extraction_responder)
+    llm.price = Price(1_000.0, 1_000.0)  # type: ignore[attr-defined]
+    capped = settings.model_copy(update={"llm_max_cost_usd": 0.5})
+    sheet = (await analyze(sample_bytes, "cctp.md", settings=capped, llm=llm)).sheet
+    assert not llm.calls and sheet.model == "rules" and sheet.requirements
+    assert any("ZELLES_LLM_MAX_COST_USD" in w and "would cost" in w for w in sheet.warnings)
+
+    # a model whose price is unknown cannot be held to the limit
+    llm.price = None  # type: ignore[attr-defined]
+    sheet = (await analyze(sample_bytes, "cctp.md", settings=capped, llm=llm)).sheet
+    assert not llm.calls and any("price is unknown" in w for w in sheet.warnings)
+
+    # under the limit, the model reads, and the plan is said before it does
+    llm.price = Price(0.0, 0.0)  # type: ignore[attr-defined]
+    said: list[str] = []
+
+    async def progress(stage: str, fraction: float, message: str) -> None:
+        said.append(message)
+
+    sheet = (
+        await analyze(sample_bytes, "cctp.md", settings=capped, llm=llm, progress=progress)
+    ).sheet
+    assert llm.calls and sheet.model == "fake:model"
+    assert any("calls, about" in m and "no charge" in m for m in said)

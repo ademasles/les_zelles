@@ -22,7 +22,7 @@ from zelles.observability import configure_logging
 if TYPE_CHECKING:
     from zelles.agent.loop import ToolCalls
     from zelles.evaluation.harness import EvalReport, ItemCounts
-    from zelles.pipeline import Analysis
+    from zelles.pipeline import Analysis, RunPlan
 
 app = typer.Typer(
     help="Cited, verified analysis of joinery tender specifications (CCTP).", no_args_is_help=True
@@ -119,9 +119,20 @@ def analyze(
             help="The tender's DPGF (.xlsx): the recap lists each item's priced lines",
         ),
     ] = None,
+    estimate: Annotated[
+        bool,
+        typer.Option(
+            "--estimate",
+            help="Count the model's calls, tokens and cost for this CCTP, then stop: "
+            "nothing is sent and nothing is written",
+        ),
+    ] = False,
 ) -> None:
     """Analyse a CCTP and print its spec sheet."""
     settings = _settings(model, embeddings)
+    if estimate:
+        _estimate(file, settings)
+        return
     # Check where results go before the analysis runs, not after it.
     if output:
         _check_target(output, (".json", ".csv", ".xlsx"), "--output")
@@ -141,6 +152,8 @@ def analyze(
             with console.status("Analysing...") as status:
 
                 async def progress(stage: str, fraction: float, message: str) -> None:
+                    if stage == "llm":  # the model's calls and cost, before it runs
+                        console.print(message)
                     status.update(f"[{fraction:.0%}] {message}")
 
                 analysis = await run_pipeline(
@@ -184,6 +197,28 @@ def analyze(
         else:
             output.write_bytes(to_xlsx(sheet))
         console.print(f"Wrote {output}")
+
+
+def _estimate(file: Path, settings: Settings) -> None:
+    from zelles.pipeline import estimate  # noqa: PLC0415
+
+    llm = create_llm(settings.llm_model, settings)
+    if llm is None:
+        console.print("No model is set: the rules read the CCTP, at no charge.")
+        return
+
+    data = file.read_bytes()
+
+    async def run() -> RunPlan:
+        try:
+            return await estimate(data, file.name, settings=settings, llm=llm)
+        finally:
+            await llm.aclose()
+
+    plan = asyncio.run(run())
+    console.print(f"{plan.model}: {plan.describe()}.")
+    if refused := plan.over(settings.llm_max_cost_usd):
+        console.print(f"[yellow]{refused}[/]")
 
 
 def _read_dpgf(path: Path, *, recap: Path | None) -> list[DpgfLine]:
