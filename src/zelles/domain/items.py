@@ -305,6 +305,16 @@ class ItemValue(BaseModel):
     held_for: str | None = Field(
         default=None, description="Why the value is only offered to check on this item."
     )
+    sun_protection: bool = Field(
+        default=False,
+        description="A colour or finish its own text says of its shutters or blinds alone, not"
+        " of its frame: the recap shows it with them.",
+    )
+
+    @property
+    def mine(self) -> bool:
+        """Whether the item states the value itself, of its own frame."""
+        return not self.inherited and not self.sun_protection
 
 
 class ItemSize(BaseModel, frozen=True):
@@ -348,10 +358,11 @@ class JoineryItem(BaseModel):
     )
 
     def own(self, field: SpecField) -> list[Requirement]:
-        return [v.requirement for v in self.values.get(field, []) if not v.inherited]
+        return [v.requirement for v in self.values.get(field, []) if v.mine]
 
     def own_fields(self) -> set[SpecField]:
-        return {f for f, values in self.values.items() if any(not v.inherited for v in values)}
+        """The fields the item states itself: its frame's, not its blinds' colour."""
+        return {f for f, values in self.values.items() if any(v.mine for v in values)}
 
 
 class ItemBook(BaseModel):
@@ -723,7 +734,10 @@ def _sort(
             else:
                 (out.held_shared if where in candidates else out.held).append(req)
         elif where in items:
-            items[where].values.setdefault(req.field, []).append(ItemValue(requirement=req))
+            sun = _sun_said(req) if items[where].kind is not ItemKind.SHUTTER else None
+            items[where].values.setdefault(req.field, []).append(
+                ItemValue(requirement=req, label=sun, sun_protection=sun is not None)
+            )
         elif where in candidates:
             out.shared.append(req)
         elif where in localised and req.field not in TENDER_WIDE:
@@ -964,11 +978,23 @@ _PRODUCTS = {
     "sun": re.compile(
         r"\bvolets?\b|\bstores?\b|\bcoffres?\b|\btabliers?\b|brise[- ]?soleil|\bBSO\b|"
         r"persiennes?|(?<!mur[- ])(?<!murs[- ])\brideaux?\b|\boccult(?:ants?|ations?)\b|"
-        r"protections?\s+solaires?",
+        r"protections?\s+solaires?|\blames\b|\bcoulisses\b",
         _I,
     ),
     "gate": _GATE,
 }
+
+
+def _sun_said(req: Requirement) -> str | None:
+    """The sun protection a colour or finish is said of, when its sentence names no other
+    product: "occultants" in "Les occultants extérieurs seront de teinte RAL 8004"."""
+    if req.field not in (F.COLOR, F.FINISH) or not req.citation or not req.citation.quote:
+        return None
+    said = req.citation.quote
+    if {name for name, pattern in _PRODUCTS.items() if pattern.search(said)} != {"sun"}:
+        return None
+    found = _PRODUCTS["sun"].search(said)
+    return found.group(0).lower() if found else None
 
 
 def _said_of_others(req: Requirement, own: str) -> bool:

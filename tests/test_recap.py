@@ -605,3 +605,43 @@ def test_only_values_that_compete_on_an_item_raise_a_question() -> None:
         ("Colour", "RAL 3004 or RAL 6005?", ["3 Porte"]),
         ("Colour", "RAL 8004 or RAL 8003 (occultants)?", ["5 Baies du séjour"]),
     ]
+
+
+def _blinds_recap(template: RecapTemplate = DEFAULT_TEMPLATE) -> object:
+    cctp = (
+        "# 4 Menuiseries extérieures\n\n"
+        "## 4.1 Généralités\n\nLes menuiseries seront thermolaquées, teinte RAL 7016.\n\n"
+        "## 4.2 Châssis des logements\n\n"
+        "Châssis aluminium à deux vantaux.\n\n"
+        "Les occultants extérieurs seront de teinte RAL 8004 ou RAL 8003.\n"
+    )
+    document, _ = parse_document(cctp.encode(), "cctp.md")
+    chunks = chunk_document(document)
+    sheet = SpecSheet(
+        document_id="d", filename="cctp.md", model="rules", requirements=extract_with_rules(chunks)
+    )
+    return draft_recap(build_items(sheet, chunks), filename=sheet.filename, template=template)
+
+
+def test_the_colour_an_item_says_of_its_blinds_goes_with_them() -> None:
+    recap = _blinds_recap()
+    # the frame takes the general colour: its own text gives only the blinds'
+    assert _cell(recap, 1, "Colors") == ["↑ RAL 7016"]
+    assert _cell(recap, 1, "Shutters and sun protection") == ["RAL 8004", "RAL 8003"]
+    (asked,) = questions(recap)
+    assert (asked.row, asked.text) == ("Shutters and sun protection", "RAL 8004 or RAL 8003?")
+
+
+def test_a_form_with_no_shutter_row_shows_the_blinds_colour_as_theirs() -> None:
+    form = RecapTemplate(
+        name="frames",
+        sections=(RecapSection(title="s", rows=(RecapRow(label="Teinte", fields=(F.COLOR,)),)),),
+    )
+    recap = _blinds_recap(form)
+    assert _cell(recap, 1, "Teinte") == [
+        "RAL 8004 (occultants)",
+        "RAL 8003 (occultants)",
+        "↑ RAL 7016",
+    ]
+    (asked,) = questions(recap)
+    assert asked.text == "RAL 8004 or RAL 8003 (occultants)?"

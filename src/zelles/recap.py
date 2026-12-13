@@ -328,11 +328,21 @@ def _distinct(values: list[RecapValue]) -> list[RecapValue]:
     return distinct(values, lambda v: v.value, lambda v: v.inherited)
 
 
-def _item_values(item: JoineryItem) -> dict[SpecField, list[RecapValue]]:
-    return {
-        field: [_value(v.requirement, inherited=v.inherited, label=v.label) for v in values]
-        for field, values in item.values.items()
-    }
+def _item_values(item: JoineryItem, template: RecapTemplate) -> dict[SpecField, list[RecapValue]]:
+    """An item's lines by field; the colour of its blinds on the form's shutter row, if
+    it has one the item fills, where the row says what it is for."""
+    shutter_row = item.kind is not ItemKind.SHUTTER and any(
+        SpecField.SHUTTERS in row.fields and (not row.kinds or item.kind in row.kinds)
+        for row in template.rows()
+    )
+    values: dict[SpecField, list[RecapValue]] = {}
+    for field, said in item.values.items():
+        for v in said:
+            moved = v.sun_protection and shutter_row
+            values.setdefault(SpecField.SHUTTERS if moved else field, []).append(
+                _value(v.requirement, inherited=v.inherited, label=None if moved else v.label)
+            )
+    return values
 
 
 def _column(
@@ -407,7 +417,7 @@ def draft_recap(
     ``check``.
     """
     general = {f: [_value(r) for r in reqs] for f, reqs in book.general.items()}
-    item_values = [_item_values(item) for item in book.items]
+    item_values = [_item_values(item, template) for item in book.items]
     held_general = {
         f: [_value(r, check=check, where=book.located.get(r.scope or "")) for r in reqs]
         for f, reqs in book.held.items()
