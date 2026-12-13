@@ -1733,10 +1733,23 @@ def test_a_colour_said_by_another_or_left_to_a_choice_is_read() -> None:
     assert colour("Volets battants, teinte et profils identiques à l'existant.") == {
         "identiques à l'existant"
     }
+    assert colour("Finition de teinte et d'aspect identiques à l'existant.") == {
+        "identiques à l'existant"
+    }
     assert colour("Coloris de la gamme RAL standard au choix du maître d'œuvre.") == {
         "RAL au choix du maître d'œuvre"
     }
+    assert colour("Coloris selon les indications des plans et choix du maître d'œuvre.") == {
+        "au choix du maître d'œuvre"
+    }
+    assert colour("Teintes à prévoir dans tout le nuancier RAL, au choix du maître d'œuvre.") == {
+        "RAL au choix du maître d'œuvre"
+    }
     assert not colour("Joints de teinte identique aux profilés.")  # a joint's, no frame's
+    assert not colour("Vitrophanie, teinte de la gamme du fabricant au choix du maître d'œuvre.")
+    # a RAL code is given: what is left to choose is the aspect, or nothing
+    assert colour("Thermolaquage, teinte RAL 7016 selon choix de l'architecte.") == {"RAL 7016"}
+    assert colour("Teinte RAL 8019, aspect mat ou satiné au choix de l'architecte.") == {"RAL 8019"}
 
 
 def test_a_joinery_set_and_a_blind_s_slats_give_their_material() -> None:

@@ -109,6 +109,10 @@ _NOT_THE_FRAME = re.compile(
     r"b[ée]quilles?|cr[ée]mones?|ferrages?|charni[èe]res?|serrures?|garnitures?|butoirs?",
     _I,
 )
+# ... nor a film stuck on the glass: "vitrophanie de couleur au choix"
+_NOT_THE_FRAME_NOR_FILM = re.compile(
+    rf"{_NOT_THE_FRAME.pattern}|vitrophanies?|\bfilms?\b|adh[ée]sifs?", _I
+)
 
 # What the contractor may choose to make, not what the tender asks for: "on pourra
 # réaliser des châssis composés", "les ouvrants pourront être réalisés …".
@@ -444,7 +448,8 @@ RULES: list[Rule] = [
     Rule(  # a colour said by another's: "teinte dito menuiseries", "identique à l'existant"
         F.COLOR,
         re.compile(
-            r"\b(?:teintes?|coloris|couleurs?)\b(?:\s+et\s+(?:aspects?|finitions?|profils?))?"
+            r"\b(?:teintes?|coloris|couleurs?)\b"
+            r"(?:\s+et\s+(?:d['’]\s*|de\s+)?(?:aspects?|finitions?|profils?))?"
             r"\s*:?\s*(?P<ref>(?:dito|idem)\s+[^.;,()\n]{3,50}?"
             r"|(?:identiques?|semblables?)\s+(?:à|aux?)\s+[^.;,()\n]{3,50}?"
             r"|à\s+l['’]\s*identique(?:\s+(?:de|des|du)\s+[^.;,()\n]{3,50}?)?)"
@@ -452,21 +457,23 @@ RULES: list[Rule] = [
             _I,
         ),
         0.6,
-        excludes=_NOT_THE_FRAME,
+        excludes=_NOT_THE_FRAME_NOR_FILM,
         normalize=lambda m: " ".join(m.group("ref").split()),
     ),
-    Rule(  # a colour left to a choice, with words between: "teinte de la gamme RAL au choix
-        # du maître d'œuvre"
+    Rule(  # a colour left to a choice, with words between: "teintes du nuancier RAL au choix
+        # du maître d'œuvre"; not a RAL code given, nor an aspect left to choose
         F.COLOR,
         re.compile(
-            r"\b(?:teintes?|coloris|couleurs?)\b[^.;\n]{0,40}?\b(?:au|suivant|selon)\s+(?:le\s+)?"
+            r"\b(?:teintes?|coloris|couleurs?)\b"
+            r"(?:(?!RAL\s*\d|\b\d{4}\b|\baspects?\b|\bfinitions?\b|\bbrillances?\b)[^.;\n]){0,80}?"
+            r"\b(?:au|suivant|selon|et)\s+(?:le\s+)?"
             r"choix\s+(?P<who>de\s+l['’]\s*architecte|du\s+ma[îi]tre\s+d['’]\s*(?:(?:œ|oe)uvre"
             r"|ouvrage)|de\s+la\s+ma[îi]trise\s+d['’]\s*(?:œ|oe)uvre)"
             r"(?:\s+(?P<within>dans\s+la\s+gamme\s+[^.;,\n]{3,60}))?",
             _I,
         ),
         0.6,
-        excludes=_NOT_THE_FRAME,
+        excludes=_NOT_THE_FRAME_NOR_FILM,
         normalize=_chosen,
     ),
     Rule(  # a joinery set by its material: "Ensemble menuisé en acier thermolaqué"
