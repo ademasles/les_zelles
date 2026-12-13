@@ -261,3 +261,46 @@ def test_a_general_clause_to_check_is_taken_on_the_items_that_offer_it() -> None
     assert (back.counts.taken, back.counts.to_check) == (0, 2)
     for column in (GENERAL_COLUMN, WINDOW, DOOR):
         assert (general, "added") not in _lines(back.recap, column, UW_ROW)
+
+
+def test_a_clause_items_inherit_from_their_heading_is_taken_on_all_of_them() -> None:
+    cctp = (
+        "# 2 Menuiseries extérieures\n\n"
+        "## 2.2 Fenêtres\n\n"
+        "Les fenêtres de ce chapitre seront en aluminium laqué.\n\n"
+        "### 2.2.1 Fenêtre F1\n\n"
+        "Fenêtre ouvrant à la française.\n\n"
+        "### 2.2.2 Fenêtre F2\n\n"
+        "Fenêtre oscillo-battante.\n"
+    )
+    document, _ = parse_document(cctp.encode(), "cctp.md")
+    chunks = chunk_document(document)
+    sheet = SpecSheet(
+        document_id="d", filename="cctp.md", model="rules", requirements=extract_with_rules(chunks)
+    )
+    check = {"frame_material.1": RuleRecord(predicted=20, correct=5)}
+    recap = draft_recap(build_items(sheet, chunks, check=check), filename="cctp.md", check=check)
+    f1, f2 = "2.2.1 Fenêtre F1", "2.2.2 Fenêtre F2"
+    row = next(r.label for r in recap.template.rows() if F.FRAME_MATERIAL in r.fields)
+    # the parent heading's material is offered once, on the first window, for both
+    assert [(recap.columns[c].title, v.value) for c, _, v in offered_once(recap)] == [
+        (f1, "Aluminium")
+    ]
+    assert review_recap(recap, []).counts.to_check == 1
+
+    take = _change(f1, row, F.FRAME_MATERIAL, "add", new_value="Aluminium")
+    done = review_recap(recap, [take])
+    for column in (f1, f2):
+        assert _lines(done.recap, column, row) == [("Aluminium", "added")]
+    assert (done.counts.added, done.counts.taken, done.counts.to_check, done.unmatched) == (
+        2,
+        1,
+        0,
+        0,
+    )
+
+    out = _change(f1, row, F.FRAME_MATERIAL, "remove", "Aluminium")
+    back = review_recap(recap, [take, out])
+    assert (back.counts.taken, back.counts.to_check) == (0, 1)
+    for column in (f1, f2):
+        assert _lines(back.recap, column, row) == []

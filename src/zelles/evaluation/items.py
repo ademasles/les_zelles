@@ -12,7 +12,7 @@ extra is then given its cause, so that a fix goes to the largest one.
 
 Values of rules that are often wrong are offered to check, not shown: they count
 apart, with the key values they would have found, and so do the lines the estimator
-reads to check them (a general clause once, for all the items it binds).
+reads to check them (a clause shared by several items once).
 """
 
 from __future__ import annotations

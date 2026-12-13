@@ -198,14 +198,22 @@ function checkLine(v, c, r, i, items = 0) {
 }
 
 // A general clause to check is offered once, in the general clauses, with the number of items
-// it binds: its copies on those items stay hidden, and taking it there takes it on them.
+// it binds: its copies on those items stay hidden, and taking it there takes it on them. A
+// clause several items inherit from their parent heading is offered once too, on the first.
 function checkLines(cols) {
   const same = (a, b) => a.field === b.field && a.value === b.value;
+  const clause = (a, b) => a.inherited && b.inherited && a.chunk_id != null && same(a, b) && a.chunk_id === b.chunk_id;
   const general = cols.filter((col) => col.kind == null).flatMap((col) => (col.to_check || []).flat());
   const copy = (col, v) => col.kind != null && v.inherited && general.some((g) => same(g, v));
   const items = (v) => cols.filter((col) => (col.to_check || []).some((cell) => cell.some((w) => copy(col, w) && same(w, v)))).length;
-  return (col, c, r) => (col.to_check?.[r] || [])
-    .map((v, i) => (copy(col, v) ? "" : checkLine(v, c, r, i, col.kind == null ? items(v) : 0))).join("");
+  const holders = (v) => cols.filter((col) => col.kind != null && (col.to_check || []).some((cell) => cell.some((w) => clause(w, v))));
+  return (col, c, r) => (col.to_check?.[r] || []).map((v, i) => {
+    if (copy(col, v)) return "";
+    if (col.kind == null) return checkLine(v, c, r, i, items(v));
+    const them = v.inherited && v.chunk_id != null ? holders(v) : [];
+    if (them.length > 1) return them[0] === col ? checkLine(v, c, r, i, them.length) : "";
+    return checkLine(v, c, r, i, 0);
+  }).join("");
 }
 
 function renderRecap() {

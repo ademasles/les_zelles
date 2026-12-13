@@ -8,8 +8,8 @@ clause also reaches the items that inherit it, so a wrong general value is fixed
 Two measures follow from a review: the share of drafted lines kept as they are (pasteable,
 the recap gate of the roadmap), and the time from the first change to the last. Lines
 offered to check are not drafted lines: one the estimator takes into the recap counts as
-added, and keeps its page and quote. A general clause offered to check counts once, not
-again on each item it binds. The lines that stand after the review are the tender's draft
+added, and keeps its page and quote. A clause offered to check for several items, in the
+general clauses or under their parent heading, counts once, not again on each item. The lines that stand after the review are the tender's draft
 keys, in the answer-key format of docs/annotation.md, so a checked review becomes one more
 keyed tender.
 """
@@ -28,7 +28,14 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, computed_field
 
 from zelles.domain.spec import FIELD_CATALOG, Category, SpecField
-from zelles.recap import GENERAL_COLUMN, Recap, RecapColumn, RecapValue, offered_once
+from zelles.recap import (
+    GENERAL_COLUMN,
+    Recap,
+    RecapColumn,
+    RecapValue,
+    offered_once,
+    same_clause,
+)
 from zelles.retrieval.text import comparable
 
 Change = Literal["edit", "remove", "restore", "add"]
@@ -63,7 +70,7 @@ class ReviewCounts(BaseModel):
         description="Lines to check the estimator took into the recap (also added), each once.",
     )
     to_check: int = Field(
-        default=0, description="Lines to check left out of the recap: a general clause once."
+        default=0, description="Lines to check left out of the recap: a shared clause once."
     )
 
     @computed_field  # type: ignore[prop-decorator]
@@ -200,6 +207,35 @@ def _spread(lines: list[_Line], change: ReviewAction, column: RecapColumn, row: 
     return applied
 
 
+def _clause(column: RecapColumn, row: int, field: SpecField, text: str) -> RecapValue | None:
+    """The inherited clause an item offers to check on a row, read from a passage."""
+    offered = column.to_check[row] if row < len(column.to_check) else []
+    for v in offered:
+        if v.inherited and v.chunk_id is not None and v.field == field and _clean(v.value) == text:
+            return v
+    return None
+
+
+def _shared(grid: list[list[list[_Line]]], recap: Recap, change: ReviewAction, row: int) -> bool:
+    """A clause several items inherit, taken or taken back on one of them: on all of them."""
+    if change.action not in ("add", "remove"):
+        return False
+    text = _clean(change.new_value if change.action == "add" else change.value)
+    first = next(c for c in recap.columns if c.title == change.column)
+    clause = _clause(first, row, change.field, text)
+    if clause is None:
+        return False
+    applied = False
+    for c, column in enumerate(recap.columns):
+        if column.title in (change.column, GENERAL_COLUMN):
+            continue
+        for r, cell in enumerate(grid[c]):
+            other = _clause(column, r, change.field, text)
+            if other is not None and same_clause(other, clause):
+                applied = _apply(cell, change) or applied
+    return applied
+
+
 def _taken(value: RecapValue, offered: list[RecapValue]) -> RecapValue | None:
     """The line to check an added line takes into the recap, no longer offered."""
     for index, line in enumerate(offered):
@@ -209,7 +245,7 @@ def _taken(value: RecapValue, offered: list[RecapValue]) -> RecapValue | None:
 
 
 def _taken_once(columns: Sequence[RecapColumn]) -> int:
-    """Lines to check taken into the recap: a general clause once, not again on its items."""
+    """Lines to check taken into the recap: a clause items inherit once, not on each item."""
     taken = [
         (column.title == GENERAL_COLUMN, v)
         for column in columns
@@ -218,9 +254,14 @@ def _taken_once(columns: Sequence[RecapColumn]) -> int:
         if v.check is not None and v.review == "added"
     ]
     general = {(v.field, v.value) for in_general, v in taken if in_general}
-    return sum(
-        in_general or not (v.inherited and (v.field, v.value) in general) for in_general, v in taken
-    )
+    counted: list[RecapValue] = []
+    for in_general, v in taken:
+        if not in_general and v.inherited and (v.field, v.value) in general:
+            continue
+        if not in_general and any(same_clause(v, seen) for seen in counted):
+            continue
+        counted.append(v)
+    return len(counted)
 
 
 def review_recap(recap: Recap, changes: Sequence[ReviewAction]) -> ReviewedRecap:
@@ -229,7 +270,8 @@ def review_recap(recap: Recap, changes: Sequence[ReviewAction]) -> ReviewedRecap
     Removed lines stay in their cells, marked, so the reviewer can bring them back; the
     workbook leaves them out. A line the draft gave without a field cannot be reviewed. A
     line to check is taken by adding its text to its cell; a general clause taken in the
-    general clauses is taken on the items that offer it too.
+    general clauses is taken on the items that offer it too, and so is a clause several
+    items inherit from their parent heading, taken on the first of them.
     """
     labels = [row.label for row in recap.template.rows()]
     grid = [
@@ -253,6 +295,9 @@ def review_recap(recap: Recap, changes: Sequence[ReviewAction]) -> ReviewedRecap
                 if title != GENERAL_COLUMN:
                     for r, cell in enumerate(grid[c]):
                         applied = _spread(cell, change, recap.columns[c], r) or applied
+        else:
+            # a clause its parent heading gives several items is taken on all of them
+            applied = _shared(grid, recap, change, row) or applied
         unmatched += not applied
     counts = ReviewCounts()
     columns: list[RecapColumn] = []
