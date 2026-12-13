@@ -1383,9 +1383,19 @@ def _drop_located_openings(item: JoineryItem) -> None:
 
 
 def _located(req: Requirement) -> bool:
-    """Whether every sentence that gives the value is a location line."""
+    """Whether every sentence that gives the value gives it after "Localisation :", on a
+    line of its own or run into the line before it when a PDF's lines come joined."""
+    value = " ".join(req.value.split()).casefold()
     quotes = [req.citation.quote if req.citation else "", *req.also_quoted]
-    return all(_LOCATION.search(quote) for quote in quotes)
+    return all(_after_where(value, quote) for quote in quotes)
+
+
+def _after_where(value: str, quote: str) -> bool:
+    where = _WHERE.search(quote)
+    return where is not None and value in " ".join(quote[where.end() :].split()).casefold()
+
+
+_WHERE = re.compile(r"\blocalisations?\s*:", _I)
 
 
 def _openings(text: str) -> set[str]:

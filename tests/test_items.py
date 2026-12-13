@@ -572,10 +572,14 @@ def test_a_location_line_says_how_an_item_opens_only_when_its_text_does_not() ->
         "# 3 Menuiseries extérieures\n\n"
         "## 3.1 Fenêtres des chambres\n\n"
         f"Fenêtres en aluminium oscillo-battantes.\n\n{where}"
+        "## 3.3 Fenêtres de l'atelier\n\n"
+        "Fenêtres en aluminium oscillo-battantes. Dimensions : suivant plans "  # lines joined
+        "Localisation : ensemble des châssis fixes et ouvrants à la française du site.\n\n"
         "## 3.2 Fenêtres des bureaux\n\n"
         f"Fenêtres en aluminium laqué.\n\n{where}"
     )
     assert _shown(items["3.1 Fenêtres des chambres"], F.OPENING_TYPE) == ["oscillo-battantes"]
+    assert _shown(items["3.3 Fenêtres de l'atelier"], F.OPENING_TYPE) == ["oscillo-battantes"]
     assert sorted(_shown(items["3.2 Fenêtres des bureaux"], F.OPENING_TYPE)) == [
         "châssis fixes",
         "ouvrants à la française",
