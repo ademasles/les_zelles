@@ -44,7 +44,9 @@ RULES: list[Rule] = [
         # a standard's title in a reference list: "DTU 37.2 : … en rénovation sur dormant existant"
         excludes=re.compile(r"\bD\.?\s?T\.?\s?U\.?\s*(?:N°\s*)?\d+(?:\.\d+)?\s*[:/–]", _I),
         # how a part is fixed to the leaf: "verrou à levier, pose en applique sur l'ouvrant"
-        before_excludes=re.compile(rf"(?:{_HARDWARE_SUBJECT.pattern}|verrous?)[^.;:\n]*$", _I),
+        before_excludes=re.compile(
+            rf"(?:{_HARDWARE_SUBJECT.pattern}|verrous?|fermes-?\s?portes?)[^.;:\n]*$", _I
+        ),
     ),
     Rule(  # removal of the old joinery: "La dépose des portes, fenêtres ou volets existants"
         F.INSTALLATION,
