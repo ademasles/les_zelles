@@ -36,7 +36,7 @@ _INLET = r"(?:grilles?\s+d['’]\s*)?entr[ée]es?\s+d['’]\s*air"
 _INLET_SUBJECT = re.compile(rf"{_INLET}|grilles?\s+de\s+ventilation|bouches?\s+d['’]\s*air", _I)
 _INLET_KIND = (
     r"(?:\s+(?:acoustiques?|(?:auto|hygro)\s*-?\s*r[ée]g(?:l|ul)(?:ables?|ée?s?)|type\s+[AB]\b|"
-    r"insonoris[ée]e?s?))*"
+    r"insonoris[ée]e?s?))+"
 )
 _INLET_WORK = re.compile(
     r"\b(?:fourni\w*|pos(?:e|er|é|ée|és|ées)|réservations?|mortais\w*|percements?|découpes?|"
@@ -157,9 +157,9 @@ RULES: list[Rule] = [
         0.65,
         requires=re.compile(r"\bair\b|ventilation|VMC|mortais|grilles?|bouches?", _I),
     ),
-    Rule(  # the inlets the lot supplies, fits or slots for: "pose des entrées d'air acoustiques"
+    Rule(  # the inlets the lot supplies, fits or slots for, by kind: "pose des entrées d'air acoustiques"
         F.AIR_INLETS,
-        re.compile(rf"\b(?:{_INLET}{_INLET_KIND}|grilles?\s+de\s+ventilation)\b", _I),
+        re.compile(rf"\b(?:{_INLET}|grilles?\s+de\s+ventilation){_INLET_KIND}\b", _I),
         0.6,
         requires=_INLET_WORK,
         excludes=re.compile(r"\bsans\s+entr[ée]es?\s+d['’]\s*air", _I),

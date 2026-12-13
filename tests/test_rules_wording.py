@@ -902,7 +902,7 @@ def test_two_parts_of_one_name_in_an_article_are_both_read() -> None:
         (
             "Le titulaire assure la réservation et la pose d'entrées d'air sur les châssis.",
             None,
-            {"entrées d'air"},
+            set(),  # the inlets with no kind say nothing to price apart
         ),
         (
             "Pose d'entrées d'air hygroréglables acoustiques sur les fenêtres, "
@@ -921,9 +921,9 @@ def test_two_parts_of_one_name_in_an_article_are_both_read() -> None:
             {"entrées d'air acoustiques"},
         ),
         (
-            "Découpe et mise en place des grilles de ventilation fournies par le lot CVC.",
+            "Découpe et mise en place des grilles de ventilation autoréglables du lot CVC.",
             None,
-            {"grilles de ventilation"},
+            {"grilles de ventilation autoréglables"},
         ),
     ],
 )
