@@ -95,6 +95,14 @@ def _finish(match: re.Match[str]) -> str:
     return re.sub(r"(?i)\bthermolaqu[ée]e?s?\b", "thermolaqué", text)
 
 
+# The colour of a part of the joinery that is not its frame: air inlets, gaskets, hardware
+# ("Paumelles en acier, de teinte blanche" is no window's colour).
+_NOT_THE_FRAME = re.compile(
+    r"entr[ée]es?\s+d'air|grilles?|Aldès|Aldes|joints?|quincailleries?|poignées?|paumelles?|"
+    r"b[ée]quilles?|cr[ée]mones?|ferrages?|charni[èe]res?|serrures?|garnitures?|butoirs?",
+    _I,
+)
+
 RULES: list[Rule] = [
     Rule(
         F.COLOR,
@@ -112,9 +120,7 @@ RULES: list[Rule] = [
             _I,
         ),
         0.7,
-        excludes=re.compile(
-            r"entr[ée]es?\s+d'air|grilles?|Aldès|Aldes|joints?|quincaillerie|poignées?", _I
-        ),
+        excludes=_NOT_THE_FRAME,
     ),
     Rule(  # a colour left to the architect: the recap says so rather than nothing
         F.COLOR,
@@ -126,9 +132,7 @@ RULES: list[Rule] = [
             _I,
         ),
         0.7,
-        excludes=re.compile(
-            r"entr[ée]es?\s+d'air|grilles?|Aldès|Aldes|joints?|quincaillerie|poignées?", _I
-        ),
+        excludes=_NOT_THE_FRAME,
         normalize=_chosen,
     ),
     Rule(
