@@ -1333,6 +1333,31 @@ def test_a_paint_s_colour_is_the_frame_s() -> None:
     assert not _values(_extract("Peinture noire des paumelles."), F.COLOR)
 
 
+def test_a_door_s_leaves_are_its_opening_type() -> None:
+    def leaves(body: str) -> set[str]:
+        return {v for v in _values(_extract(body), F.OPENING_TYPE) if "vanta" in v}
+
+    assert leaves("Porte vitrée à deux vantaux égaux, serrure trois points.") == {
+        "Porte vitrée à deux vantaux égaux"
+    }
+    assert leaves("Bloc-porte pleine à un vantail, âme isolante.") == {
+        "Bloc-porte pleine à un vantail"
+    }
+    assert leaves("Porte de service double vantail en acier.") == {
+        "Porte de service double vantail"
+    }
+    assert leaves("Châssis à deux vantaux inégaux.") == {"deux vantaux inégaux"}
+    # a part fitted to such doors, a shutter's leaves, a scope or a removal name no opening
+    for body in (
+        "Ferme-porte à bras pour porte à deux vantaux.",
+        "Sélecteur de fermeture sur les portes à double vantail.",
+        "Une crémone pompier équipera les portes à deux vantaux.",
+        "Volets battants en bois à deux vantaux.",
+        "Dépose des portes existantes à deux vantaux.",
+    ):
+        assert not leaves(body), body
+
+
 def test_a_parts_material_is_not_the_frames_nor_the_finish() -> None:
     text = "Porte du bureau : ferme-porte à bras en aluminium, seuil en aluminium anodisé."
     assert not _values(_extract(text), F.FRAME_MATERIAL)

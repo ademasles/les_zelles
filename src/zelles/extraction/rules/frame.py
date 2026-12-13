@@ -103,6 +103,13 @@ _NOT_THE_FRAME = re.compile(
     _I,
 )
 
+# A door's leaf count: "un vantail", "2 vantaux", "double vantail".
+_LEAVES = (
+    r"(?:un|1)\s+vantail\b|(?:deux|trois|quatre|[234])\s+vantaux\b"
+    r"|(?:simples?|doubles?)\s+vanta(?:il|ux)\b"
+)
+
+
 RULES: list[Rule] = [
     Rule(
         F.COLOR,
@@ -191,6 +198,30 @@ RULES: list[Rule] = [
         # a standard's title or the removal of the old windows is not the new opening type
         excludes=re.compile(
             r"\b(?:NF\s+)?(?:DTU|EN)\s?\d|\bdépose|\banciens?\b|\banciennes?\b|anti-?\s?paniques?",
+            _I,
+        ),
+    ),
+    Rule(  # a door's leaves: "porte vitrée à deux vantaux", "bloc-porte double vantail"
+        F.OPENING_TYPE,
+        re.compile(
+            r"(?<![\w-])(?:blocs?-?)?portes?(?:\s+(?!à\b)[^\s.;,:()]+){0,3}?\s+(?:à\s+)?"
+            rf"(?:{_LEAVES})(?:\s+(?:égaux|inégaux|tiercés|battants?|ouvrants?|vitrés?|pleins?))?"
+            rf"|\b(?:simples?|doubles?)\s+vanta(?:il|ux)\b(?:\s+(?:égaux|inégaux|tiercés))?"
+            rf"|\b(?:(?:deux|trois|[23])\s+)?vantaux\s+(?:égaux|inégaux|tiercés)\b",
+            _I,
+        ),
+        0.6,
+        excludes=re.compile(
+            r"\b(?:NF\s+)?(?:DTU|EN)\s?\d|\bdépose|\banciens?\b|\banciennes?\b|existant",
+            _I,
+        ),
+        # a part fitted to such doors, a shutter's or a gate's leaves, or a scope ("pour les
+        # portes à deux vantaux") say nothing of the item's own opening
+        before_excludes=re.compile(
+            r"(?:crémones?|serrures?|ferme-?\s?portes?|quincailleries?|poignées?|paumelles?"
+            r"|anti-?\s?paniques?|barres?|ventouses?|béquilles?|sélecteurs?|verrous?|gâches?"
+            r"|volets?|persiennes?|contrevents?|portails?|portillons?|grilles?)\b[^.;:\n]*$"
+            r"|\bpour\s+(?:les\s+|des\s+|la\s+|une\s+|l['’]\s*)?$",
             _I,
         ),
     ),

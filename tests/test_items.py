@@ -724,7 +724,7 @@ def test_a_clause_under_a_title_of_its_article_binds_that_kind_of_opening() -> N
     assert _shown(tilt, F.OPENING_TYPE) == ["oscillo-battant", "oscillo-battants"]
     # an "ensemble" with a door leaf takes the doors' parts, and no window's
     assert _shown(door, F.HARDWARE) == ["ferme-porte à bras à coulisse", "cylindre européen"]
-    assert F.OPENING_TYPE not in door.values
+    assert _shown(door, F.OPENING_TYPE) == ["Porte vitrée à deux vantaux"]  # its own leaves
     # an item that names no kind of opening takes every clause, as before
     assert len(_shown(unknown, F.HARDWARE)) == 4
     assert all(_shown(i, F.FRAME_MATERIAL) == ["Aluminium"] for i in items.values())
