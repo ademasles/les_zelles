@@ -228,9 +228,23 @@ def _word_scores(items: list[JoineryItem], heads: list[set[str]], line: DpgfLine
         theirs = _OPTION.search(item.name)
         if option and theirs and option.group(1) != theirs.group(1):
             return 0.0  # another option
-        return len(head & words) / len(head)
+        return sum(any(_near(h, w) for w in words) for h in head) / len(head)
 
     return [score(item, head) for item, head in zip(items, heads, strict=True)]
+
+
+def _near(a: str, b: str) -> bool:
+    """The same word, or one letter apart in a long word: a DPGF misspells a maker's name
+    ("Mettalunic") or a part as often as not."""
+    if a == b:
+        return True
+    if min(len(a), len(b)) < 6 or abs(len(a) - len(b)) > 1 or a[0] != b[0]:
+        return False
+    if len(a) > len(b):
+        a, b = b, a
+    i = next((k for k in range(len(a)) if a[k] != b[k]), len(a))
+    # one letter more in the longer word, or one letter changed
+    return a[i:] == b[i + 1 :] or (len(a) == len(b) and a[i + 1 :] == b[i + 1 :])
 
 
 def _frame_material(text: str) -> set[str]:

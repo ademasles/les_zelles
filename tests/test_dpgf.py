@@ -497,3 +497,20 @@ def test_a_number_is_refused_when_the_line_says_it_is_something_else() -> None:
         (2, "its words name 3.2 Châssis fixes"),
         (5, "prices the site or a provision, not a joinery item"),
     ]
+
+
+def test_a_word_link_takes_a_makers_name_misspelt_by_one_letter() -> None:
+    from zelles.domain.items import ItemBook, ItemKind, JoineryItem
+
+    book = ItemBook(
+        items=[
+            JoineryItem(name="2.4 Stores extérieurs Brisalux", kind=ItemKind.SHUTTER),
+            JoineryItem(name="2.5 Stores intérieurs Occultex", kind=ItemKind.SHUTTER),
+        ]
+    )
+    lines = [
+        DpgfLine(sheet="s", row=2, number=None, designation="Stores Brissalux bâtiment A"),
+        DpgfLine(sheet="s", row=3, number=None, designation="Stores Brasilux bâtiment B"),
+    ]
+    links = link_lines(book, lines)
+    assert [ln.row for ln in links.by_item[0]] == [2]  # one letter apart, not two
