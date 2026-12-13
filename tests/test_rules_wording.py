@@ -877,3 +877,20 @@ def test_a_product_named_or_similar_is_read_like_one_named_or_equivalent() -> No
         F.PROFILE_SYSTEM,
     )
     assert any("Ardenne 70" in v for v in profiles), profiles
+
+
+def test_two_parts_of_one_name_in_an_article_are_both_read() -> None:
+    reqs = _extract(
+        "- Poignées de tirage en inox brossé\n"
+        "- Poignées de manœuvre laquées blanc\n"
+        "- Poignées\n"
+        "- Paumelles à billes de 110 mm\n"
+        "- Paumelles réglables en trois dimensions"
+    )
+    hardware = _values(reqs, F.HARDWARE)
+    assert hardware == {
+        "Poignées de tirage en inox brossé",
+        "Poignées de manœuvre laquées blanc",
+        "Paumelles à billes de 110 mm",
+        "Paumelles réglables en trois dimensions",
+    }, hardware

@@ -262,7 +262,7 @@ def _clean(text: str) -> str:
 def extract_with_rules(chunks: list[Chunk]) -> list[Requirement]:
     """Run every rule over every chunk and return cited requirements."""
     found: dict[tuple[str, str, str], Requirement] = {}
-    per_slot: dict[tuple[SpecField, str], tuple[str, str, str]] = {}
+    per_slot: dict[tuple[SpecField, str], list[tuple[str, str, str]]] = {}
     for chunk in chunks:
         # free-text spans kept in this chunk, so a value inside a longer one of its field is
         # not repeated
@@ -336,14 +336,17 @@ def extract_with_rules(chunks: list[Chunk]) -> list[Requirement]:
                     spans.append((rule.field, start, end, key))
                 if rule.field in _ONE_PER_ARTICLE:
                     slot = (rule.field, f"{chunk.id}:{_slot_word(value)}")
-                    previous = per_slot.get(slot)
-                    if previous is not None and previous in found:
-                        # Keep the most informative value for this sentence.
-                        if _informative(req) <= _informative(found[previous]):
+                    kept = [k for k in per_slot.get(slot, []) if k in found]
+                    same = next((k for k in kept if _same_part(found[k], req)), None)
+                    if same is not None:
+                        # Keep the most informative value for this part.
+                        if _informative(req) <= _informative(found[same]):
                             continue
-                        del found[previous]
+                        del found[same]
+                        kept.remove(same)
                     if key not in found:
-                        per_slot[slot] = key
+                        kept.append(key)
+                    per_slot[slot] = kept
                 found.setdefault(key, req)
     return _drop_repeated_standards(_drop_bare_parts(list(found.values())))
 
@@ -354,6 +357,21 @@ _INSTALL_DETAIL = re.compile(
     r"mastic|mousse|bande|compri",
     _I,
 )
+
+
+# Hardware parts that share a name are told apart by what follows it ("poignée de tirage",
+# "poignée de manœuvre"); one is the other read again only when it repeats the other's
+# start ("poignée", "poignée de tirage en inox").
+_DISTINCT_PARTS = frozenset({F.HARDWARE})
+
+
+def _same_part(kept: Requirement, new: Requirement) -> bool:
+    """Whether two values of one slot word in an article are one requirement."""
+    if new.field not in _DISTINCT_PARTS:
+        return True
+    a, b = comparable(kept.value), comparable(new.value)
+    short, long = sorted((a, b), key=len)
+    return long == short or long.startswith(short + " ")
 
 
 def _informative(req: Requirement) -> tuple[bool, int]:
