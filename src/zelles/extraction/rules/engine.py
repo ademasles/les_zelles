@@ -107,6 +107,12 @@ _HANDLE_POSITION = re.compile(r"\bpositionn[ée]|\bréglementation|\bconforméme
 # force 3 à 6 sera encastré").
 _STATEMENT = re.compile(rf"\b{_STATEMENT_VERB}", _I)
 _STATEMENT_AFTER = re.compile(rf"\s+{_STATEMENT_VERB}", _I)
+# A part removed or put back is none to supply: "dépose des volets", "dépose / repose des stores".
+_REMOVED_BEFORE = re.compile(
+    r"\b(?:dépose|repose)s?\s*(?:/\s*(?:dépose|repose)\s*)?"
+    r"(?:(?:de\s+)?(?:l['’]|la|le|les|des|du|d['’])\s*)?(?:(?:anciens?|anciennes?)\s+)?$",
+    _I,
+)
 # A part named with others that are already there: "les paumelles et crémones existantes".
 _EXISTING_AFTER = re.compile(
     r"\s+et\s+(?:(?:les|des|leurs?)\s+)?[\w'’-]+(?:\s+[\w'’-]+)?\s+existant(?:e|s|es)?\b", _I
@@ -236,7 +242,9 @@ def _keep(
     ):
         return False
     if rule.field in _PART_FIELDS and (
-        _EXISTING.search(match.group(0)) or _EXISTING_AFTER.match(body, match.end())
+        _EXISTING.search(match.group(0))
+        or _EXISTING_AFTER.match(body, match.end())
+        or _REMOVED_BEFORE.search(before)
     ):
         return False  # a part already there is none to supply: "repose des stores existants"
     # a threshold is an accessibility item only in a PMR context

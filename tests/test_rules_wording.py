@@ -1207,3 +1207,57 @@ def test_parts_named_with_existing_ones_are_not_supplied() -> None:
 def test_a_part_product_is_read_without_the_verb_before_it() -> None:
     reqs = _extract("La serrure devra être de type Alpha 3 ou équivalent.")
     assert _values(reqs, F.HARDWARE) == {"type Alpha 3 ou équivalent"}
+
+
+@pytest.mark.parametrize(
+    ("sentence", "heading", "want"),
+    [
+        (
+            "Stores vénitiens en aluminium de 25 mm - Pose en tableau.",
+            "4.2 Stores",
+            "Stores vénitiens en aluminium de 25 mm",
+        ),
+        (
+            "Les persiennes coulissantes en aluminium seront posées en applique.",
+            "4.3 Persiennes",
+            "persiennes coulissantes en aluminium",
+        ),
+        (
+            "Volets battants en bois massif - Ferrage par pentures.",
+            "4.4 Volets battants",
+            "Volets battants en bois massif",
+        ),
+        (
+            "Stores intérieurs occultants 1200 x 1500 Ens 4",
+            "4.2 Stores",
+            "Stores intérieurs occultants",
+        ),
+    ],
+)
+def test_a_shutter_is_read_up_to_its_verb_a_dash_or_its_sizes(
+    sentence: str, heading: str, want: str
+) -> None:
+    found = _values(_extract(sentence, heading=heading), F.SHUTTERS)
+    assert want in found, found
+    assert not any(" - " in v or "seront" in v or "1200" in v for v in found), found
+
+
+def test_slats_are_read_by_their_kind() -> None:
+    reqs = _extract("Les stores extérieurs ont des lames perforées de 60 mm.", heading="4.2 Stores")
+    assert "lames perforées de 60 mm" in _values(reqs, F.SHUTTERS)
+
+
+def test_a_part_removed_or_put_back_is_not_supplied() -> None:
+    reqs = _extract(
+        "Dépose / repose des stores vénitiens pendant les travaux.", heading="4.2 Stores"
+    )
+    assert _values(reqs, F.SHUTTERS) == set()
+    reqs = _extract("Dépose des crémones à levier et pose de crémones neuves à clé.")
+    assert _values(reqs, F.HARDWARE) == {"crémones neuves à clé"}
+
+
+def test_no_bare_radio_and_no_size_as_a_heading_kind() -> None:
+    reqs = _extract("Volets roulants à commande radio.", heading="4.1 Volets roulants")
+    assert "radio" not in _values(reqs, F.SHUTTERS)
+    reqs = _extract("Fourniture et pose.", heading="4.6 Stores 1200 x 1500")
+    assert _values(reqs, F.SHUTTERS) == set()
