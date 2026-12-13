@@ -7,7 +7,7 @@ import io
 import pytest
 from openpyxl import load_workbook
 
-from zelles.domain.items import build_items
+from zelles.domain.items import ItemKind, build_items
 from zelles.domain.spec import FIELD_CATALOG, SpecField, SpecSheet
 from zelles.extraction.confidence import RuleRecord
 from zelles.extraction.rules import extract_with_rules
@@ -16,12 +16,15 @@ from zelles.ingest.parsers import parse_document
 from zelles.recap import (
     DEFAULT_TEMPLATE,
     GENERAL_COLUMN,
+    Recap,
+    RecapColumn,
     RecapRow,
     RecapSection,
     RecapTemplate,
     RecapValue,
     draft_recap,
     offered_once,
+    questions,
     recap_to_xlsx,
 )
 
@@ -547,3 +550,46 @@ def test_a_long_value_said_with_a_few_words_put_in_is_left_out(
 
     lines = _distinct([RecapValue(value=short, page=2), RecapValue(value=long, page=3)])
     assert len(lines) == kept and lines[0].value == long
+
+
+def test_only_values_that_compete_on_an_item_raise_a_question() -> None:
+    rows = (RecapRow(label="Colour", fields=(F.COLOR,)), RecapRow(label="AEV", fields=(F.AEV,)))
+    template = RecapTemplate(name="t", sections=(RecapSection(title="s", rows=rows),))
+
+    def said(field: SpecField, value: str, label: str | None = None, quote: str = "") -> RecapValue:
+        return RecapValue(value=value, field=field, label=label, quote=quote or f"{value}.")
+
+    def item(title: str, kind: ItemKind, *cells: list[RecapValue]) -> RecapColumn:
+        return RecapColumn(title=title, kind=kind, cells=list(cells))
+
+    columns = [
+        item(
+            "1 Fenêtres et portes-fenêtres",
+            ItemKind.WINDOW,
+            [said(F.COLOR, "RAL 8019"), said(F.COLOR, "au choix de l'architecte")],
+            # each class says which leaves it is for
+            [
+                said(F.AEV, "A*3 E*7B V*A3", "Fenêtres"),
+                said(F.AEV, "A*3 E*5B V*A3", "Portes-fenêtres"),
+            ],
+        ),
+        item(
+            "2 Châssis fixes",
+            ItemKind.WINDOW,
+            # one colour per side
+            [
+                said(F.COLOR, "RAL 7016", quote="Profilés laqués RAL 7016 face extérieure."),
+                said(F.COLOR, "RAL 9010", quote="Profilés laqués RAL 9010 face intérieure."),
+            ],
+            [said(F.AEV, "A*3 E*7B V*A3"), said(F.AEV, "A*2 E*5B V*A2")],
+        ),
+        item("3 Porte", ItemKind.DOOR, [said(F.COLOR, "RAL 3004"), said(F.COLOR, "RAL 6005")], []),
+        # no code to choose between
+        item("4 Volets", ItemKind.SHUTTER, [said(F.COLOR, "blanc"), said(F.COLOR, "beige")], []),
+    ]
+    recap = Recap(filename="cctp.md", template=template, columns=columns)
+    assert [(q.row, q.text, q.items) for q in questions(recap)] == [
+        ("Colour", "RAL 8019 or au choix de l'architecte?", ["1 Fenêtres et portes-fenêtres"]),
+        ("AEV", "A*3 E*7B V*A3 or A*2 E*5B V*A2?", ["2 Châssis fixes"]),
+        ("Colour", "RAL 3004 or RAL 6005?", ["3 Porte"]),
+    ]

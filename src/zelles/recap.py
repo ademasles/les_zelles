@@ -582,18 +582,28 @@ def offered_once(recap: Recap) -> list[tuple[int, int, RecapValue]]:
     return once
 
 
-# The classes an item takes one of: two shown on one item leave a choice the tender should
-# have made, a question to ask before pricing.
+# The classes and colours an item takes one of: two shown on one item leave a choice the
+# tender should have made, a question to ask before pricing.
 _ONE_VALUE = (
     SpecField.FRAME_MATERIAL,
     SpecField.AEV,
     SpecField.FIRE_RATING,
     SpecField.SECURITY_CLASS,
+    SpecField.COLOR,
+)
+_RAL_CODE = re.compile(r"\bRAL\s?\d{4}\b", re.IGNORECASE)
+# A colour said for one side or part of the frame: "RAL 9010 face intérieure", "bicolore".
+_SIDE = re.compile(
+    r"\b(?:faces?|c[ôo]t[ée]s?|parements?)\s+(?:int|ext)[ée]rieure?s?\b|"
+    r"\b(?:en|[àa]\s+l['’]\s?)(?:int|ext)[ée]rieure?\b|\b(?:int|ext)[ée]rieure?s?\s*[:=]|"
+    r"\bRAL\s?\d{4}\s+(?:en\s+)?(?:int|ext)[ée]rieure?s?\b|\bbi-?colo",
+    re.IGNORECASE,
 )
 
 
 class RecapQuestion(BaseModel):
-    """Classes the tender gives the same items where each item takes one: which holds?"""
+    """Classes or colours the tender gives the same items where each item takes one:
+    which holds?"""
 
     row: str = Field(description="The recap row the values are in.")
     field: SpecField
@@ -609,9 +619,10 @@ class RecapQuestion(BaseModel):
 
 
 def questions(recap: Recap) -> list[RecapQuestion]:
-    """The classes an item shows two or more of, one question per row and set of values,
-    with the items that show them: "Aluminium or Acier?" for ten window types that two
-    general articles each claim. Lines the estimator removed are not asked about."""
+    """The classes or colours an item shows two or more of, one question per row and set
+    of values, with the items that show them: "Aluminium or Acier?" for ten window types
+    that two general articles each claim. Lines the estimator removed are not asked about,
+    nor values that each say what they are for."""
     rows = recap.template.rows()
     asked: dict[tuple[str, SpecField, tuple[str, ...]], RecapQuestion] = {}
     for column in recap.columns:
@@ -623,7 +634,7 @@ def questions(recap: Recap) -> list[RecapQuestion]:
                 for v in _shown(cell):
                     if v.field == field:
                         firsts.setdefault(comparable(v.value), v)
-                if len(firsts) < 2:
+                if len(firsts) < 2 or not _compete(field, [*firsts.values()]):
                     continue
                 key = (row.label, field, tuple(sorted(firsts)))
                 question = asked.setdefault(
@@ -632,6 +643,20 @@ def questions(recap: Recap) -> list[RecapQuestion]:
                 )
                 question.items.append(column.title)
     return list(asked.values())
+
+
+def _compete(field: SpecField, values: list[RecapValue]) -> bool:
+    """Whether an item's values leave a choice: not when each says what it is for
+    ("Fenêtres", "Portes-fenêtres"), nor colours said for a side or none of them a RAL
+    code ("blanc", "gris anthracite")."""
+    labels = [v.label for v in values]
+    if all(labels) and len(set(labels)) == len(labels):
+        return False
+    if field is SpecField.COLOR:
+        return any(_RAL_CODE.search(v.value) for v in values) and not any(
+            _SIDE.search(v.quote or v.value) for v in values
+        )
+    return True
 
 
 def offered_on(recap: Recap, column: int, line: RecapValue) -> list[str]:
@@ -689,7 +714,11 @@ def recap_to_xlsx(recap: Recap) -> bytes:
         [
             "↑ read in a general clause of the item's chapter, not under the item itself"
             + (" · lines of rules often wrong are on the To check sheet" if offered else "")
-            + (" · classes an item shows two of are on the Questions sheet" if asked else "")
+            + (
+                " · classes or colours an item shows two of are on the Questions sheet"
+                if asked
+                else ""
+            )
         ]
     )
     ws["A2"].font = Font(italic=True, color="666666")
@@ -819,7 +848,7 @@ def _sources(ws: object, recap: Recap) -> None:
 
 
 def _questions(ws: object, asked: list[RecapQuestion]) -> None:
-    """The questions to ask before pricing: which of the classes shown holds, and where."""
+    """The questions to ask before pricing: which of the classes or colours shown holds."""
     from openpyxl.worksheet.worksheet import Worksheet  # noqa: PLC0415
 
     assert isinstance(ws, Worksheet)

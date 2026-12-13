@@ -253,12 +253,12 @@ function renderRecap() {
 
 function recapRows() { return reviewed.recap.template.sections.flatMap((s) => s.rows); }
 
-// the classes an item still shows two of, each a question to ask before pricing
+// the classes or colours an item still shows two of, each a question to ask before pricing
 function questionList(asked) {
   if (!asked.length) return "";
   const items = (q) => `${q.items.length} item${q.items.length > 1 ? "s" : ""}: ${q.items.join("; ")}`;
   return `<details class="questions" open><summary><b>${asked.length} question${asked.length > 1 ? "s" : ""} to ask</b>
-    <span class="muted">· an item shows two classes where it takes one</span></summary><ul>${asked.map((q) => `
+    <span class="muted">· an item shows two classes or colours where it takes one</span></summary><ul>${asked.map((q) => `
     <li>${esc(q.row)}: ${esc(q.text)} <span class="muted">· ${esc(items(q))}</span></li>`).join("")}</ul></details>`;
 }
 
