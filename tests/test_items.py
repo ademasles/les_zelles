@@ -76,6 +76,30 @@ CCTP = (
 )
 
 
+def test_values_of_rules_to_check_are_held_apart_and_never_inherited() -> None:
+    sheet = _sheet(CCTP)
+    own_uw = next(r for r in sheet.requirements if r.field == F.UW and r.numeric_value == 1.3)
+    glazing = next(r for r in sheet.requirements if r.field == F.GLAZING_COMPOSITION)
+    assert glazing.rule
+    reqs = [
+        r.model_copy(update={"rule": "uw.weak"}) if r is own_uw else r for r in sheet.requirements
+    ]
+    weak = {"uw.weak", glazing.rule, "hardware.2"}
+    book = build_items(sheet.model_copy(update={"requirements": reqs}), check=weak)
+    window, door, _shutter = book.items
+    # the window's own Uw is held: the general clause fills its cell instead
+    assert [r.numeric_value for r in window.held[F.UW]] == [1.3]
+    assert [(v.requirement.numeric_value, v.inherited) for v in window.values[F.UW]] == [
+        (1.4, True)
+    ]
+    # a held general clause is offered once, by the book, and no item inherits it
+    assert book.held[F.GLAZING_COMPOSITION] and F.GLAZING_COMPOSITION not in book.general
+    assert all(F.GLAZING_COMPOSITION not in item.values for item in book.items)
+    # the door's lock is held on the door
+    assert [r.value for r in door.held[F.HARDWARE]] == ["serrure 3 points"]
+    assert F.HARDWARE not in door.values
+
+
 def test_values_are_grouped_by_item_in_reading_order() -> None:
     book = build_items(_sheet(CCTP))
     assert [(i.codes[0] if i.codes else None, i.kind) for i in book.items] == [

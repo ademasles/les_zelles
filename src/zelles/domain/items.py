@@ -15,7 +15,7 @@ regulations bind the whole tender and stay with the general clauses.
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from enum import StrEnum
 
 from pydantic import BaseModel, Field
@@ -185,6 +185,10 @@ class JoineryItem(BaseModel):
         default=False, description="A solid door or panel: it takes no glazing clause."
     )
     values: dict[SpecField, list[ItemValue]] = Field(default_factory=dict)
+    held: dict[SpecField, list[Requirement]] = Field(
+        default_factory=dict,
+        description="Its own values of the rules held apart: offered to check, never inherited.",
+    )
 
     def own(self, field: SpecField) -> list[Requirement]:
         return [v.requirement for v in self.values.get(field, []) if not v.inherited]
@@ -203,6 +207,10 @@ class ItemBook(BaseModel):
     )
     outside: dict[str, list[Requirement]] = Field(
         default_factory=dict, description="Values of other trades' articles (signage), by heading."
+    )
+    held: dict[SpecField, list[Requirement]] = Field(
+        default_factory=dict,
+        description="General clauses of the rules held apart: offered to check, never inherited.",
     )
 
 
@@ -278,13 +286,20 @@ def _chapter(path: list[str], scope: str | None, above_items: set[str]) -> list[
     return path
 
 
-def build_items(sheet: SpecSheet, chunks: Sequence[Chunk] | None = None) -> ItemBook:
+def build_items(
+    sheet: SpecSheet, chunks: Sequence[Chunk] | None = None, *, check: Collection[str] = ()
+) -> ItemBook:
     """Group a spec sheet by joinery item, in document order.
 
     With the document's chunks, every item heading becomes an item, even one whose
     text only gives sizes and location; items carry their parent heading and plan
     marks, and inherit only the clauses of their own chapter. Without them, items
     come from the values' scopes and every general clause binds every item.
+
+    The values of the rules in ``check`` are held apart (``held``), so the recap can
+    offer them to check: they fill no item, no item inherits them, and an item whose
+    own value is held inherits the general clause instead. Accessory and other-trade
+    articles keep all their values.
     """
     place = _Place(chunks)
     reqs = sorted(sheet.requirements, key=place.position)
@@ -310,16 +325,10 @@ def build_items(sheet: SpecSheet, chunks: Sequence[Chunk] | None = None) -> Item
             items[scope] = JoineryItem(
                 name=scope, group=group, codes=_codes(scope), kind=kind_of(scope) or ItemKind.WINDOW
             )
-    texts: dict[str, list[str]] = {}
-    for chunk in chunks or ():
-        if chunk.scope in items:
-            item = items[chunk.scope]
-            item.codes = list(dict.fromkeys([*item.codes, *_codes_in(chunk.text)]))
-            texts.setdefault(chunk.scope, []).append(chunk.text)
-    for scope, item in items.items():
-        item.solid = item.kind is ItemKind.DOOR and _is_solid(scope, texts.get(scope, []))
+    _read_texts(items, chunks or ())
     general: list[Requirement] = []
     shared: list[Requirement] = []  # a parent item's values, for its children only
+    held: list[Requirement] = []  # general and parent values of the rules held apart
     accessories: dict[str, list[Requirement]] = {}
     outside: dict[str, list[Requirement]] = {}
     for req in reqs:
@@ -328,6 +337,11 @@ def build_items(sheet: SpecSheet, chunks: Sequence[Chunk] | None = None) -> Item
             outside.setdefault(where, []).append(req)
         elif where and _ACCESSORY.search(where):
             accessories.setdefault(where, []).append(req)
+        elif req.rule is not None and req.rule in check:
+            if where in items:
+                items[where].held.setdefault(req.field, []).append(req)
+            else:
+                held.append(req)
         elif where in items:
             items[where].values.setdefault(req.field, []).append(ItemValue(requirement=req))
         elif where in candidates:
@@ -348,15 +362,33 @@ def build_items(sheet: SpecSheet, chunks: Sequence[Chunk] | None = None) -> Item
             shutters_apart=shutters_apart,
         )
         item.values = {f: item.values[f] for f in FIELD_CATALOG if f in item.values}
-    by_field: dict[SpecField, list[Requirement]] = {}
-    for req in general:
-        by_field.setdefault(req.field, []).append(req)
+        item.held = {f: item.held[f] for f in FIELD_CATALOG if f in item.held}
     return ItemBook(
         items=list(items.values()),
-        general={f: by_field[f] for f in FIELD_CATALOG if f in by_field},
+        general=_by_field(general),
         accessories=accessories,
         outside=outside,
+        held=_by_field(held),
     )
+
+
+def _read_texts(items: dict[str, JoineryItem], chunks: Sequence[Chunk]) -> None:
+    """Each item's plan marks from its own text, and whether a door is solid."""
+    texts: dict[str, list[str]] = {}
+    for chunk in chunks:
+        if chunk.scope in items:
+            item = items[chunk.scope]
+            item.codes = list(dict.fromkeys([*item.codes, *_codes_in(chunk.text)]))
+            texts.setdefault(chunk.scope, []).append(chunk.text)
+    for scope, item in items.items():
+        item.solid = item.kind is ItemKind.DOOR and _is_solid(scope, texts.get(scope, []))
+
+
+def _by_field(reqs: Sequence[Requirement]) -> dict[SpecField, list[Requirement]]:
+    by_field: dict[SpecField, list[Requirement]] = {}
+    for req in reqs:
+        by_field.setdefault(req.field, []).append(req)
+    return {f: by_field[f] for f in FIELD_CATALOG if f in by_field}
 
 
 def _outline_parents(candidates: set[str], outline: dict[str, list[str]]) -> set[str]:
@@ -406,13 +438,17 @@ def _contents_twins(items: dict[str, JoineryItem]) -> list[str]:
     twins: list[str] = []
     for scopes in by_number.values():
         for scope in scopes:
-            empty = not items[scope].values
+            empty = not (items[scope].values or items[scope].held)
             same = [
                 other
                 for other in scopes
                 if other != scope and other[:25].casefold() == scope[:25].casefold()
             ]
-            if empty and same and any(items[o].values or o not in twins for o in same):
+            if (
+                empty
+                and same
+                and any(items[o].values or items[o].held or o not in twins for o in same)
+            ):
                 twins.append(scope)
     return twins
 
