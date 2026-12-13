@@ -221,6 +221,17 @@ def test_each_cctp_size_says_whether_the_item_s_dpgf_lines_give_it() -> None:
     assert [s.dpgf for s in draft_recap(book, filename=name).columns[1].sizes] == [None] * 4
 
 
+def test_a_size_whose_sides_add_parts_up_shows_how_the_cctp_writes_it() -> None:
+    book, name = _book()
+    _, door = book.items
+    door.sizes = [ItemSize(size="1020 x 3000", written="102 / 170+130", page=4)]
+    ws = load_workbook(io.BytesIO(recap_to_xlsx(draft_recap(book, filename=name))))
+    rows = {row[0]: row for row in ws["Recap"].iter_rows(values_only=True)}
+    assert rows["Sizes (mm)"][3] == "1020 x 3000 (written 102 / 170+130, p. 4)"
+    sources = [r for r in ws["Sources"].iter_rows(values_only=True) if r[1] == "Sizes (mm)"]
+    assert sources[-1][2] == "1020 x 3000 (written 102 / 170+130)"
+
+
 def test_an_item_the_cctp_gives_no_size_shows_the_sizes_of_its_dpgf_lines() -> None:
     book, name = _book()  # the CCTP gives no size; the DPGF gives the window two, the door none
     recap = draft_recap(book, filename=name, dpgf=read_dpgf(DPGF, "dpgf.xlsx"))

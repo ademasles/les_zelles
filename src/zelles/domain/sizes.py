@@ -93,6 +93,13 @@ def size_matches(text: str) -> Iterator[SizeMatch]:
         yield SizeMatch(size, match, unit_stated=any(units))
 
 
+def added_up(match: re.Match[str]) -> str | None:
+    """The words of a size whose sides add parts up, as written: '102 / 170+130' may be a
+    bay and its transom, or a sloped bay's two heights. None for a size of two sides."""
+    written = " ".join(match.group(0).split())
+    return written if "+" in written else None
+
+
 def base_size(size: str) -> str:
     """A size by its width and first height: '1100 x 2200/2550' -> '1100 x 2200'.
 

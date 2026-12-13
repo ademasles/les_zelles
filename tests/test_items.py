@@ -462,9 +462,11 @@ def test_an_item_s_own_size_is_told_from_its_parts_a_limit_and_a_profile_s() -> 
         "## 4.3 Châssis rampant C2\n\n"
         "Châssis de 1,10 x 2,20/2,55 m, montants de 70 x 50.\n\n"
         "## 4.4 Porte P4\n\n"
-        "Porte de 1000 x 2200 mm, passage libre au moins 900 x 2040 mm.\n"
+        "Porte de 1000 x 2200 mm, passage libre au moins 900 x 2040 mm.\n\n"
+        "## 4.5 Châssis d'angle C5 102 / 170+130\n\n"
+        "Châssis fixe.\n"
     )
-    ensemble, gate, sloped, door = build_items(sheet, chunks).items
+    ensemble, gate, sloped, door, corner = build_items(sheet, chunks).items
     # the sizes a sentence lists after the item's own are its parts'; one the text also
     # gives as the item's own is the item's own
     assert [(s.size, s.note) for s in ensemble.sizes] == [
@@ -480,6 +482,8 @@ def test_an_item_s_own_size_is_told_from_its_parts_a_limit_and_a_profile_s() -> 
         ("1000 x 2200", None),
         ("900 x 2040", "minimum"),
     ]
+    # sides that add parts up keep their words: a transom, or a sloped bay's two heights
+    assert [(s.size, s.written) for s in corner.sizes] == [("1020 x 3000", "102 / 170+130")]
 
 
 def test_a_solid_door_takes_no_glazing_clause() -> None:

@@ -24,7 +24,7 @@ from pydantic import BaseModel, Field
 from zelles.domain.documents import Chunk, is_price_head
 from zelles.domain.qualifiers import kinds_named, line_kinds, names_fire
 from zelles.domain.qualifiers import label as label_of
-from zelles.domain.sizes import size_matches
+from zelles.domain.sizes import added_up, size_matches
 from zelles.domain.spec import FIELD_CATALOG, Requirement, SpecField, SpecSheet
 from zelles.retrieval.text import comparable
 
@@ -352,6 +352,11 @@ class ItemSize(BaseModel, frozen=True):
         default=None,
         description="A size that is not the item's own: a part's, listed after it (a leaf, a"
         " side light), or a limit ('900 x 2100 minimum').",
+    )
+    written: str | None = Field(
+        default=None,
+        description="The size as the CCTP writes it when a side adds parts up: '102 / 170+130'"
+        " is 1020 x 3000 for a bay and its transom, but may be a sloped bay's two heights.",
     )
 
 
@@ -988,6 +993,7 @@ def _sizes(heading: str, chunks: Sequence[Chunk]) -> list[ItemSize]:
             page=first.page_start if first else None,
             chunk_id=first.id if first else None,
             note=_limit(heading, match),
+            written=added_up(match),
         )
         for size, match, _ in size_matches(heading)
     ]
@@ -1022,6 +1028,7 @@ def _text_sizes(chunk: Chunk) -> Iterator[ItemSize]:
             page=chunk.page_at(match.start()),
             chunk_id=chunk.id,
             note="part" if part else _limit(text[start:end], match, start),
+            written=added_up(match),
         )
 
 

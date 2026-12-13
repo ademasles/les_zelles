@@ -211,7 +211,9 @@ class RecapSize(ItemSize):
     def line(self) -> str:
         if self.from_dpgf:
             return f"{self.size} (DPGF {self.from_dpgf})"
-        where = [n for n in (self.note, f"p. {self.page}" if self.page is not None else "") if n]
+        written = f"written {self.written}" if self.written else ""
+        page = f"p. {self.page}" if self.page is not None else ""
+        where = [n for n in (written, self.note, page) if n]
         said = f" ({', '.join(where)})" if where else ""
         check = "" if self.dpgf is None else " = DPGF" if self.dpgf else " ≠ DPGF"
         return f"{self.size}{said}{check}"
@@ -1153,7 +1155,8 @@ def _to_check(ws: object, offered: list[tuple[str, str, RecapValue, list[str]]])
 
 
 def _sized(size: ItemSize) -> str:
-    return f"{size.size} ({size.note})" if size.note else size.size
+    said = [n for n in (f"written {size.written}" if size.written else "", size.note) if n]
+    return f"{size.size} ({', '.join(said)})" if said else size.size
 
 
 def _sources(ws: object, recap: Recap) -> None:
