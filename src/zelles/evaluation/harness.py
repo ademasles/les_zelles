@@ -103,10 +103,21 @@ class ItemCounts(BaseModel):
     values_expected: int = 0
     values_shown: int = Field(default=0, description="Value groups shown on the items found.")
     values_found: int = Field(default=0, description="Key values shown on their own item.")
+    missed: dict[str, int] = Field(
+        default_factory=dict, description="Key values not shown on their own item, by cause."
+    )
+    extra: dict[str, int] = Field(
+        default_factory=dict, description="Values shown on an item that its key lacks, by cause."
+    )
 
     def add(self, other: ItemCounts) -> None:
         for name in type(self).model_fields:
-            setattr(self, name, getattr(self, name) + getattr(other, name))
+            mine, theirs = getattr(self, name), getattr(other, name)
+            if isinstance(mine, dict):
+                for cause, n in theirs.items():
+                    mine[cause] = mine.get(cause, 0) + n
+            else:
+                setattr(self, name, mine + theirs)
 
     @property
     def coverage(self) -> float:

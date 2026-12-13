@@ -334,6 +334,59 @@ def test_a_value_on_the_wrong_item_is_a_miss_and_an_extra() -> None:
     assert (counts.expected, counts.found, counts.predicted) == (2, 2, 2)
     assert (counts.values_expected, counts.values_shown, counts.values_found) == (3, 3, 2)
     assert counts.coverage == counts.pasteable == pytest.approx(2 / 3)
+    assert counts.missed == counts.extra == {"other_item": 1}
+
+
+def test_item_misses_and_extras_are_sorted_by_cause() -> None:
+    sash = Requirement(
+        field=SpecField.OPENING_TYPE,
+        value="ouvrant à la française",
+        citation=Citation(chunk_id="c", quote="ouvrant à la française et oscillo-battant"),
+    )
+    keys = [
+        ItemKey(
+            heading="2.1 Fenêtres",
+            values=[
+                Expected(field=SpecField.FRAME_MATERIAL, value="PVC"),
+                Expected(field=SpecField.OPENING_TYPE, value="oscillo-battant"),
+                Expected(field=SpecField.HARDWARE, value="crémone"),
+                Expected(field=SpecField.COLOR, value="blanc"),
+                Expected(field=SpecField.HARDWARE, value="gâche électrique"),
+            ],
+        ),
+        ItemKey(
+            heading="2.2 Porte de service",
+            values=[Expected(field=SpecField.HARDWARE, value="ferme-porte")],
+        ),
+        ItemKey(
+            heading="2.9 Verrière",
+            values=[Expected(field=SpecField.FRAME_MATERIAL, value="aluminium")],
+        ),
+    ]
+    windows = _item(
+        "2.1 Fenêtres",
+        ItemKind.WINDOW,
+        [_val(SpecField.FRAME_MATERIAL, "PVC"), sash, _val(SpecField.HARDWARE, "poignée")],
+    )
+    door = _item(
+        "2.2 Porte de service",
+        ItemKind.DOOR,
+        [_val(SpecField.HARDWARE, "crémone"), _val(SpecField.HARDWARE, "ferme-porte")],
+    )
+    read = [_val(SpecField.COLOR, "blanc")]
+    counts = score_items(ItemBook(items=[windows, door]), keys, read=read)
+    assert (counts.values_expected, counts.values_shown, counts.values_found) == (7, 5, 2)
+    assert counts.missed == {
+        "no_item": 1,  # the glass roof is no item of the recap
+        "cut": 1,  # its sash type is in the quote, not in the value
+        "other_item": 1,  # the window's espagnolette sits on the door
+        "not_shown": 1,  # the colour was read, then shown on no item
+        "not_read": 1,  # the electric strike was never read
+    }
+    assert counts.extra == {"cut": 1, "other_item": 1, "not_keyed": 1}
+    total = counts.model_copy(deep=True)
+    total.add(counts)
+    assert total.missed["no_item"] == 2 and total.extra["not_keyed"] == 2
 
 
 def test_items_pair_by_number_then_plan_mark_then_title() -> None:

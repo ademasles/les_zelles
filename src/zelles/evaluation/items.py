@@ -7,7 +7,8 @@ regulations bind the whole tender and are left out, as the item book leaves them
 
 Scoring pairs the key's items with the item book's by heading, then matches the
 values of each pair one to one under the strict scorer. A right value on the
-wrong item is a miss on one item and an extra on the other.
+wrong item is a miss on one item and an extra on the other. Each miss and each
+extra is then given its cause, so that a fix goes to the largest one.
 """
 
 from __future__ import annotations
@@ -22,13 +23,35 @@ from pydantic import BaseModel, Field
 from zelles.config import Settings
 from zelles.domain.documents import Chunk
 from zelles.domain.items import TENDER_WIDE, ItemBook, JoineryItem
-from zelles.domain.spec import SpecSheet
-from zelles.evaluation.harness import Expected, ItemCounts, group_predictions, match_pairs
+from zelles.domain.spec import Requirement, SpecSheet
+from zelles.evaluation.harness import (
+    Expected,
+    ItemCounts,
+    group_predictions,
+    match_pairs,
+    matches,
+)
 from zelles.pipeline import read_chunks
 from zelles.recap import item_book
 from zelles.retrieval.text import comparable
 
 ITEMS_FILE = "items.json"
+
+MISS_CAUSES = {
+    "no_item": "on items not found",
+    "cut": "cut differently",
+    "other_item": "on another item",
+    "not_shown": "read, on no item",
+    "not_read": "never read",
+}
+"""Why a key value is not shown on its own item, checked in this order."""
+
+EXTRA_CAUSES = {
+    "cut": "cut differently",
+    "other_item": "from another item's key",
+    "not_keyed": "in no item's key",
+}
+"""Why a value shown on an item is not in that item's key, checked in this order."""
 
 
 class ItemKey(BaseModel):
@@ -87,21 +110,73 @@ def pair_items(keys: Sequence[ItemKey], items: Sequence[JoineryItem]) -> dict[in
     return pairs
 
 
-def score_items(book: ItemBook, keys: Sequence[ItemKey]) -> ItemCounts:
-    """Items found and values shown on the right item, against an item key."""
+Groups = list[list[Requirement]]
+
+
+def _states(groups: Sequence[Sequence[Requirement]], exp: Expected, *, strict: bool) -> bool:
+    return any(matches(pred, exp, strict=strict) for group in groups for pred in group)
+
+
+def _miss_cause(exp: Expected, left: Groups, elsewhere: Groups, read: Groups) -> str:
+    """``left``: its item's unmatched values; ``elsewhere``: other items'; ``read``: the sheet."""
+    if _states(left, exp, strict=False):
+        return "cut"
+    if _states(elsewhere, exp, strict=True):
+        return "other_item"
+    return "not_shown" if _states(read, exp, strict=True) else "not_read"
+
+
+def _extra_cause(group: list[Requirement], missed: list[Expected], others: list[Expected]) -> str:
+    """``missed``: its item's key values not found; ``others``: the other items' key values."""
+    if any(_states([group], exp, strict=False) for exp in missed):
+        return "cut"
+    if any(_states([group], exp, strict=True) for exp in others):
+        return "other_item"
+    return "not_keyed"
+
+
+def _shown(item: JoineryItem) -> Groups:
+    return group_predictions(
+        [v.requirement for f, vs in item.values.items() if f not in TENDER_WIDE for v in vs]
+    )
+
+
+def score_items(
+    book: ItemBook, keys: Sequence[ItemKey], read: Sequence[Requirement] = ()
+) -> ItemCounts:
+    """Items found and values shown on the right item, against an item key.
+
+    ``read`` is everything the sheet holds: it tells a value read but shown on
+    no item from a value never read.
+    """
     pairs = pair_items(keys, book.items)
     counts = ItemCounts(expected=len(keys), found=len(pairs), predicted=len(book.items))
-    for k, key in enumerate(keys):
-        wanted = [e for e in key.values if e.field not in TENDER_WIDE]
+    shown_on = [_shown(item) for item in book.items]
+    wanted_of = [[e for e in key.values if e.field not in TENDER_WIDE] for key in keys]
+    read_groups = group_predictions([r for r in read if r.field not in TENDER_WIDE])
+
+    def tally(causes: dict[str, int], cause: str) -> None:
+        causes[cause] = causes.get(cause, 0) + 1
+
+    for k, wanted in enumerate(wanted_of):
         counts.values_expected += len(wanted)
         if k not in pairs:
+            for _ in wanted:
+                tally(counts.missed, "no_item")
             continue
-        item = book.items[pairs[k]]
-        shown = group_predictions(
-            [v.requirement for f, vs in item.values.items() if f not in TENDER_WIDE for v in vs]
-        )
+        shown = shown_on[pairs[k]]
+        found = match_pairs(shown, wanted, strict=True)
         counts.values_shown += len(shown)
-        counts.values_found += len(match_pairs(shown, wanted, strict=True))
+        counts.values_found += len(found)
+        used = set(found.values())
+        left = [group for g, group in enumerate(shown) if g not in used]
+        elsewhere = [grp for i, groups in enumerate(shown_on) if i != pairs[k] for grp in groups]
+        missed = [exp for e, exp in enumerate(wanted) if e not in found]
+        others = [exp for j, values in enumerate(wanted_of) if j != k for exp in values]
+        for exp in missed:
+            tally(counts.missed, _miss_cause(exp, left, elsewhere, read_groups))
+        for group in left:
+            tally(counts.extra, _extra_cause(group, missed, others))
     return counts
 
 
@@ -118,4 +193,4 @@ def case_items(
         return None
     if chunks is None:
         chunks = read_chunks(source.read_bytes(), source.name, settings)
-    return score_items(item_book(sheet, chunks), keys)
+    return score_items(item_book(sheet, chunks), keys, read=sheet.requirements)
