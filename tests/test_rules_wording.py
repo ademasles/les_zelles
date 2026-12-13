@@ -1573,6 +1573,8 @@ def test_installation_skips_other_lots_work_and_how_a_part_is_fitted() -> None:
     assert not _values(_extract(part), F.INSTALLATION)
     closers = "Fermes-portes à bras compas, pose en applique côté intérieur."
     assert not _values(_extract(closers), F.INSTALLATION)
+    equipment = "Compris équipements de porte décrits ci-après, pose en applique."
+    assert not _values(_extract(equipment), F.INSTALLATION)
     assert _values(_extract("Les fenêtres seront en pose en applique intérieure."), F.INSTALLATION)
 
 
