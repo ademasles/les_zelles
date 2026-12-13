@@ -1103,3 +1103,14 @@ def test_a_door_with_no_fire_rating_is_offered_classes_said_for_some_doors() -> 
     held = door.held[F.FIRE_RATING]
     assert sorted(v.requirement.value for v in held) == ["EI 120", "EI 60"]
     assert {v.held_for for v in held} == {"the door gives no fire rating of its own"}
+
+
+@pytest.mark.parametrize("clause", ["- Portes : EI 60", "Les blocs-portes seront EI 60."])
+def test_a_door_with_no_fire_rating_takes_the_class_said_for_every_door(clause: str) -> None:
+    sheet, chunks = _read(
+        f"# 6 Portes intérieures\n\n## 6.1 Généralités\n\n{clause}\n\n"
+        "## 6.2 Porte P7 des bureaux\n\nPorte vitrée à un vantail.\n"
+    )
+    (door,) = build_items(sheet, chunks).items
+    assert [v.requirement.value for v in door.values[F.FIRE_RATING]] == ["EI 60"]
+    assert not door.held

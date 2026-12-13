@@ -1109,13 +1109,15 @@ def _unrated(
     bound: list[tuple[Requirement, int, str | None]],
 ) -> list[tuple[Requirement, int, str | None]]:
     """A door that gives no fire rating of its own takes its chapter's only when the
-    chapter gives one for all its doors; classes said for some of them ("EI 120 pour les
-    locaux techniques") or several classes are offered to check."""
+    chapter gives one for all its doors ("- Portes : EI 60" too); classes said for some
+    rooms ("EI 120 pour les locaux techniques") or several classes are offered to check."""
     ratings = {comparable(r.value) for r, _, _ in bound if r.field == F.FIRE_RATING}
+
+    def for_some(req: Requirement) -> bool:
+        return len(ratings) > 1 or (label_of(req) is not None and not line_kinds(req))
+
     return [
-        (r, depth, _UNRATED)
-        if r.field == F.FIRE_RATING and (len(ratings) > 1 or label_of(r))
-        else (r, depth, why)
+        (r, depth, _UNRATED) if r.field == F.FIRE_RATING and for_some(r) else (r, depth, why)
         for r, depth, why in bound
     ]
 
