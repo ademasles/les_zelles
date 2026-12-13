@@ -82,6 +82,11 @@ _OPEN_END = re.compile(
 )
 
 
+# A line of text cut on such a word goes on below, even in capitals that read as a title:
+# "… À COMPTABILISER POUR" / "MEMOIRE EN VARIANTE", "… POUR MEMOIRE A" / "COMPTABILISER".
+_CUT_LINE = re.compile(rf"{_OPEN_END.pattern}|(?-i:\b[A-ZÀ-Ý]{{2,}}\s+A)$", re.IGNORECASE)
+
+
 class _LineGrouper:
     """Group a page's lines into headings and paragraphs, keeping boxes for highlighting."""
 
@@ -160,6 +165,15 @@ class _LineGrouper:
         self.last_bottom = box.y1
         return True
 
+    def goes_on(self, heading: Heading) -> bool:
+        """Whether a line that reads as an unnumbered title goes on with the text above."""
+        return (
+            heading.number is None
+            and not heading.is_lot
+            and bool(self.buffer)
+            and _CUT_LINE.search(self.buffer[-1]) is not None
+        )
+
     def add(self, raw: str, box: BBox | None) -> None:
         line = clean_text(raw)
         if not line:
@@ -172,6 +186,8 @@ class _LineGrouper:
         if self.take_pending(line, box):
             return
         heading = detect_heading(line)
+        if heading is not None and self.goes_on(heading):
+            heading = None
         if heading is not None:
             if not self.continue_title(heading, box):
                 self.heading(heading, box)

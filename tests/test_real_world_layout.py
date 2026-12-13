@@ -289,6 +289,27 @@ def test_a_title_cut_over_lines_is_joined() -> None:
     assert [b.text for b in numbered] == ["3 POSE DE", "4 MENUISERIES"]
 
 
+def test_a_sentence_cut_in_capitals_is_no_title() -> None:
+    blocks = _blocks_from_lines(
+        [
+            _line("Ensemble fixe vitré de forme trapézoïdale POUR", 100),
+            _line("MEMOIRE A CHIFFRER EN OPTION", 112),
+            _line("Porte vitrée à deux vantaux A CHIFFRER POUR MEMOIRE A", 124),
+            _line("PRIX SEPARE", 136),
+            _line("MENUISERIES INTERIEURES", 160),
+        ],
+        4,
+    )
+    assert [(b.kind.value, b.text) for b in blocks] == [
+        (
+            "paragraph",
+            "Ensemble fixe vitré de forme trapézoïdale POUR MEMOIRE A CHIFFRER EN OPTION Porte"
+            " vitrée à deux vantaux A CHIFFRER POUR MEMOIRE A PRIX SEPARE",
+        ),
+        ("heading", "MENUISERIES INTERIEURES"),
+    ]
+
+
 def test_a_title_stopping_inside_a_bracket_runs_on_to_the_next_line() -> None:
     first = (
         "4.5.1 REMPLACEMENT DES BLOCS-FENETRES DU BATIMENT SUD ET DU PREAU (CLASSEMENT AEV"
