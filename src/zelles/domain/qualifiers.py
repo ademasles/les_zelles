@@ -9,7 +9,9 @@ lines state (the same class for windows and for doors) is for every kind they na
 A value followed by what it is for ("feuilleté 2 faces pour les portes et parties fixes
 attenantes …") is shown with it but binds nothing: such a clause often reaches past the
 kind it names. So is one said before the value in its sentence ("Pour les portes des
-halls, le vitrage sera …", "… pour les portes vitrées (feuilleté 2 faces)").
+halls, le vitrage sera …", "… pour les portes vitrées (feuilleté 2 faces)"). Safety
+glass also shows the place it is for: "en allège", or the place its sentence opens on
+("Allèges et zones à risque en vitrage feuilleté …").
 """
 
 from __future__ import annotations
@@ -56,6 +58,23 @@ _FOR = re.compile(
 # Where in the frame safety glass is asked for, said anywhere in its sentence: "vitrages
 # en allège (jusqu'à 1 m) … feuilleté face extérieure".
 _ZONE = re.compile(r"\ben\s+all[èe]ges?\b(?:\s*\(([^()]{1,30})\))?", _I)
+# ... or named as the subject of the value's sentence: "Allèges et zones à risque en
+# vitrage feuilleté 44.2", "- Garde-corps : vitrage feuilleté 55.2".
+_PLACE = re.compile(
+    r"\ball[èe]ges?\b|\bzones?\s+(?:[àa]\s+risques?|de\s+chocs?|expos[ée]es?)|"
+    r"\bparties?\s+(?:fixes?\s+)?basses?\b|\bsoubassements?\b|\bgarde[- ]corps\b|"
+    r"\bimpostes?\b|\bcirculations?\b",
+    _I,
+)
+_SUBJECT_VERB = re.compile(
+    r"\s(?:ser(?:a|ont)|sont|est|doi(?:t|vent)|devr(?:a|ont)|aur(?:a|ont)|recevr\w*|"
+    r"re[çc]oi(?:t|vent))\b",
+    _I,
+)
+_ARTICLE_IN = re.compile(
+    r"^(?:(?:les?|la|l['’]|des|du)\s*)?(?:vitrages?\s+(?:des?|du|de\s+la|en)\s+)?", _I
+)
+_THEN_VALUE = re.compile(r"\s+(?:en|de|du|des|avec|par)(?:\s+(?:vitrages?|verres?))?\s*$", _I)
 _FOR_HEAD = re.compile(r"\bpour\s+(?:(?:toutes?\s+)?les|la|le|l['’]\s?|des|chaque)\s*", _I)
 # Where the sentence a value is said in starts: a stop, not a point in "1.50" or "m2.K".
 _STOP = re.compile(r"[;!?\n]|\.(?=\s)")
@@ -165,11 +184,39 @@ def _qualifier(
         return Qualifier(clause, binds=False)
     if at >= 0 and (clause := _before(quote, at)):
         return Qualifier(clause, binds=False)
-    zone = _ZONE.search(quote) if zones else None
-    if zone is None:
+    if not zones:
         return None
-    up_to = f", {' '.join(zone.group(1).split())}" if zone.group(1) else ""
-    return Qualifier(f"en allège{up_to}", binds=False)
+    if zone := _ZONE.search(quote):
+        up_to = f", {' '.join(zone.group(1).split())}" if zone.group(1) else ""
+        return Qualifier(f"en allège{up_to}", binds=False)
+    place = _place(quote, at) if at >= 0 else None
+    return Qualifier(place, binds=False) if place else None
+
+
+def _place(quote: str, at: int) -> str | None:
+    """The place safety glass is asked for, said as its sentence's subject before the value:
+    "allèges et zones à risque" in "Allèges et zones à risque en vitrage feuilleté", up to
+    the verb, after a colon that opens the list or before the one that ends the label.
+    Brackets are left out: "Allèges pleines (1 m de haut) : …" is for "allèges pleines"."""
+    start = max((stop.end() for stop in _STOP.finditer(quote, 0, at)), default=0)
+    lead = quote[start:at]
+    if (closed := lead.find(")")) >= 0 and "(" not in lead[:closed]:
+        lead = lead[closed + 1 :]  # the end of an aside opened in an earlier sentence
+    lead = re.sub(r"\([^()]*\)|\[[^\[\]]*\]", " ", lead)
+    head, colon, after = lead.rpartition(":")
+    if colon:
+        lead = after if after.strip(" -–—•*·") else head
+    if verb := _SUBJECT_VERB.search(lead):
+        lead = lead[: verb.start()]
+    kept: list[str] = []  # the places listed last: "Pour des raisons de sécurité, impostes …"
+    for part in reversed(_THEN_VALUE.sub("", lead.strip(" -–—•*·,;")).split(",")):
+        if not _PLACE.search(part):
+            break
+        kept.insert(0, part)
+    said = " ".join(_ARTICLE_IN.sub("", ",".join(kept).strip()).split())
+    if not said or len(said.split()) > 8 or re.search(r"\d", said):
+        return None
+    return said[0].lower() + said[1:]
 
 
 def _for_what(text: str) -> str | None:

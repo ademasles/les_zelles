@@ -138,11 +138,47 @@ def _req(field: SpecField, value: str, quote: str, *also: str) -> Requirement:
             [],
         ),
         (F.FRAME_MATERIAL, "acier", "Les portes pour les locaux techniques en acier.", None, []),
+        # the place said first, its brackets left out
         (
             F.SAFETY_GLAZING,
             "vitrage feuilleté 44.2",
             "Allèges pleines (1 m pour les logements, 1,10 m pour les parties communes) :"
             " vitrage feuilleté 44.2.",
+            Qualifier("allèges pleines", binds=False),
+            [],
+        ),
+        (
+            F.SAFETY_GLAZING,
+            "vitrage feuilleté 44.2",
+            "Allèges et zones à risque en vitrage feuilleté 44.2.",
+            Qualifier("allèges et zones à risque", binds=False),
+            [],
+        ),
+        (
+            F.SAFETY_GLAZING,
+            "feuilleté 33.2",
+            "Les parties basses des châssis seront en vitrage feuilleté 33.2.",
+            Qualifier("parties basses des châssis", binds=False),
+            [],
+        ),
+        (
+            F.SAFETY_GLAZING,
+            "vitrage feuilleté 55.2",
+            "- Garde-corps : vitrage feuilleté 55.2",
+            Qualifier("garde-corps", binds=False),
+            [],
+        ),
+        (
+            F.SAFETY_GLAZING,
+            "vitrage feuilleté 44.2",
+            "Pour des raisons de sécurité, impostes et allèges en vitrage feuilleté 44.2.",
+            Qualifier("impostes et allèges", binds=False),
+            [],
+        ),
+        (
+            F.SAFETY_GLAZING,
+            "vitrage feuilleté 44.2",
+            "Le vitrage sera un vitrage feuilleté 44.2 conforme à la norme.",
             None,
             [],
         ),
