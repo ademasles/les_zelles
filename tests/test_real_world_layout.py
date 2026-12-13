@@ -310,6 +310,41 @@ def test_a_sentence_cut_in_capitals_is_no_title() -> None:
     ]
 
 
+def test_articles_numbered_with_hyphens_after_the_lot_are_headings() -> None:
+    blocks = _blocks_from_lines(
+        [
+            _line("LOT 2 - MENUISERIES BOIS", 60),
+            _line("CHAPITRE A : FENETRES", 80),
+            _line("2-01 Fenêtre fixe cintrée", 100),
+            _line("Fenêtre fixe en chêne.", 112),
+            _line("2-02 Porte-fenêtre à deux vantaux", 130),
+            _line("Porte-fenêtre en chêne.", 142),
+            _line("4-01 Escalier en colimaçon", 154),  # another lot's number
+            _line("2-03 Ensemble", 166),  # one word: a list line
+            _line("CHAPITRE C : VARIANTES", 190),
+            _line("2-08 VARIANTE A : OUVERTURE DES COMBLES", 210),
+            _line("2-08-1 Châssis de toit basculant", 230),
+            _line("Châssis de toit en pin.", 242),
+        ],
+        3,
+    )
+    doc = ParsedDocument(filename="cctp.pdf", media_type="application/pdf", blocks=blocks)
+    assert [(c.section_path[1:], c.text.splitlines()[-1]) for c in chunk_document(doc)] == [
+        (["CHAPITRE A : FENETRES", "2-01 Fenêtre fixe cintrée"], "Fenêtre fixe en chêne."),
+        (["CHAPITRE A : FENETRES", "2-02 Porte-fenêtre à deux vantaux"], "2-03 Ensemble"),
+        (
+            [
+                "CHAPITRE C : VARIANTES",
+                "2-08 VARIANTE A : OUVERTURE DES COMBLES",
+                "2-08-1 Châssis de toit basculant",
+            ],
+            "Châssis de toit en pin.",
+        ),
+    ]
+    assert detect_heading("12-05-2024 Révision des plans") is None
+    assert detect_heading("1-12 Rue des Lilas") is None
+
+
 def test_a_title_stopping_inside_a_bracket_runs_on_to_the_next_line() -> None:
     first = (
         "4.5.1 REMPLACEMENT DES BLOCS-FENETRES DU BATIMENT SUD ET DU PREAU (CLASSEMENT AEV"

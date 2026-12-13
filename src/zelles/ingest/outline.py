@@ -25,6 +25,9 @@ _NUMBERED = re.compile(
     r"([A-Za-zÀ-ÿ\"'(].{1,140})$",
     re.IGNORECASE,
 )
+# Articles numbered with hyphens after their lot's number: "3-01 Châssis fixe", and a third
+# level "3-08-1 Châssis fixe". A title of two words or more, alone on its line.
+_HYPHENED = re.compile(r"^\s*([1-9]\d?-\d{2}(?:-\d{1,2})?)\s+([A-ZÀ-Ý]\S*\s+\S.{0,138})$")
 # An item heading that runs on into its size: "3.4.2.1. Châssis repère A de 1800 x 1350 mm
 # environ…". The title ends where the size starts; the rest is the item's text.
 _SIZE_CLAUSE = re.compile(r"\s+(?:de|d')\s*(?=[(\d])")
@@ -130,6 +133,12 @@ def detect_heading(line: str, *, style_level: int | None = None) -> Heading | No
                 return Heading(level=level, number=number, title=title.rstrip(" :."))
             if (run_on := _run_on_item(text, style_level)) is not None:
                 return run_on
+
+    if (m := _HYPHENED.match(text)) and not _STREET.match(m.group(2)):
+        title = m.group(2).strip()
+        if not title.endswith((".", ";", ",")) and not _QUANTITY.search(title):
+            number = m.group(1)
+            return Heading(level=number.count("-") + 1, number=number, title=title.rstrip(" :."))
 
     if m := _LETTERED.match(text):
         return Heading(level=1, number=m.group(1), title=m.group(2).rstrip(" :."))

@@ -57,6 +57,14 @@ def _same_lot(number: str | None, open_number: str | None) -> bool:
     )
 
 
+def _another_lots(heading: Heading | None, lot_number: str | None) -> bool:
+    """Whether an article numbered with hyphens after a lot's number ("4-01 …") numbers
+    another lot than the one open."""
+    if heading is None or heading.number is None or "-" not in heading.number:
+        return False
+    return lot_number is not None and not _same_lot(heading.number.split("-")[0], lot_number)
+
+
 def _chapters(stack: list[tuple[int, str]]) -> set[int]:
     """The chapter numbers of the open headings: 1 for "1.0019 Fenêtres"."""
     return {int(m.group(1)) for _, label in stack if (m := _CHAPTER.match(label))}
@@ -135,9 +143,15 @@ def chunk_document(doc: ParsedDocument, *, max_chars: int = 2400) -> list[Chunk]
         )
         current = []
 
-    for index, block in enumerate(doc.blocks):
+    for index, given in enumerate(doc.blocks):
+        block, heading = given, None
+        if given.kind == BlockKind.HEADING:
+            heading = detect_heading(given.text, style_level=given.heading_level)
+            if _another_lots(heading, lot_number):  # a line of text that reads like one
+                block = given.model_copy(
+                    update={"kind": BlockKind.PARAGRAPH, "heading_level": None}
+                )
         if block.kind == BlockKind.HEADING:
-            heading = detect_heading(block.text, style_level=block.heading_level)
             if heading is not None and heading.is_lot and _same_lot(heading.number, lot_number):
                 continue  # the page's running header
             level = _level(block, heading, stack)
