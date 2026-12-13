@@ -794,3 +794,15 @@ def test_installation_keeps_the_value_that_names_a_material() -> None:
         "Tous les couvre-joints et habillages nécessaires."
     )
     assert _values(reqs, F.INSTALLATION) == {"Bavettes aluminium 15/10"}
+
+
+def test_a_product_named_or_similar_is_read_like_one_named_or_equivalent() -> None:
+    shutters = _values(
+        _extract("Volets roulants à moteur filaire, moteur type Kelvo 20 ou similaire."), F.SHUTTERS
+    )
+    assert any("Kelvo 20" in v for v in shutters), shutters
+    profiles = _values(
+        _extract("Menuiseries en profilés de type gamme Ardenne 70 ou similaire."),
+        F.PROFILE_SYSTEM,
+    )
+    assert any("Ardenne 70" in v for v in profiles), profiles

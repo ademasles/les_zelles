@@ -121,7 +121,9 @@ RULES: list[Rule] = [
     Rule(  # "type … ou équivalent" names a profile only when the subject is a profile/window
         F.PROFILE_SYSTEM,
         re.compile(
-            r"\b(?:type|gamme|profilés?)\s+[^.;\n]{2,60}?ou\s+(?:techniquement\s+)?équivalent", _I
+            r"\b(?:type|gamme|profilés?)\s+[^.;\n]{2,60}?ou\s+(?:techniquement\s+)?"
+            r"(?:équivalent|similaire)",
+            _I,
         ),
         0.65,
         excludes=_PRODUCT_NOT_PROFILE,
