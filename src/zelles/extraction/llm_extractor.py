@@ -77,11 +77,12 @@ TASK_RESERVE_CHARS = 3_000
 # A window this large reads a whole lot with room to spare: small groups, long answers.
 LARGE_CONTEXT_TOKENS = 64_000
 WHOLE_LOT_OUTPUT_TOKENS = 16_000
-# Answers to plan for: the calls reading a text answer in about 0.6 of its tokens between
-# them, the reckoning of the cost table in docs/models.md (15k tokens of answers for a
-# 25k-token lot). Thinking, where a model does it, comes on top.
-ANSWER_SHARE = 0.6
-MIN_ANSWER_TOKENS = 200
+# Answers to plan for, as measured on two train tenders read whole by a free model that
+# reasons before it answers (December 2026): about 500 tokens a call, plus 2 tokens for
+# each token of the text the calls read, shared among them. A model that answers without
+# reasoning writes less, so a plan errs high.
+ANSWER_BASE_TOKENS = 500
+ANSWER_SHARE = 2.0
 
 
 class ExtractedItem(BaseModel):
@@ -139,11 +140,11 @@ class LLMExtractor:
         shared = len(system) // CHARS_PER_TOKEN
         passages = 0 if whole else self.max_context_chars // CHARS_PER_TOKEN
         if whole:  # every call reads the lot: they share its answers
-            answer = ANSWER_SHARE * sum(len(c.text) for c in chunks) / CHARS_PER_TOKEN / len(groups)
+            text = sum(len(c.text) for c in chunks) / CHARS_PER_TOKEN / len(groups)
         else:
-            answer = ANSWER_SHARE * passages
+            text = passages
         cap = WHOLE_LOT_OUTPUT_TOKENS if whole and self.large_context else OUTPUT_RESERVE_TOKENS
-        answer = min(max(int(answer), MIN_ANSWER_TOKENS), cap)
+        answer = min(int(ANSWER_BASE_TOKENS + ANSWER_SHARE * text), cap)
         plans: list[CallPlan] = []
         for n, fields in enumerate(groups.values()):
             task = extraction_task(fields, [c for c in candidates if c.field in fields])

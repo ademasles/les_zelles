@@ -71,21 +71,21 @@ Not measured yet. It is kept only if, on blind validation, it beats the rules by
 
 ## Cost per document
 
-Reading a 40-page lot whole is about 25k input tokens written once to the cache and read back nine times, about 10k tokens of task prompts, and about 15k tokens of answers over the ten calls. Current Claude models also think before they answer, and thinking is billed as output: at the model's default effort it can add as much again, so the estimates are ranges. Every analysis records its real token counts and cost in the spec sheet (`usage`): measure one tender before a large run.
+Reading a 40-page lot whole is about 25k input tokens written once to the cache and read back nine times, and about 10k tokens of task prompts. The answers cost the most and vary the most. The low end of the table counts them at 15k tokens over the ten calls, a reckoning. On two train tenders read whole by a free model that reasons before it answers, they ran to about 500 tokens a call plus 2 tokens for each token of the lot: about 55k for this lot, which gives the high end. Current Claude models also think before they answer, and thinking is billed as output. Every analysis records its real token counts and cost in the spec sheet (`usage`): measure one tender before a large run.
 
 | Model | USD per million tokens: input / output / cache write / cache read | Estimate per 40-page lot |
 |---|---|---|
-| claude-fable-5-2 | 8 / 40 / 10 / 0.20 | $1.00 to $2.00 |
-| claude-opus-5-5 | 4 / 20 / 5 / 0.20 | $0.50 to $1.00 |
-| claude-sonnet-5-5 | 2 / 10 / 2.50 / 0.10 | $0.25 to $0.50 |
-| claude-haiku-5-5 | 0.10 / 0.50 / 0.125 / 0.01 | about $0.02 |
+| claude-fable-5-2 | 8 / 40 / 10 / 0.20 | $1.00 to $2.60 |
+| claude-opus-5-5 | 4 / 20 / 5 / 0.20 | $0.50 to $1.30 |
+| claude-sonnet-5-5 | 2 / 10 / 2.50 / 0.10 | $0.25 to $0.65 |
+| claude-haiku-5-5 | 0.10 / 0.50 / 0.125 / 0.01 | $0.01 to $0.03 |
 | any local model | 0 | electricity only |
 
 `ZELLES_LLM_EFFORT` (`low` to `max`) sets how much an Anthropic model thinks; unset keeps the model's default.
 
 Prices are [Anthropic's](https://platform.claude.com/docs/en/about-claude/pricing) as of December 2026. They change: override them with `ZELLES_LLM_PRICE_INPUT_PER_MTOK` and `ZELLES_LLM_PRICE_OUTPUT_PER_MTOK`.
 
-**Before the model reads.** An analysis counts the calls it is about to make, and says what they will cost before the first one: `Reading the specification with anthropic:claude-haiku-5-5: 11 calls, about 23,700 tokens of prompt, under $0.01`. The command line prints that line, and the web app shows it while the job runs. `zelles analyze <cctp> -m <model> --estimate` stops there and sends nothing. The prompts are counted as they will be sent, with the lot written to the provider's cache once and read back by the other calls. Answers are counted at 0.6 of the text read, the share the table above reckons with, so a model that thinks before it answers costs more than planned. A model with no price in the table shows "cost unknown": give it one with the two variables above. OpenRouter's free variants (model ids ending in `:free`) cost nothing.
+**Before the model reads.** An analysis counts the calls it is about to make, and says what they will cost before the first one: `Reading the specification with anthropic:claude-haiku-5-5: 11 calls, about 23,700 tokens of prompt, under $0.01`. The command line prints that line, and the web app shows it while the job runs. `zelles analyze <cctp> -m <model> --estimate` stops there and sends nothing. The prompts are counted as they will be sent, at three characters a token, with the lot written to the provider's cache once and read back by the other calls: on the two tenders above, that came out 5 % and 21 % over the provider's count. Answers are counted at the measured length, the high end of the table, so the estimate errs high for a model that answers briefly. A model with no price in the table shows "cost unknown": give it one with the two variables above. OpenRouter's free variants (model ids ending in `:free`) cost nothing.
 
 `ZELLES_LLM_MAX_COST_USD` sets a limit per tender. A tender planned above it, or read by a model whose price is unknown, is left to the rules, and its spec sheet says why.
 
