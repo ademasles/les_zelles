@@ -1705,6 +1705,16 @@ def test_a_list_of_timber_standards_names_no_frame_material() -> None:
     assert _values(_extract("Menuiseries en bois massif de pin."), F.FRAME_MATERIAL) == {"Bois"}
 
 
+def test_a_steel_sash_and_frame_give_the_frame_material() -> None:
+    def frame(body: str) -> set[str]:
+        return _values(_extract(body), F.FRAME_MATERIAL)
+
+    assert frame("Ouvrant et dormant en tôle pliée acier de 2 mm d'épaisseur.") == {"Acier"}
+    assert frame("Dormants en acier galvanisé, ouvrants à la française.") == {"Acier"}
+    # a PVC frame's steel stiffeners make no steel window
+    assert "Acier" not in frame("Profilés PVC, renforts du dormant en acier galvanisé.")
+
+
 def test_a_frame_named_by_its_own_name_gives_its_material() -> None:
     steel = "Fenêtre de toit : cadre en acier avec meneau central, ouverture par projection."
     assert _values(_extract(steel), F.FRAME_MATERIAL) == {"Acier"}

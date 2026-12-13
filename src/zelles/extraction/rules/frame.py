@@ -216,6 +216,18 @@ RULES: list[Rule] = [
             _MATERIAL_NAMES[m.group(1).lower()] if m.group(1) else m.group(2).strip().capitalize()
         ),
     ),
+    Rule(  # a steel sash and frame: "ouvrant et dormant en tôle pliée acier"
+        F.FRAME_MATERIAL,
+        re.compile(
+            r"\b(?:ouvrants?|dormants?)(?:\s+et\s+(?:ouvrants?|dormants?))?\s+(?:en\s+)?"
+            r"(?:tôles?\s+(?:pliées?\s+)?(?:d['’]\s?)?)?acier\b",
+            _I,
+        ),
+        0.6,
+        # the steel stiffeners of a PVC frame, a shutter's or a hatch's
+        excludes=re.compile(r"renfor|\bvolets?\b|\bcoffres?\b|\bgrilles?\b|\btrappes?\b", _I),
+        normalize=lambda m: "Acier",
+    ),
     Rule(
         F.OPENING_TYPE,
         re.compile(
