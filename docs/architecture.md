@@ -23,6 +23,7 @@ From the spec sheet and the chunks, `domain/items.py` groups values by joinery i
 - `jobs/runner.py`: an asyncio job manager inside the API process, with bounded concurrency. Jobs left running by a crash are marked failed at startup.
 - `storage/`: SQLAlchemy 2 models for documents, jobs and feedback, Alembic migrations applied at startup, and a file workspace (`data/<document_id>/`) for the original, the PDF rendition, chunks and the spec sheet. Document ids are validated against `^[0-9a-f]{16}$` before any path is built.
 - `web/static/`: a dependency-free UI served by the same app.
+- `storage/backup.py`: `zelles backup` copies the SQLite database with its online backup API, then the folders of the documents that copy lists, into one zip whose `manifest.json` gives each file's size and SHA-256; a document deleted meanwhile leaves the copy of the database too, and one being analysed keeps only its upload. `zelles restore` checks every file before it writes, only into a data folder holding no document, then runs the migrations.
 
 ## Scaling path
 
