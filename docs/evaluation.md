@@ -92,7 +92,8 @@ question agent, or with `--answerer qa` of the one-shot cited Q&A. The rules
 read the tender, so only the answering changes between runs. An answer opens
 with a short verdict: yes, no, the value, or "non précisé" when the tender says
 nothing. It is right when the verdict fits the question's kind and holds every
-`must` term, folded as key values are. It is cited when it names a passage that
+`must` term, folded as key values are, with an AEV class's star dropped (`A*4`
+is `A4`: question scorer 2). It is cited when it names a passage that
 holds one of the question's evidence quotes and no passage that does not exist.
 A question passes when its answer is right and, unless the tender says nothing,
 cited. The pass rate comes with a 95% Wilson interval; the question agent's

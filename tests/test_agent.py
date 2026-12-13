@@ -12,6 +12,7 @@ from zelles.agent.loop import (
 )
 from zelles.agent.tools import ToolContext, ToolError, ToolRegistry
 from zelles.config import Settings
+from zelles.domain.spec import FIELD_CATALOG
 from zelles.llm.base import (
     AssistantTurn,
     LLMError,
@@ -326,3 +327,10 @@ async def test_prose_then_final_answer(sample_bytes: bytes, settings: Settings) 
 
     result = await Agent(FakeToolLLM(respond), ctx).run("Volets motorisés ?")
     assert (result.short, result.passages, result.usage.calls) == ("oui", ["c0010"], 2)
+
+
+def test_requirements_tool_tells_what_each_field_holds() -> None:
+    spec = next(s for s in ToolRegistry().specs() if s.name == "get_requirements")
+    assert all(field.value in spec.description for field in FIELD_CATALOG)
+    for note in ("shutters = roller shutters and every other sun protection", "CE marking"):
+        assert note in spec.description

@@ -109,6 +109,26 @@ class ProductInput(DocInput):
     product: ProductSpec
 
 
+# Fields that hold more than their name says (the extraction keeps these together),
+# so that a model reading them keeps only what a question asks.
+_FIELD_NOTES: dict[SpecField, str] = {
+    SpecField.SHUTTERS: "roller shutters and every other sun protection (blinds, BSO, louvres)",
+    SpecField.CERTIFICATIONS: (
+        "labels and certification marks (NF, CEKAL, Qualicoat), but also CE marking and "
+        "technical approvals (Avis Technique)"
+    ),
+    SpecField.STANDARDS: "standards and codes of practice (NF EN, NF DTU), never labels",
+}
+
+REQUIREMENTS_DESCRIPTION = (
+    "Extracted, cited requirements, optionally filtered by field or category. Fields: "
+    + ", ".join(field.value for field in FIELD_CATALOG)
+    + ". Some hold more than their name: "
+    + "; ".join(f"{field.value} = {note}" for field, note in _FIELD_NOTES.items())
+    + ". Read each value and its quote, and keep only what was asked."
+)
+
+
 # ------------------------------------------------------------------ implementations
 async def _list_documents(ctx: ToolContext, _: NoInput) -> Any:
     return await ctx.list_documents()
@@ -215,12 +235,7 @@ TOOLS: list[Tool[Any]] = [
         _search,
     ),
     Tool("read_passage", "Full text of one passage by id.", PassageInput, _read_passage),
-    Tool(
-        "get_requirements",
-        "Extracted, cited requirements, optionally filtered by field or category.",
-        RequirementsInput,
-        _requirements,
-    ),
+    Tool("get_requirements", REQUIREMENTS_DESCRIPTION, RequirementsInput, _requirements),
     Tool(
         "graph_find",
         "Find knowledge-graph nodes (sections, standards, requirements, topics) by text.",

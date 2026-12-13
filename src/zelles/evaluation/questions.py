@@ -14,8 +14,8 @@ right answer must contain, and the tender's own words that support it::
 ``kind`` is ``yes``, ``no``, ``value`` or ``absent`` (the tender does not say).
 An answer opens with a short verdict: "oui", "non", "non précisé", or the value.
 It is right when the verdict fits the kind and every ``must`` term appears in
-the answer, folded as the extraction scorer folds values (a nested list gives
-alternatives). It is cited when it names a passage that holds one of the
+the answer, folded as the extraction scorer folds values, with an AEV class's
+star dropped (``A*4`` = ``A4``; a nested list gives alternatives). It is cited when it names a passage that holds one of the
 evidence quotes and no passage that does not exist. A question passes when its
 answer is right and, unless the tender says nothing, cited: the share of
 questions that pass is the gate of the question agent.
@@ -48,7 +48,7 @@ if TYPE_CHECKING:
     from zelles.pipeline import Analysis
 
 QUESTIONS_FILE = "questions.json"
-SCORER_VERSION = "1"
+SCORER_VERSION = "2"
 
 Kind = Literal["yes", "no", "value", "absent"]
 
@@ -59,6 +59,8 @@ _ABSENT = re.compile(
 _YES = re.compile(r"^(?:oui|yes)\b")
 _NO = re.compile(r"^(?:non|no)\b")
 _PASSAGE = re.compile(r"\b(c\d{4})\b")
+# An AEV class is written A*4 or A4, E*7B or E7B, V*A2 or VA2: the star tells nothing.
+_AEV_STAR = re.compile(r"(?<=[AEVaev])\s*\*\s*(?=[A-Ca-c]?\d)")
 
 
 class Question(BaseModel):
@@ -128,13 +130,18 @@ def _first_line(text: str) -> str:
     return next((line for line in text.splitlines() if line.strip()), "")
 
 
+def fold_terms(text: str) -> str:
+    """Text as ``must`` terms are matched: folded like key values, AEV stars dropped."""
+    return comparable(_AEV_STAR.sub("", text))
+
+
 def missing_terms(question: Question, reply: Reply) -> list[str]:
     """The ``must`` terms the answer lacks (none of a term's alternatives is there)."""
-    said = comparable(f"{reply.short} {reply.text}")
+    said = fold_terms(f"{reply.short} {reply.text}")
     missing = []
     for term in question.must:
         options = [term] if isinstance(term, str) else term
-        if not any(comparable(option) in said for option in options):
+        if not any(fold_terms(option) in said for option in options):
             missing.append(" | ".join(options))
     return missing
 
@@ -421,11 +428,11 @@ async def check_questions(folder: Path, settings: Settings) -> tuple[int, list[K
                             detail=quote,
                         )
                     )
-            answer, quoted = comparable(question.answer), comparable(" ".join(question.evidence))
+            answer, quoted = fold_terms(question.answer), fold_terms(" ".join(question.evidence))
             for term in question.must:
                 options = [term] if isinstance(term, str) else term
                 wanted = " | ".join(options)
-                if question.answer and not any(comparable(o) in answer for o in options):
+                if question.answer and not any(fold_terms(o) in answer for o in options):
                     problems.append(
                         KeyProblem(
                             case=case,
@@ -435,7 +442,7 @@ async def check_questions(folder: Path, settings: Settings) -> tuple[int, list[K
                             detail=wanted,
                         )
                     )
-                if question.evidence and not any(comparable(o) in quoted for o in options):
+                if question.evidence and not any(fold_terms(o) in quoted for o in options):
                     problems.append(
                         KeyProblem(
                             case=case,
