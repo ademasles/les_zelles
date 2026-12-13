@@ -19,6 +19,7 @@ class _Cite(BaseModel):
 
 class _LLMAnswer(BaseModel):
     found: bool
+    short: str = ""
     answer: str
     citations: list[_Cite] = Field(default_factory=list)
 
@@ -26,6 +27,7 @@ class _LLMAnswer(BaseModel):
 class Answer(BaseModel):
     question: str
     answer: str
+    short: str = Field(default="", description="The bare answer: yes, no or the value.")
     found: bool
     citations: list[Citation] = Field(default_factory=list)
     passages: list[str] = Field(default_factory=list, description="Ids of the passages retrieved.")
@@ -64,6 +66,7 @@ async def answer_question(
     return Answer(
         question=question,
         answer=parsed.answer,
+        short=parsed.short,
         found=parsed.found,
         citations=citations,
         passages=[c.id for c in chunks],
