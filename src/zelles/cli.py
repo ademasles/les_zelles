@@ -189,14 +189,18 @@ def analyze(
         recap.write_bytes(recap_workbook(sheet, analysis.chunks, templates, dpgf=lines))
         console.print(f"Wrote {recap}")
     if output:
-        suffix = output.suffix.lower()
-        if suffix == ".json":
-            output.write_text(sheet.model_dump_json(indent=2))
-        elif suffix == ".csv":
-            output.write_text(to_csv(sheet), encoding="utf-8-sig")
-        else:
-            output.write_bytes(to_xlsx(sheet))
-        console.print(f"Wrote {output}")
+        _write_sheet(output, sheet)
+
+
+def _write_sheet(path: Path, sheet: SpecSheet) -> None:
+    suffix = path.suffix.lower()
+    if suffix == ".json":
+        path.write_text(sheet.model_dump_json(indent=2))
+    elif suffix == ".csv":
+        path.write_text(to_csv(sheet), encoding="utf-8-sig")
+    else:
+        path.write_bytes(to_xlsx(sheet))
+    console.print(f"Wrote {path}")
 
 
 def _estimate(file: Path, settings: Settings) -> None:
