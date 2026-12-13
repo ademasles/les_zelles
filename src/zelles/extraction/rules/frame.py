@@ -65,7 +65,8 @@ def _ral(match: re.Match[str]) -> str:
 def _chosen(match: re.Match[str]) -> str:
     """One wording for a colour left to a choice: 'teinte RAL suivant choix de l'architecte'
     -> 'RAL au choix de l'architecte'; a range it is chosen in is kept."""
-    ral = "RAL " if re.search(r"\bRAL\b", match.group(0)) else ""
+    # "teinte RAL ou autres selon le choix de ...": the RAL range is no more than an example
+    ral = "RAL " if re.search(r"\bRAL\b(?!\s+ou\s+autres?)", match.group(0)) else ""
     who = " ".join(match.group("who").split())
     within = " ".join((match.group("within") or "").split())
     return f"{ral}au choix {who}{' ' + within if within else ''}"
@@ -103,7 +104,7 @@ RULES: list[Rule] = [
         F.COLOR,
         re.compile(
             r"\b(?:teintes?|coloris|couleurs?)\b(?:\s+(?:des\s+)?(?:lames|profil[ée]s|toiles?))?"
-            r"\s*:?\s*(?:RAL\s+)?(?:(?:et|ou)\s+aspects?\s+)?(?:au|suivant|selon)\s+(?:le\s+)?choix\s+"
+            r"\s*:?\s*(?:RAL\s+)?(?:(?:et|ou)\s+(?:aspects?|autres?)\s+)?(?:au|suivant|selon)\s+(?:le\s+)?choix\s+"
             r"(?P<who>de\s+l['’]\s*architecte|du\s+ma[îi]tre\s+d['’]\s*(?:(?:œ|oe)uvre|ouvrage))"
             r"(?:\s+(?P<within>dans\s+la\s+gamme\s+[^.;,\n]{3,60}))?",
             _I,

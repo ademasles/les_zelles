@@ -1273,6 +1273,8 @@ def test_no_bare_radio_and_no_size_as_a_heading_kind() -> None:
             "au choix de l'architecte dans la gamme standard du fabricant",
         ),
         ("Coloris au choix du maître d'œuvre.", "au choix du maître d'œuvre"),
+        # the RAL range is only an example there
+        ("Teinte RAL ou autres selon le choix de l'architecte.", "au choix de l'architecte"),
     ],
 )
 def test_a_colour_left_to_the_architect_is_a_colour(text: str, colour: str) -> None:
