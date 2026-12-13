@@ -387,7 +387,8 @@ RULES: list[Rule] = [
         ),
         excludes=re.compile(
             r"volets?|\blames?\b|tabliers?|coffres?|quincaillerie|poignées?|paumelles?|"
-            r"\blot\s+peinture|\bpar\s+le\s+lot\b|charge\s+du\s+lot|murs?\b|plafonds?",
+            r"\blot\s+peinture|\bpar\s+le\s+lot\b|\bà\s+la\s+charge\b|charge\s+du\s+lot"
+            r"|murs?\b|plafonds?",
             _I,
         ),
     ),
