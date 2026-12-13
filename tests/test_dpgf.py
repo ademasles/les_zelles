@@ -126,7 +126,7 @@ def test_a_workbook_with_more_cells_than_a_dpgf_is_refused(
 
 
 def test_an_old_excel_workbook_reads_as_its_new_one_does() -> None:
-    old = (Path(__file__).parent / "data" / "dpgf.xls").read_bytes()  # DPGF's rows, as an .xls
+    old = (Path(__file__).parent / "fixtures" / "dpgf.xls").read_bytes()  # DPGF's rows, as an .xls
     assert read_dpgf(old, "DPGF.XLS") == read_dpgf(DPGF, "dpgf.xlsx")
 
 

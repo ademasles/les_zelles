@@ -72,7 +72,7 @@ def test_full_flow(client: TestClient, sample_bytes: bytes, sample_pdf: bytes) -
     )
     assert priced.status_code == 200
     assert "DPGF" in load_workbook(io.BytesIO(priced.content)).sheetnames
-    old = (Path(__file__).parent / "data" / "dpgf.xls").read_bytes()
+    old = (Path(__file__).parent / "fixtures" / "dpgf.xls").read_bytes()
     old_excel = client.post(
         f"/api/v1/documents/{doc_id}/recap.xlsx", files={"dpgf": ("dpgf.xls", old)}
     )
