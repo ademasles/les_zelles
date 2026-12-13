@@ -2,13 +2,14 @@
 
 import pytest
 
-from zelles.domain.documents import BBox, Chunk
+from zelles.domain.documents import BBox, Block, BlockKind, Chunk, ParsedDocument
 from zelles.domain.spec import SpecField
 from zelles.extraction.rules import extract_with_rules
+from zelles.ingest.chunking import chunk_document
 from zelles.ingest.cleaning import clean_text
 from zelles.ingest.furniture import is_toc_line, strip_furniture
 from zelles.ingest.outline import detect_heading
-from zelles.ingest.parsers import _blocks_from_lines, lines_from_chars
+from zelles.ingest.parsers import _blocks_from_lines, lines_from_chars, parse_document
 
 
 def test_word_hyphen_codes_and_symbol_bullets_are_kept() -> None:
@@ -325,6 +326,61 @@ def test_an_unnumbered_title_closes_with_its_numbered_article() -> None:
     ], paths
 
 
+def _heading(text: str, level: int) -> Block:
+    return Block(kind=BlockKind.HEADING, text=text, heading_level=level)
+
+
+def _paragraph(text: str) -> Block:
+    return Block(text=text)
+
+
+def test_a_title_the_next_heading_closes_keeps_its_text() -> None:
+    doc = ParsedDocument(
+        filename="cctp.pdf",
+        media_type="application/pdf",
+        blocks=[
+            _heading("3 MENUISERIES", 1),
+            _heading("3.1 Fenêtres", 2),
+            _paragraph("Ouvrants à la française."),
+            _heading("3.2 Sans objet", 2),
+            _heading("3.3 Portes", 2),
+            _paragraph("Portes vitrées."),
+            _heading("3.4 Les volets existants sont déposés", 2),
+        ],
+    )
+    chunks = [(c.section_path, c.text) for c in chunk_document(doc)]
+    assert chunks == [
+        (["3 MENUISERIES", "3.1 Fenêtres"], "3.1 Fenêtres\nOuvrants à la française."),
+        (["3 MENUISERIES", "3.2 Sans objet"], "3.2 Sans objet"),
+        (["3 MENUISERIES", "3.3 Portes"], "3.3 Portes\nPortes vitrées."),
+        (
+            ["3 MENUISERIES", "3.4 Les volets existants sont déposés"],
+            "3.4 Les volets existants sont déposés",
+        ),
+    ], chunks
+
+
+def test_contents_lines_and_lot_titles_get_no_chunk_of_their_own() -> None:
+    doc = ParsedDocument(
+        filename="cctp.pdf",
+        media_type="application/pdf",
+        blocks=[
+            _heading("LOT 04 - PLATRERIE", 0),
+            _heading("3.1 Fenêtres 4", 2),
+            _heading("3.2 Portes 6", 2),
+            _heading("LOT 05 - MENUISERIES", 0),
+            _heading("3.1 Fenêtres", 2),
+            _paragraph("Ouvrants à la française."),
+            _heading("3.2 Portes", 2),
+            _paragraph("Portes vitrées."),
+        ],
+    )
+    assert [c.text for c in chunk_document(doc)] == [
+        "3.1 Fenêtres\nOuvrants à la française.",
+        "3.2 Portes\nPortes vitrées.",
+    ]
+
+
 @pytest.mark.parametrize(
     "line",
     [
@@ -341,6 +397,24 @@ def test_titles_with_dashes_and_styled_headings_stay_headings() -> None:
     assert detect_heading("MENUISERIES EXTERIEURES - ALUMINIUM - GENERALITES") is not None
     assert detect_heading("3.2 Fenêtres - généralités") is not None
     assert detect_heading("REPERE - - A", style_level=2) is not None
+
+
+def test_the_rows_of_a_schedule_stay_in_the_text() -> None:
+    text = "\n".join(
+        [
+            "LOT 05 - MENUISERIES EXTERIEURES",
+            "",
+            "4 TABLEAU DES MENUISERIES",
+            "A01 RDC NORD BUREAU MEXT FENETRE 2 VANTAUX BA - 1.20 1.35 CLAIR / CLAIR - - -",
+            "A02 RDC SUD SALLE MEXT PORTE VITREE 1 VANTAIL BA IS 0.90 2.10 FEUILLETE - - -",
+            "B01 RDC SUD LOCAL MET PORTE PLEINE 1 VANTAIL BA - 0.90 2.10 - EI30 - -",
+        ]
+    )
+    chunks = chunk_document(parse_document(text.encode(), "cctp.txt")[0])
+    assert [c.section_path for c in chunks] == [
+        ["Lot 05 - MENUISERIES EXTERIEURES", "4 TABLEAU DES MENUISERIES"]
+    ]
+    assert all(mark in chunks[0].text for mark in ("A01", "A02", "B01"))
 
 
 @pytest.mark.parametrize(
