@@ -207,7 +207,9 @@ RULES: list[Rule] = [
         re.compile(
             r"\b(?:TECHNAL|SCH[ÜU]CO|REYNAERS|KAWNEER|WICONA|SAPA|K-?LINE|INSTALLUX|ALUK|K[ÖO]MMERLING|"
             r"REHAU|VEKA|PROFINE|DECEUNINCK|BIEBER|LORILLARD|MILLET|MINCO|TRYBA|JANNEAU|INTERNORM|JANSEN|"
-            r"FORSTER|SEPALUMIC|SOLEAL|LUMEAL|GALENE|WICLINE|WICSTYLE)\b(?:\s?\d{2,3}\s?[A-Z]{0,3}\b)?",
+            r"FORSTER|SEPALUMIC|SOLEAL|LUMEAL|GALENE|WICLINE|WICSTYLE)\b"
+            # a depth and a capital suffix ("65FP"), not the colour or the words after it
+            r"(?:\s?\d{2,3}(?:\s?(?!(?:RAL|OU|ET|DE|EN|AU)\b)(?-i:[A-Z]{1,3})\b)?)?",
             _I,
         ),
         0.65,

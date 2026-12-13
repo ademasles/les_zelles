@@ -727,6 +727,11 @@ def test_profile_makers_glazing_bars_and_traditional_profiles() -> None:
         "mouton et gueule de loup",
     ):
         assert want in profiles, (want, profiles)
+    # a range's name ends before its colour and the words after it
+    named = _values(
+        _extract("Châssis GALENE 65 RAL 9016.\n\nPortes WICLINE 75 ou similaire."), F.PROFILE_SYSTEM
+    )
+    assert {"GALENE 65", "WICLINE 75"} <= named and not {"GALENE 65 RAL", "WICLINE 75 ou"} & named
 
 
 def test_no_hardware_or_shutter_values_from_general_or_framing_sentences() -> None:
