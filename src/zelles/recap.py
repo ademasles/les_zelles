@@ -21,9 +21,8 @@ from typing import Literal
 from pydantic import BaseModel, Field, model_validator
 
 from zelles.domain.documents import Chunk
-from zelles.domain.dpgf import DpgfLine, link_lines
+from zelles.domain.dpgf import DpgfLine, check_sizes, link_lines
 from zelles.domain.items import ItemBook, ItemKind, ItemSize, JoineryItem, build_items
-from zelles.domain.sizes import base_size
 from zelles.domain.spec import FIELD_CATALOG, Category, Requirement, SpecField, SpecSheet
 from zelles.domain.topics import known_topics, topic_of
 from zelles.extraction.confidence import RuleRecord
@@ -369,9 +368,9 @@ def draft_recap(
         column = _column(item.name, values, template, item.kind, held)
         column.group, column.kind, column.lines = item.group, item.kind, lines
         column.codes = list(dict.fromkeys([*item.codes, *(m for ln in lines for m in ln.marks)]))
-        given = {base_size(size) for ln in lines for size in ln.dimensions}
         column.sizes = [
-            RecapSize(**size.model_dump(), dpgf=_given(size, given)) for size in item.sizes
+            RecapSize(**size.model_dump(), dpgf=dpgf)
+            for size, dpgf in check_sizes(item.sizes, lines)
         ]
         columns.append(column)
     return Recap(
@@ -632,17 +631,6 @@ def _to_check(ws: object, offered: list[tuple[str, str, RecapValue, list[str]]])
             [_safe(title), _safe(label), _safe(v.value), v.page,
              "yes" if v.inherited else "", _safe(v.quote), _safe(v.check or ""), _safe(on)]
         )  # fmt: skip
-
-
-def _given(size: ItemSize, given: Collection[str]) -> bool | None:
-    """Whether the item's DPGF lines give a size.
-
-    None when they give no size to compare with, or when the size is a part's or a limit,
-    which a DPGF need not give.
-    """
-    if base_size(size.size) in given:
-        return True
-    return None if not given or size.note else False
 
 
 def _sized(size: ItemSize) -> str:

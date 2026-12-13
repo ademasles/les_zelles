@@ -4,8 +4,8 @@ A case whose folder holds the tender's DPGF (``dpgf.xlsx``) is scored on sizes t
 the DPGF lines are linked to the item book as the recap links them, and each size the
 CCTP gives an item counts as agreed when a DPGF line of that item gives the same (a
 sloped bay's width and first height). Only the item's own sizes count, not its parts'
-or a limit. A DPGF that cannot be read is counted as such, and the case keeps its other
-scores.
+or a limit, but a part the DPGF prices apart is the item's own. A DPGF that cannot be
+read is counted as such, and the case keeps its other scores.
 """
 
 from __future__ import annotations
@@ -14,8 +14,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from zelles.domain.documents import Chunk
-from zelles.domain.dpgf import link_lines
-from zelles.domain.sizes import base_size
+from zelles.domain.dpgf import check_sizes, link_lines
 from zelles.domain.spec import SpecSheet
 from zelles.evaluation.harness import SizeCounts
 from zelles.ingest.dpgf import read_dpgf
@@ -41,12 +40,12 @@ def case_sizes(dpgf: Path, sheet: SpecSheet, chunks: Sequence[Chunk]) -> SizeCou
         return counts
     links = link_lines(book, dpgf_lines)
     for item, lines in zip(book.items, links.by_item, strict=True):
-        sizes = [base_size(s.size) for s in item.sizes if not s.note]  # the item's own
-        given = {base_size(size) for line in lines for size in line.dimensions}
-        counts.sized += bool(sizes)
-        counts.priced += bool(given)
-        if sizes and given:
+        own = [dpgf for size, dpgf in check_sizes(item.sizes, lines) if not size.note]
+        given = any(line.dimensions for line in lines)
+        counts.sized += bool(own)
+        counts.priced += given
+        if own and given:
             counts.both += 1
-            counts.checked += len(sizes)
-            counts.agreed += sum(size in given for size in sizes)
+            counts.checked += len(own)
+            counts.agreed += sum(dpgf is True for dpgf in own)
     return counts

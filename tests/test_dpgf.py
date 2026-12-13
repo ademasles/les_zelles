@@ -9,8 +9,9 @@ import zipfile
 import pytest
 from openpyxl import Workbook, load_workbook
 
-from zelles.domain.dpgf import DpgfLine, article_number, link_lines, marks_in
+from zelles.domain.dpgf import DpgfLine, article_number, check_sizes, link_lines, marks_in
 from zelles.domain.items import ItemSize
+from zelles.domain.sizes import sizes_in
 from zelles.ingest.dpgf import read_dpgf
 from zelles.recap import draft_recap, recap_to_xlsx
 
@@ -215,6 +216,43 @@ def test_each_cctp_size_says_whether_the_item_s_dpgf_lines_give_it() -> None:
     assert ("500 x 1350 (part)", 3) in [(r[2], r[3]) for r in sources]
     # without a DPGF, sizes are only shown
     assert [s.dpgf for s in draft_recap(book, filename=name).columns[1].sizes] == [None] * 4
+
+
+def test_a_part_the_dpgf_prices_apart_is_the_item_s_own() -> None:
+    whole = (
+        "Ensemble de 2600 x 2200 composé d'une porte de 1000 x 2200 et d'un fixe de 1600 x 2200."
+    )
+    sizes = [
+        ItemSize(size="2600 x 2200", quote=whole),
+        ItemSize(size="1000 x 2200", quote=whole, note="part"),
+        ItemSize(size="1600 x 2200", quote=whole, note="part"),
+        ItemSize(size="900 x 2040", quote="Passage libre au moins 900 x 2040.", note="minimum"),
+    ]
+
+    def checked(*designations: str) -> list[tuple[str, str | None, bool | None]]:
+        lines = [
+            DpgfLine(sheet="DPGF", row=row, designation=d, dimensions=tuple(sizes_in(d)))
+            for row, d in enumerate(designations, start=5)
+        ]
+        return [(s.size, s.note, dpgf) for s, dpgf in check_sizes(sizes, lines)]
+
+    # a line that repeats the CCTP's sentence leaves the parts parts
+    assert checked("Ensemble E1 2600 x 2200 dont porte 1000 x 2200 et fixe 1600 x 2200") == [
+        ("2600 x 2200", None, True),
+        ("1000 x 2200", "part", True),
+        ("1600 x 2200", "part", True),
+        ("900 x 2040", "minimum", None),
+    ]
+    # a line of its own prices the door apart: its size is the item's own
+    assert checked("Ensemble E1 2600 x 2200", "Porte E1a 1000 x 2200") == [
+        ("2600 x 2200", None, True),
+        ("1000 x 2200", None, True),
+        ("1600 x 2200", "part", None),  # a DPGF need not give a part's size
+        ("900 x 2040", "minimum", None),
+    ]
+    # only the item's own size can differ, and nothing is checked against no size
+    assert [dpgf for _, _, dpgf in checked("Ensemble E1 2400 x 2200")] == [False, None, None, None]
+    assert [dpgf for _, _, dpgf in checked("Ensemble E1")] == [None] * 4
 
 
 def test_a_recap_whose_items_have_no_size_has_no_size_row() -> None:
