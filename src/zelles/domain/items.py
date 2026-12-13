@@ -296,6 +296,11 @@ class ItemValue(BaseModel):
     inherited: bool = Field(
         default=False, description="Read in a general clause, not under the item's own heading."
     )
+    label: str | None = Field(
+        default=None,
+        description="What the value is for on this item, as the lines that bind it say: a"
+        " window's 'Fenêtres' of a class the list gives windows and doors alike.",
+    )
 
 
 class ItemSize(BaseModel, frozen=True):
@@ -1088,7 +1093,10 @@ def _inherit(
     for req, depth in bound:
         if req.field in _CLASSES and depth < nearest[req.field]:
             continue  # a nearer heading states this class or material
-        into.setdefault(req.field, []).append(ItemValue(requirement=req, inherited=True))
+        label = _label_on(req, kinds, named_apart.get(req.field, set()))
+        into.setdefault(req.field, []).append(
+            ItemValue(requirement=req, inherited=True, label=label)
+        )
 
 
 def _joinery_kinds(item: JoineryItem, openings: set[str], *, fire: bool) -> set[str]:
@@ -1113,7 +1121,7 @@ def _apart(general: list[Requirement]) -> dict[SpecField, set[str]]:
     beside the windows, the fire-rated doors beside the doors."""
     apart: dict[SpecField, set[str]] = {}
     for req in general:
-        for named, _ in line_kinds(req):
+        for _, named, _ in line_kinds(req):
             apart.setdefault(req.field, set()).update(named & {"french_window", "fire_door"})
     return apart
 
@@ -1124,7 +1132,18 @@ def _label_fits(req: Requirement, kinds: set[str], apart: set[str]) -> bool:
     French window's and "- Portes : …" no fire-rated door's when another line of the
     field names them apart."""
     lines = line_kinds(req)
-    return not kinds or not lines or any(_fits_line(n, o, kinds, apart) for n, o in lines)
+    return not kinds or not lines or any(_fits_line(n, o, kinds, apart) for _, n, o in lines)
+
+
+def _label_on(req: Requirement, kinds: set[str], apart: set[str]) -> str | None:
+    """The labels of the lines that bind a value to an item of these kinds: a window shows
+    "Fenêtres", not the doors' lines that give the same class. None leaves the recap to
+    show every line's."""
+    lines = line_kinds(req)
+    if not kinds or not lines:
+        return None
+    fitting = [label for label, n, o in lines if _fits_line(n, o, kinds, apart)]
+    return ", ".join(dict.fromkeys(fitting)) or None
 
 
 def _fits_line(named: set[str], left: set[str], kinds: set[str], apart: set[str]) -> bool:

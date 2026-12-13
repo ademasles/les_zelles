@@ -243,8 +243,10 @@ def _value(
     inherited: bool = False,
     check: Mapping[str, RuleRecord] | None = None,
     where: str | None = None,
+    label: str | None = None,
 ) -> RecapValue:
-    """A recap line; ``where`` is where its article says it applies, if it is held for that."""
+    """A recap line; ``where`` is where its article says it applies, if it is held for
+    that, and ``label`` what it is for on its item."""
     citation = req.citation
     record = check.get(req.rule) if check and req.rule else None
     why = [f"its article applies to: {where}" if where else "", record.note() if record else ""]
@@ -255,7 +257,7 @@ def _value(
         page=citation.page if citation else None,
         inherited=inherited,
         quote=citation.quote if citation else "",
-        label=label_of(req),
+        label=label or label_of(req),
         chunk_id=citation.chunk_id if citation else None,
         check="; ".join(w for w in why if w) or None,
     )
@@ -295,7 +297,7 @@ def _distinct(values: list[RecapValue]) -> list[RecapValue]:
 
 def _item_values(item: JoineryItem) -> dict[SpecField, list[RecapValue]]:
     return {
-        field: [_value(v.requirement, inherited=v.inherited) for v in values]
+        field: [_value(v.requirement, inherited=v.inherited, label=v.label) for v in values]
         for field, values in item.values.items()
     }
 
@@ -379,7 +381,15 @@ def draft_recap(
     }
     item_held = [
         {
-            f: [_value(v.requirement, inherited=v.inherited, check=check) for v in held]
+            f: [
+                _value(
+                    v.requirement,
+                    inherited=v.inherited,
+                    check=check,
+                    label=v.label,
+                )
+                for v in held
+            ]
             for f, held in item.held.items()
         }
         for item in book.items

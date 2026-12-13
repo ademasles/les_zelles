@@ -92,11 +92,11 @@ def label(req: Requirement) -> str | None:
     return ", ".join(dict.fromkeys(q.label for q in said if q is not None))
 
 
-def line_kinds(req: Requirement) -> list[tuple[set[str], set[str]]]:
-    """Per line that states the value, the kinds of joinery it is for and those it leaves
-    out ("menuiseries hors portes" names none and leaves the doors out). Empty when a line
-    names no kind, as the value is then for every kind."""
-    kinds: list[tuple[set[str], set[str]]] = []
+def line_kinds(req: Requirement) -> list[tuple[str, set[str], set[str]]]:
+    """Per line that states the value, its label, the kinds of joinery it is for and those
+    it leaves out ("menuiseries hors portes" names none and leaves the doors out). Empty
+    when a line names no kind, as the value is then for every kind."""
+    kinds: list[tuple[str, set[str], set[str]]] = []
     for said in qualifiers(req):
         if said is None or not said.binds:
             return []
@@ -107,7 +107,7 @@ def line_kinds(req: Requirement) -> list[tuple[set[str], set[str]]]:
             named, left = kinds_named(said.label), set()
         if not (named or left):
             return []
-        kinds.append((named, left))
+        kinds.append((said.label, named, left))
     return kinds
 
 

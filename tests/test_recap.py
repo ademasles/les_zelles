@@ -474,3 +474,25 @@ def test_a_line_says_what_its_value_is_for_as_the_cctp_lists_it() -> None:
         "↑ Uw ≤ 1,7 W/m2.K (menuiseries hors portes)",
         "↑ Uw ≤ 2,1 W/m2.K (portes d'accès)",
     ]
+
+
+def test_an_item_shows_the_labels_of_the_lines_that_bind_it() -> None:
+    cctp = (
+        "# 7 Menuiseries\n\n"
+        "## 7.1 Dispositions communes\n\n"
+        "- Fenêtres : classement A*4 - E*9A - V*A2\n\n"
+        "- Portes : classement A*4 - E*9A - V*A2\n\n"
+        "## 7.2 Fenêtres F8\n\nFenêtres en aluminium.\n\n"
+        "## 7.3 Porte d'accès P8\n\nPorte d'accès en aluminium.\n"
+    )
+    document, _ = parse_document(cctp.encode(), "cctp.md")
+    chunks = chunk_document(document)
+    sheet = SpecSheet(
+        document_id="d", filename="cctp.md", model="rules", requirements=extract_with_rules(chunks)
+    )
+    recap = draft_recap(build_items(sheet, chunks), filename="cctp.md")
+    titles = [c.title for c in recap.columns]
+    window, door = titles.index("7.2 Fenêtres F8"), titles.index("7.3 Porte d'accès P8")
+    assert _cell(recap, window, "AEV classification") == ["↑ A*4 E*9A V*A2 (Fenêtres)"]
+    assert _cell(recap, door, "AEV classification") == ["↑ A*4 E*9A V*A2 (Portes)"]
+    assert _cell(recap, 0, "AEV classification") == ["A*4 E*9A V*A2 (Fenêtres, Portes)"]

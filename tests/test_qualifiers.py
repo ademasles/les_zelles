@@ -25,35 +25,35 @@ def _req(field: SpecField, value: str, quote: str, *also: str) -> Requirement:
             "Uw ≤ 1,7 W/m2.K",
             "- menuiseries hors portes : Uw ≤ 1,7 W/m2.K",
             Qualifier("menuiseries hors portes", binds=True),
-            [(set(), {"door"})],
+            [("menuiseries hors portes", set(), {"door"})],
         ),
         (
             F.UW,
             "Uw ≤ 2,1 W/m2.K",
             "- portes d'accès : Uw ≤ 2,1 W/m2.K",
             Qualifier("portes d'accès", binds=True),
-            [({"door"}, set())],
+            [("portes d'accès", {"door"}, set())],
         ),
         (
             F.AEV,
             "A*4 E*9A V*A2",
             "- Fenêtres Uw ≤ 1,5 W/m2.K, classement A*4 - E*9A - V*A2",
             Qualifier("Fenêtres", binds=True),
-            [({"window"}, set())],
+            [("Fenêtres", {"window"}, set())],
         ),
         (
             F.AEV,
             "A*4 E*7A V*A2",
             "• Portes-fenêtres : classement A*4 - E*7A - V*A2",
             Qualifier("Portes-fenêtres", binds=True),
-            [({"french_window"}, set())],
+            [("Portes-fenêtres", {"french_window"}, set())],
         ),
         (
             F.UW,
             "Uw ≤ 1,8 W/m2.K",
             "- Portes pare-flamme ou coupe-feu Uw ≤ 1,8 W/m2.K, classement A*4",
             Qualifier("Portes pare-flamme ou coupe-feu", binds=True),
-            [({"fire_door"}, set())],
+            [("Portes pare-flamme ou coupe-feu", {"fire_door"}, set())],
         ),
         (
             F.SAFETY_GLAZING,
@@ -97,7 +97,7 @@ def test_a_value_says_what_it_is_for_as_its_line_does(
     value: str,
     quote: str,
     said: Qualifier | None,
-    kinds: list[tuple[set[str], set[str]]],
+    kinds: list[tuple[str, set[str], set[str]]],
 ) -> None:
     req = _req(field, value, quote)
     assert qualifiers(req) == [said]
@@ -112,7 +112,7 @@ def test_a_value_two_lines_give_is_for_both_kinds() -> None:
         "- Portes : classement A*4 - E*9A - V*A2",
     )
     assert label(req) == "Fenêtres, Portes"
-    assert line_kinds(req) == [({"window"}, set()), ({"door"}, set())]
+    assert line_kinds(req) == [("Fenêtres", {"window"}, set()), ("Portes", {"door"}, set())]
     # a line that names no kind makes the value everyone's: no label, no binding
     req.also_quoted.append("Toutes les menuiseries : classement A*4 E*9A V*A2.")
     assert label(req) is None
