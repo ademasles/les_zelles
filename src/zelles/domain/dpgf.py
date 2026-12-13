@@ -6,7 +6,9 @@ plans and their sizes. A line belongs to the CCTP article whose number it repeat
 "07.4.1" or "7,4,1" for article 7.4.1, or to a sub-line of one ("7.4.1.2"). When the
 DPGF numbers its own way, a mark the item also has ("ME02") links them, or failing
 that the words of the item's heading ("Châssis fixes" for "Châssis fixe 1200 x 2000",
-"OF 2 vtx" for "Ouvrants à la française deux vantaux") or a model its text names.
+"OF 2 vtx" for "Ouvrants à la française deux vantaux") or a model its text names. A
+word fewer items name weighs more, and a composed frame takes a window's line or a
+door's.
 
 A number is not taken on trust: a DPGF may number its own way with figures that look
 like the CCTP's, or skip one and shift the lines after it. A line whose words say it is
@@ -170,6 +172,11 @@ _SHORT_FORMS = (
 # "OF" and "OB" open windows: a line that names them and no door prices a window.
 _WINDOW_FORM = re.compile(r"\b(?:OF|OB)\b")
 _DOOR = re.compile(r"\bportes?\b(?![- ]fen)", re.IGNORECASE)
+# A composed frame, fixed lights and leaves or a door in one frame ("Châssis composé fixe
+# avec ouvrant ou porte"): a line may price it as a window or as a door.
+_COMPOSED = re.compile(r"\bcompos[ée]e?s?\b", re.IGNORECASE)
+_WINDOW_NOUN = re.compile(r"\bch[âa]ssis\b|\bfen[êe]tres?\b|\bbaies?\b", re.IGNORECASE)
+_EITHER = frozenset({ItemKind.WINDOW, ItemKind.DOOR})
 # A name run on to the figures after it: "VENTALIS1000 x 1500".
 _GLUED = re.compile(r"([^\W\d_]{4,})(?=\d)")
 _LEAF_COUNT = re.compile(
@@ -189,7 +196,8 @@ _MODEL_NAME = re.compile(
 class _Score(NamedTuple):
     """How well a line names an item: the share of the item's heading words it names (all
     of them when it names the item's model), how well the item's words and the line's
-    words that name any item match both ways, and how many words it names."""
+    words that name any item match both ways, each word weighing less the more items
+    name it, and how many words it names."""
 
     share: float
     fit: float
@@ -201,11 +209,13 @@ _NONE = _Score(0.0, 0.0, 0)
 
 class _Named(NamedTuple):
     """What names an item to a DPGF line: its distinctive heading words, the models only
-    its own text names, and the number of leaves its heading gives."""
+    its own text names, the number of leaves its heading gives, and whether it is a
+    composed frame that a window's or a door's line may price."""
 
     head: set[str]
     models: set[str]
     leaves: int | None
+    composed: bool = False
 
 
 def check_sizes(
@@ -253,9 +263,21 @@ def _named(items: list[JoineryItem]) -> list[_Named]:
     once = Counter(w for found in models for w in found)
     headed = set().union(*heads)
     return [
-        _Named(head, {w for w in found if once[w] == 1 and w not in headed}, _leaves(item.name))
+        _Named(
+            head,
+            {w for w in found if once[w] == 1 and w not in headed},
+            _leaves(item.name),
+            _composed(item),
+        )
         for item, head, found in zip(items, heads, models, strict=True)
     ]
+
+
+def _composed(item: JoineryItem) -> bool:
+    name = item.name
+    return item.kind in _EITHER and bool(
+        _COMPOSED.search(name) or (_DOOR.search(name) and _WINDOW_NOUN.search(name))
+    )
 
 
 def _models(item: JoineryItem) -> set[str]:
@@ -327,9 +349,17 @@ def _word_scores(items: list[JoineryItem], named: list[_Named], line: DpgfLine) 
     leaves = _leaves(_spelt(line.designation)) or _leaves(_spelt(line.heading or ""))
     # the line's words that name some item: those another item names count against one
     naming = {w for w in words if any(_near(h, w) for n in named for h in (*n.head, *n.models))}
+    weights: dict[str, float] = {}
+
+    def weight(word: str) -> float:
+        """A word fewer items name weighs more: "composé" beside "française" or "deux"."""
+        if word not in weights:
+            items_naming = sum(any(_near(word, h) for h in (*n.head, *n.models)) for n in named)
+            weights[word] = 1 / max(1, items_naming)
+        return weights[word]
 
     def score(item: JoineryItem, names: _Named) -> _Score:
-        if kind is not None and kind is not item.kind:
+        if kind is not None and kind is not item.kind and not (names.composed and kind in _EITHER):
             return _NONE
         if gate and not names_gate(item.name):
             return _NONE  # a gate's line is no door's or window's
@@ -346,8 +376,10 @@ def _word_scores(items: list[JoineryItem], named: list[_Named], line: DpgfLine) 
             return _NONE
         said = len(heads) + bool(model)
         mine = model | {w for w in naming if any(_near(h, w) for h in names.head)}
-        recall = said / (len(names.head) + bool(model))
-        precision = len(mine) / len(naming)
+        recall = (sum(map(weight, heads)) + bool(model)) / (
+            sum(map(weight, names.head)) + bool(model)
+        )
+        precision = sum(map(weight, mine)) / sum(map(weight, naming))
         fit = 2 * precision * recall / (precision + recall)
         return _Score(1.0 if model else len(heads) / len(names.head), fit, said)
 

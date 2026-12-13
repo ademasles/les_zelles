@@ -624,3 +624,34 @@ def test_a_word_link_reads_a_model_run_on_to_its_size() -> None:
     lines = [DpgfLine(sheet="s", row=2, number=None, designation="Stores VENTALIS1000 x 1500")]
     links = link_lines(book, lines)
     assert [[ln.row for ln in item] for item in links.by_item] == [[], [2]]
+
+
+def test_a_word_link_weighs_rare_words_and_reads_a_composed_frame() -> None:
+    from zelles.domain.items import ItemBook, ItemKind, JoineryItem
+
+    book = ItemBook(
+        items=[
+            JoineryItem(
+                name="1.0051 Fenêtres ouvrant à la française deux vantaux", kind=ItemKind.WINDOW
+            ),
+            JoineryItem(
+                name="1.0052 Fenêtres ouvrant à la française un vantail", kind=ItemKind.WINDOW
+            ),
+            # a door by its heading, though most of it is glazed
+            JoineryItem(
+                name="1.0053 Châssis composé fixe avec ouvrant ou porte", kind=ItemKind.DOOR
+            ),
+            JoineryItem(name="1.0054 Porte de service deux vantaux", kind=ItemKind.DOOR),
+        ]
+    )
+
+    def line(row: int, text: str) -> DpgfLine:
+        return DpgfLine(sheet="s", row=row, number=None, designation=text)
+
+    lines = [
+        line(2, "OF 2 vantaux 1200 x 1350"),
+        # "composé" names one item; "française" and "deux" name two each
+        line(3, "Compo OF 2 vantaux fixe latéraux 2450 x 2250"),
+    ]
+    links = link_lines(book, lines)
+    assert [[ln.row for ln in item] for item in links.by_item] == [[2], [], [3], []]
