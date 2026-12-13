@@ -402,6 +402,23 @@ def test_frame_material_is_not_the_material_of_a_part() -> None:
         assert _values(_extract(text), F.FRAME_MATERIAL), text
 
 
+def test_no_value_from_a_standard_s_title_in_a_run_on_list() -> None:
+    listed = _extract(
+        "Documents de référence : NF DTU 36.5 (P20-201) de 2010 : Mise en œuvre des fenêtres "
+        "et portes extérieures NF DTU 36.5 (annexe) de 2012 : Fenêtres en rénovation sur "
+        "dormant existant NF DTU 39 (P78-201) de 2006 : Travaux de vitrerie"
+    )
+    assert not _values(listed, F.INSTALLATION)
+    fitting = _extract("Les fenêtres seront posées en rénovation sur dormant existant.")
+    assert _values(fitting, F.INSTALLATION)
+    # a requirement after the standards it follows is still read
+    glass = _extract(
+        "Les vitrages seront conformes aux normes NF EN 12150 et NF EN 14449 : "
+        "verre feuilleté 44.2 en allège."
+    )
+    assert _values(glass, F.SAFETY_GLAZING)
+
+
 def test_opaque_wall_is_no_glazing() -> None:
     assert not _values(
         _extract("Remplissage du châssis par une paroi opaque sous le vitrage."), F.GLAZING_TYPE

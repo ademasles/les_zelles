@@ -63,6 +63,20 @@ _DESCRIPTIVE = frozenset(
         F.INSTALLATION,
     }
 )
+# A standard's reference, and a value inside the title that follows it when a list of
+# standards is read as one run-on sentence: "… NF DTU 36.5 (P20-201) de 2010 : Mise en
+# œuvre … NF DTU 39 : Travaux de vitrerie". Two references in the window make it a list;
+# a title starts with a capital, a requirement after a colon seldom does.
+_STANDARD_REF = re.compile(
+    r"(?:\bD\.?\s?T\.?\s?U\.?|\b(?:NF|XP|FD)(?:\s?(?:EN|ISO|DTU|[A-Z]))?|\bEN|\bISO)\s?\d[\d.\-/]*",
+    _I,
+)
+_IN_LISTED_TITLE = re.compile(
+    rf"(?:{_STANDARD_REF.pattern})(?:\s*\([^)]{{0,30}}\))?[^.;:\n]{{0,40}}:\s*"
+    r"(?-i:[A-ZÀ-Ý])[^:;\n]{0,80}$",
+    _I,
+)
+_TITLE_WINDOW = 200  # characters looked at for a listed standard's title
 # A list of documents to hand over names products without requiring them.
 _DOCUMENT_LIST = re.compile(
     r"fiches?\s+techniques|documents?\s+à\s+fournir|plans?\s+de\s+repérage|\bDOE\b|notices?\s+d|"
@@ -203,6 +217,13 @@ def _keep(
     line = body[line_start : line_end if line_end >= 0 else len(body)]
     if rule.field in _DESCRIPTIVE and _CONTENTS_LINE.search(line):
         return False
+    window = body[max(0, match.start() - _TITLE_WINDOW) : match.start()]
+    if (
+        rule.field in _DESCRIPTIVE
+        and _IN_LISTED_TITLE.search(window)
+        and len(_STANDARD_REF.findall(window)) > 1
+    ):
+        return False  # a standard's title in a list, not a requirement
     if rule.field in _DESCRIPTIVE and (
         _REFERENCE_ITEM.search(sentence)
         or _DOCUMENT_LIST.search(sentence)
