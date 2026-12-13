@@ -203,6 +203,19 @@ RULES: list[Rule] = [
         heading_only=True,
         normalize=lambda m: _MATERIAL_NAMES[m.group(1).lower()],
     ),
+    Rule(  # the frame by its own name: "cadre en acier", "cadre métallique (acier ou alu)"
+        F.FRAME_MATERIAL,
+        re.compile(
+            r"(?<![\w-])cadres?\s+(?:en\s+)?(alu(?:minium)?|acier|bois|pvc)\b"
+            r"|(?<![\w-])cadres?\s+m[ée]talliques?\s*\(\s*((?:acier|alu|inox)[^()]{0,40})\)",
+            _I,
+        ),
+        0.6,
+        before_excludes=_PART_BEFORE,
+        normalize=lambda m: (
+            _MATERIAL_NAMES[m.group(1).lower()] if m.group(1) else m.group(2).strip().capitalize()
+        ),
+    ),
     Rule(
         F.OPENING_TYPE,
         re.compile(

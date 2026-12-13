@@ -1695,3 +1695,11 @@ def test_a_list_of_timber_standards_names_no_frame_material() -> None:
     ):
         assert not _values(_extract(standard), F.FRAME_MATERIAL), standard
     assert _values(_extract("Menuiseries en bois massif de pin."), F.FRAME_MATERIAL) == {"Bois"}
+
+
+def test_a_frame_named_by_its_own_name_gives_its_material() -> None:
+    steel = "Fenêtre de toit : cadre en acier avec meneau central, ouverture par projection."
+    assert _values(_extract(steel), F.FRAME_MATERIAL) == {"Acier"}
+    either = "Un cadre métallique (acier galvanisé ou aluminium) avec vitrage coupe-feu."
+    assert _values(_extract(either), F.FRAME_MATERIAL) == {"Acier galvanisé ou aluminium"}
+    assert not _values(_extract("Pré-cadre en acier galvanisé scellé."), F.FRAME_MATERIAL)
