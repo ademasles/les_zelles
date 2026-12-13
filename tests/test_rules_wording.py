@@ -1703,3 +1703,11 @@ def test_a_frame_named_by_its_own_name_gives_its_material() -> None:
     either = "Un cadre métallique (acier galvanisé ou aluminium) avec vitrage coupe-feu."
     assert _values(_extract(either), F.FRAME_MATERIAL) == {"Acier galvanisé ou aluminium"}
     assert not _values(_extract("Pré-cadre en acier galvanisé scellé."), F.FRAME_MATERIAL)
+
+
+def test_fire_resisting_glass_is_a_glazing_type() -> None:
+    fire = "Châssis fixe en acier avec vitrage coupe-feu EI 30, posé en applique."
+    assert _values(_extract(fire), F.GLAZING_TYPE) == {"vitrage coupe-feu EI 30"}
+    assert _values(_extract("Un cadre en acier avec vitrage feu."), F.GLAZING_TYPE) == {
+        "vitrage feu"
+    }

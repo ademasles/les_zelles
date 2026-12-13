@@ -140,6 +140,15 @@ RULES: list[Rule] = [
         excludes=_SAFETY_GLASS,
         before_excludes=_DEVICE_LEADS,
     ),
+    Rule(  # fire-resisting glass: "vitrage coupe-feu EI 30", "vitrage pare-flammes E 30"
+        F.GLAZING_TYPE,
+        re.compile(
+            r"\bvitrages?\s+(?:coupe-?\s?feu|pare-?\s?flammes?|feu|anti-?\s?feu)\b"
+            r"(?:\s+(?:EI|EW|E)\s?\d{2,3}\b)?",
+            _I,
+        ),
+        0.65,
+    ),
     Rule(
         F.SPACER,
         re.compile(r"\bintercalaires?\s+[^.;,\n)]{2,40}|\bwarm[- ]edge\b|\bbord chaud\b", _I),
