@@ -1206,6 +1206,7 @@ def _inherit(
     openings = set() if item.kind is ItemKind.SHUTTER else _openings(f"{item.name}\n{text}")
     sun = _sun_kinds(f"{item.name}\n{text}") - {"grille"}  # its own sun protection, if named
     own = item.own_fields()
+    finishes = {_finish_kind(r.value) for r in item.own(F.FINISH)}
     fire = F.FIRE_RATING in own or names_fire(f"{item.name}\n{text}")
     kinds = set() if gate else _joinery_kinds(item, openings, fire=fire)
     named_apart = _apart(general)
@@ -1224,7 +1225,9 @@ def _inherit(
             and field not in _CLASSES
             and field not in _OWN_ONLY
         )
-        if field in TENDER_WIDE or (field in own and not adds):
+        # its own paint does not say what wood it is: "chêne" still binds it
+        stated = field in own and (field != F.FINISH or _finish_kind(req.value) in finishes)
+        if field in TENDER_WIDE or (stated and not adds):
             continue
         if not _fits(
             item.kind,
@@ -1304,6 +1307,19 @@ _WOOD_LOOK = re.compile(
     r"plax|\bfilms?\b|\bd[ée]cors?\b|\baspects?\b|\bimitations?\b|\bton\s+bois\b|\bfa[çc]on\b",
     _I,
 )
+
+
+# A finish that says how the frame is coated or looks, not what wood it is.
+_COATED = re.compile(
+    r"lasur|peint|vern|laqu|huil|saturat|finition|teint|poudre|anodis|traitement|plax"
+    r"|\bfilms?\b|aspect|d[ée]cor|imitation",
+    _I,
+)
+
+
+def _finish_kind(value: str) -> str:
+    """A finish names the wood ("chêne", "bois exotique") or how the frame is coated."""
+    return "wood" if _WOOD.search(value) and not _COATED.search(value) else "coat"
 
 
 def _wood_only(req: Requirement) -> bool:

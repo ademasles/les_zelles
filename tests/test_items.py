@@ -624,6 +624,19 @@ def test_a_parent_s_opening_type_adds_nothing_to_a_child_that_says_how_it_opens(
     assert [(v.requirement.value, v.inherited) for v in frame] == [("châssis composés", True)]
 
 
+def test_an_item_s_own_paint_keeps_its_chapter_s_wood() -> None:
+    items = _items(
+        "# 3 Menuiseries bois\n\n"
+        "## 3.1 Généralités\n\n"
+        "Les menuiseries seront en bois de chêne, finition lasurée incolore.\n\n"
+        "## 3.2 Fenêtres de la salle\n\n"
+        "Fenêtres en bois : application d'une couche de finition de peinture blanche.\n"
+    )
+    shown = _shown(items["3.2 Fenêtres de la salle"], F.FINISH)
+    assert "couche de finition de peinture blanche" in shown and "chêne" in shown, shown
+    assert not any("lasurée" in v for v in shown)  # its own paint replaces the stain
+
+
 def test_a_child_s_own_finish_replaces_its_parent_s() -> None:
     items = _items(
         "# 4 Menuiseries extérieures\n\n"
