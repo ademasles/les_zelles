@@ -237,6 +237,19 @@ RULES: list[Rule] = [
             _I,
         ),
     ),
+    Rule(  # fixed parts named by where they sit: "fixe en allège", "fixes latéraux"
+        F.OPENING_TYPE,
+        re.compile(
+            r"\b(?:parties?\s+|ch[âa]ssis\s+)?fixes?\s+(?:en\s+(?:allèges?|impostes?|soubassements?)"
+            r"|latéra(?:l|ux))\b|\b(?:allèges?|soubassements?)\s+(?:vitrée?s?\s+)?fixes?\b",
+            _I,
+        ),
+        0.6,
+        excludes=re.compile(
+            rf"\b(?:NF\s+)?(?:DTU|EN)\s?\d|\bdépose|\banciens?\b|\banciennes?\b|{_MAY}|{_WHERE}",
+            _I,
+        ),
+    ),
     Rule(  # "type … ou équivalent" names a profile only when the subject is a profile/window
         F.PROFILE_SYSTEM,
         re.compile(

@@ -1386,6 +1386,12 @@ def test_what_the_contractor_may_choose_is_no_opening_type() -> None:
     assert not _values(where, F.OPENING_TYPE)
 
 
+def test_fixed_parts_are_read_by_where_they_sit() -> None:
+    reqs = _extract("Châssis à la française avec fixe en allège et fixes latéraux.")
+    assert _values(reqs, F.OPENING_TYPE) == {"à la française", "fixe en allège", "fixes latéraux"}
+    assert "Allège vitrée fixe" in _values(_extract("Allège vitrée fixe."), F.OPENING_TYPE)
+
+
 def test_a_blind_s_arms_are_no_window_hardware() -> None:
     blind = _extract(
         "Bras articulés en aluminium laqué, toile acrylique.", "2.5 Store de la terrasse"
