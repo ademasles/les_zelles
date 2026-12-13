@@ -1685,3 +1685,9 @@ def test_a_marking_clause_names_no_safety_glass() -> None:
     marking = "Les vitrages feuilletés devront rester identifiables une fois posés."
     assert not _values(_extract(marking), F.SAFETY_GLAZING)
     assert _values(_extract("Vitrage feuilleté 44.2 sur les deux faces."), F.SAFETY_GLAZING)
+
+
+def test_a_list_of_timber_standards_names_no_frame_material() -> None:
+    for standard in ("- Bois lamellé-collé : NF EN 14080", "- Bois massif aboutés : EN 15497"):
+        assert not _values(_extract(standard), F.FRAME_MATERIAL), standard
+    assert _values(_extract("Menuiseries en bois massif de pin."), F.FRAME_MATERIAL) == {"Bois"}

@@ -169,6 +169,8 @@ RULES: list[Rule] = [
         F.FRAME_MATERIAL,
         re.compile(r"\bbois\s+(?:massif|exotique|résineux|lamellé[- ]collé|aboutés?)\b", _I),
         0.6,
+        # a list of timber standards names no frame: "NF EN 14080 Bois lamellé-collé"
+        excludes=re.compile(rf"{_STANDARD_TITLE.pattern}|\b(?:EN|ISO)\s?\d{{3,}}", _I),
         normalize=lambda m: "Bois",
     ),
     Rule(  # steel doors and frames of a mixed lot: "Porte acier", "profilés acier"
