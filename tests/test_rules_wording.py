@@ -1366,6 +1366,12 @@ def test_a_door_s_leaves_are_its_opening_type() -> None:
         assert not leaves(body), body
 
 
+def test_what_the_contractor_may_choose_is_no_opening_type() -> None:
+    chosen = _extract("Selon les baies, on pourra réaliser des châssis composés.")
+    assert not _values(chosen, F.OPENING_TYPE)
+    assert _values(_extract("Les baies seront des châssis composés."), F.OPENING_TYPE)
+
+
 def test_accessibility_reads_force_marking_and_threshold_profiles() -> None:
     def access(body: str) -> set[str]:
         return _values(_extract(body), F.ACCESSIBILITY)
