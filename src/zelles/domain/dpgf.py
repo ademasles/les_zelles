@@ -28,6 +28,7 @@ from zelles.domain.items import (
     item_materials,
     kind_of,
     materials_in,
+    names_gate,
     same_material,
 )
 from zelles.domain.sizes import base_size
@@ -219,10 +220,13 @@ def _word_scores(items: list[JoineryItem], heads: list[set[str]], line: DpgfLine
     words, kind = _words(text), kind_of(text)
     option = _OPTION.search(text)
     material = _frame_material(line.designation) or _frame_material(line.heading or "")
+    gate = names_gate(text)
 
     def score(item: JoineryItem, head: set[str]) -> float:
         if not head or (kind is not None and kind is not item.kind):
             return 0.0
+        if gate and not names_gate(item.name):
+            return 0.0  # a gate's line is no door's or window's
         if not same_material(material, item_materials(item)):
             return 0.0  # a steel door's line is no aluminium door's
         theirs = _OPTION.search(item.name)

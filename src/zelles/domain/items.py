@@ -237,6 +237,11 @@ _GATE = re.compile(r"\bportails?\b|\bportillons?\b|\bcl[ôo]tures?\b", _I)
 _GATE_INHERITS = frozenset({F.COLOR, F.FINISH, F.HARDWARE, F.SECURITY_CLASS, F.ACCESSIBILITY})
 
 
+def names_gate(text: str) -> bool:
+    """Whether a heading or a line names a gate or a fence."""
+    return bool(_GATE.search(text))
+
+
 _GLAZED = re.compile(
     r"\bvitr(?:[ée]e?s?|ages?)\b|\boculus\b|\bhublots?\b|\bremplissage\s+verre", _I
 )
@@ -1029,7 +1034,7 @@ def _inherit(
     material = _materials(r.value for r in item.own(F.FRAME_MATERIAL))
     if not material and item.kind is not ItemKind.SHUTTER:  # a shutter's heading names its slats
         material = _heading_material(path) or _frame_materials(text)
-    gate = item.kind is ItemKind.DOOR and bool(_GATE.search(item.name))
+    gate = item.kind is ItemKind.DOOR and names_gate(item.name)
     openings = set() if item.kind is ItemKind.SHUTTER else _openings(f"{item.name}\n{text}")
     sun = _sun_kinds(f"{item.name}\n{text}") - {"grille"}  # its own sun protection, if named
     own = item.own_fields()

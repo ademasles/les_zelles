@@ -514,3 +514,21 @@ def test_a_word_link_takes_a_makers_name_misspelt_by_one_letter() -> None:
     ]
     links = link_lines(book, lines)
     assert [ln.row for ln in links.by_item[0]] == [2]  # one letter apart, not two
+
+
+def test_a_gate_line_links_by_words_only_to_a_gate() -> None:
+    from zelles.domain.items import ItemBook, ItemKind, JoineryItem
+
+    book = ItemBook(
+        items=[
+            JoineryItem(name="3.7 Porte métallique à deux vantaux", kind=ItemKind.DOOR),
+            JoineryItem(name="3.8 Fenêtre aluminium deux vantaux", kind=ItemKind.WINDOW),
+        ]
+    )
+    lines = [
+        DpgfLine(sheet="s", row=2, number=None, designation="Porte métallique deux vantaux"),
+        DpgfLine(sheet="s", row=3, number=None, designation="Portail métallique deux vantaux"),
+    ]
+    links = link_lines(book, lines)
+    assert [ln.row for ln in links.by_item[0]] == [2]
+    assert all(ln.row != 3 for rows in links.by_item for ln in rows)
