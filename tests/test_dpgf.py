@@ -532,3 +532,37 @@ def test_a_gate_line_links_by_words_only_to_a_gate() -> None:
     links = link_lines(book, lines)
     assert [ln.row for ln in links.by_item[0]] == [2]
     assert all(ln.row != 3 for rows in links.by_item for ln in rows)
+
+
+def test_a_word_link_reads_short_forms_leaf_counts_and_the_item_s_model() -> None:
+    from zelles.domain.items import ItemBook, ItemKind, ItemValue, JoineryItem
+    from zelles.domain.spec import Citation, Requirement, SpecField
+
+    said = "Stores à lames de chez Dupont modèle LAMELOR, manœuvre par treuil."
+    model = Requirement(
+        field=SpecField.SHUTTERS, value="Dupont", citation=Citation(chunk_id="c", quote=said)
+    )
+    book = ItemBook(
+        items=[
+            JoineryItem(name="1.0031 Ouvrants à la française deux vantaux", kind=ItemKind.WINDOW),
+            JoineryItem(name="1.0032 Porte aluminium deux vantaux et imposte", kind=ItemKind.DOOR),
+            JoineryItem(
+                name="1.0033 Stores à lames orientables",
+                kind=ItemKind.SHUTTER,
+                values={SpecField.SHUTTERS: [ItemValue(requirement=model)]},
+            ),
+        ]
+    )
+
+    def line(row: int, text: str) -> DpgfLine:
+        return DpgfLine(sheet="s", row=row, number=None, designation=text)
+
+    lines = [
+        line(2, "Dépose et pose OF 2 vtx 1250 x 1300"),  # more of the window's words
+        line(3, "Pose OF 1 vantail 650 x 850"),  # one leaf: not the two-leaf window
+        line(4, "Porte 2 vantaux avec imposte 1650 x 2350"),
+        line(5, "Porte deux vantaux acier isolée"),  # another material
+        line(6, "Dépose et pose stores LAMMELOR 1850 x 3700"),  # the model its text names
+    ]
+    links = link_lines(book, lines)
+    assert [[ln.row for ln in item] for item in links.by_item] == [[2], [4], [6]]

@@ -5,7 +5,8 @@ It holds what the CCTP often leaves out: how many of each item, their marks on t
 plans and their sizes. A line belongs to the CCTP article whose number it repeats,
 "07.4.1" or "7,4,1" for article 7.4.1, or to a sub-line of one ("7.4.1.2"). When the
 DPGF numbers its own way, a mark the item also has ("ME02") links them, or failing
-that the words of the item's heading ("Châssis fixes" for "Châssis fixe 1200 x 2000").
+that the words of the item's heading ("Châssis fixes" for "Châssis fixe 1200 x 2000",
+"OF 2 vtx" for "Ouvrants à la française deux vantaux") or a model its text names.
 
 A number is not taken on trust: a DPGF may number its own way with figures that look
 like the CCTP's, or skip one and shift the lines after it. A line whose words say it is
@@ -16,7 +17,9 @@ window's number, a provision sum) goes to no item and says why.
 from __future__ import annotations
 
 import re
+from collections import Counter
 from collections.abc import Sequence
+from typing import NamedTuple
 
 from pydantic import BaseModel, Field
 
@@ -106,18 +109,18 @@ def link_lines(book: ItemBook, lines: list[DpgfLine]) -> DpgfLinks:
     # A DPGF that repeats the CCTP numbering leaves a line unlinked for a reason (an
     # article the book lacks); words only stand in for numbers the DPGF never repeats.
     own_numbering = sum(i is not None for i in by_number) < _OWN_NUMBERING * len(lines)
-    heads = [_heading_words(item) for item in book.items]
+    named = _named(book.items)
     links = DpgfLinks(by_item=[[] for _ in book.items])
     for line, numbered in zip(lines, by_number, strict=True):
         index, how = numbered, "number"
-        doubt = None if index is None else _doubt(book.items, heads, index, line)
+        doubt = None if index is None else _doubt(book.items, named, index, line)
         if doubt:
             index = None
         if index is None:
             index, how = _by_mark(codes, line), "mark"
         by_words = own_numbering and not doubt and not _cctp_numbered(line.number, numbers)
         if index is None and by_words:
-            index, how = _by_words(book.items, heads, line), "words"
+            index, how = _by_words(book.items, named, line), "words"
         if index is None:
             links.unlinked.append(line.model_copy(update={"doubt": doubt}))
         else:
@@ -154,6 +157,34 @@ _FRAME_NAMED = re.compile(
     re.IGNORECASE,
 )
 _PROVISION = re.compile(r"\bprovisions?\b|\bsommes?\s+[àa]\s+valoir", re.IGNORECASE)
+# How a DPGF shortens a joinery name: "OF 2 vtx" is "ouvrant à la française deux vantaux".
+_SHORT_FORMS = (
+    (re.compile(r"\bOF\b"), "ouvrant à la française"),
+    (re.compile(r"\bOB\b"), "oscillo-battant"),
+    (re.compile(r"\bvtx\b", re.IGNORECASE), "vantaux"),
+    (re.compile(r"\bvtl\b", re.IGNORECASE), "vantail"),
+)
+_LEAF_COUNT = re.compile(
+    r"\b([1-4]|une?|deux|trois|quatre)\s+(?:vantaux|vantail|ventaux)\b", re.IGNORECASE
+)
+_LEAVES = {"1": 1, "un": 1, "une": 1, "2": 2, "deux": 2, "3": 3, "trois": 3, "4": 4, "quatre": 4}
+_SPELT = {"1": "un", "2": "deux", "3": "trois", "4": "quatre"}
+# A model or maker the item's own text names ("stores … de chez Dupont modèle LAMELOR"),
+# which a DPGF line may give where the heading does not.
+_MODEL_NAME = re.compile(
+    r"\b(?:mod[èe]les?|gammes?|s[ée]ries?|marques?|r[ée]f[ée]rences?|types?|de\s+chez)\s+"
+    r"(?:de\s+)?[\"“«]?\s*((?-i:[A-Z][A-Za-z0-9-]{4,}))",
+    re.IGNORECASE,
+)
+
+
+class _Named(NamedTuple):
+    """What names an item to a DPGF line: its distinctive heading words, the models only
+    its own text names, and the number of leaves its heading gives."""
+
+    head: set[str]
+    models: set[str]
+    leaves: int | None
 
 
 def check_sizes(
@@ -195,6 +226,48 @@ def _heading_words(item: JoineryItem) -> set[str]:
     return _words(heading) - {c.lower() for c in item.codes}
 
 
+def _named(items: list[JoineryItem]) -> list[_Named]:
+    heads = [_heading_words(item) for item in items]
+    models = [_models(item) for item in items]
+    once = Counter(w for found in models for w in found)
+    headed = set().union(*heads)
+    return [
+        _Named(head, {w for w in found if once[w] == 1 and w not in headed}, _leaves(item.name))
+        for item, head, found in zip(items, heads, models, strict=True)
+    ]
+
+
+def _models(item: JoineryItem) -> set[str]:
+    said = [
+        text
+        for values in item.values.values()
+        for v in values
+        if not v.inherited
+        for text in (
+            v.requirement.value,
+            v.requirement.citation.quote if v.requirement.citation else "",
+        )
+    ]
+    return {w for text in said for m in _MODEL_NAME.finditer(text) for w in _words(m.group(1))}
+
+
+def _spelt(text: str) -> str:
+    """A line's short forms written out and its leaves counted in words, as headings do."""
+    for short, full in _SHORT_FORMS:
+        text = short.sub(full, text)
+    return re.sub(
+        r"\b([1-4])(?=\s+(?:vantaux|vantail|ventaux)\b)",
+        lambda m: _SPELT[m.group(1)],
+        text,
+        flags=re.IGNORECASE,
+    )
+
+
+def _leaves(text: str) -> int | None:
+    found = _LEAF_COUNT.search(text)
+    return _LEAVES[found.group(1).lower()] if found else None
+
+
 def _cctp_numbered(number: str | None, numbers: list[str | None]) -> bool:
     """A line numbered like the CCTP's articles ("5.2.7" beside "5.2.1"): the book lacks it."""
     if number is None or "." not in number:
@@ -203,38 +276,48 @@ def _cctp_numbered(number: str | None, numbers: list[str | None]) -> bool:
     return any(n is not None and n.split(".")[:2] == chapter for n in numbers)
 
 
-def _by_words(items: list[JoineryItem], heads: list[set[str]], line: DpgfLine) -> int | None:
-    """The one item most of whose distinctive heading words the line or its section names."""
+def _by_words(items: list[JoineryItem], named: list[_Named], line: DpgfLine) -> int | None:
+    """The one item most of whose distinctive heading words the line or its section names,
+    the more of them the better, or whose model only it names."""
     if _SITE.search(line.designation):
         return None
-    scores = _word_scores(items, heads, line)
-    best = max(scores, default=0.0)
-    if best < 0.5 or scores.count(best) > 1:
+    scores = _word_scores(items, named, line)
+    best = max(scores, default=(0.0, 0))
+    if best[0] < 0.5 or scores.count(best) > 1:
         return None
     return scores.index(best)
 
 
-def _word_scores(items: list[JoineryItem], heads: list[set[str]], line: DpgfLine) -> list[float]:
-    """For each item, the share of its heading words the line or its section names."""
-    text = f"{line.heading or ''} {line.designation}"
+def _word_scores(
+    items: list[JoineryItem], named: list[_Named], line: DpgfLine
+) -> list[tuple[float, int]]:
+    """For each item, the share of its heading words the line or its section names (all
+    of them when the line names its model), and how many it names."""
+    text = _spelt(f"{line.heading or ''} {line.designation}")
     words, kind = _words(text), kind_of(text)
     option = _OPTION.search(text)
     material = _frame_material(line.designation) or _frame_material(line.heading or "")
     gate = names_gate(text)
+    leaves = _leaves(_spelt(line.designation)) or _leaves(_spelt(line.heading or ""))
 
-    def score(item: JoineryItem, head: set[str]) -> float:
-        if not head or (kind is not None and kind is not item.kind):
-            return 0.0
+    def score(item: JoineryItem, names: _Named) -> tuple[float, int]:
+        if kind is not None and kind is not item.kind:
+            return 0.0, 0
         if gate and not names_gate(item.name):
-            return 0.0  # a gate's line is no door's or window's
+            return 0.0, 0  # a gate's line is no door's or window's
         if not same_material(material, item_materials(item)):
-            return 0.0  # a steel door's line is no aluminium door's
+            return 0.0, 0  # a steel door's line is no aluminium door's
         theirs = _OPTION.search(item.name)
         if option and theirs and option.group(1) != theirs.group(1):
-            return 0.0  # another option
-        return sum(any(_near(h, w) for w in words) for h in head) / len(head)
+            return 0.0, 0  # another option
+        if leaves and names.leaves and leaves != names.leaves:
+            return 0.0, 0  # a one-leaf window's line is no two-leaf window's
+        said = sum(any(_near(h, w) for w in words) for h in names.head)
+        if any(_near(m, w) for m in names.models for w in words):
+            return 1.0, said + 1
+        return (said / len(names.head), said) if names.head else (0.0, 0)
 
-    return [score(item, head) for item, head in zip(items, heads, strict=True)]
+    return [score(item, names) for item, names in zip(items, named, strict=True)]
 
 
 def _near(a: str, b: str) -> bool:
@@ -255,9 +338,7 @@ def _frame_material(text: str) -> set[str]:
     return set().union(*(materials_in(m.group(0)) for m in _FRAME_NAMED.finditer(text)))
 
 
-def _doubt(
-    items: list[JoineryItem], heads: list[set[str]], index: int, line: DpgfLine
-) -> str | None:
+def _doubt(items: list[JoineryItem], named: list[_Named], index: int, line: DpgfLine) -> str | None:
     """Why a line is not the article whose number it repeats, or None when nothing says so."""
     text = line.designation
     if kind_of(text) is None and (_SITE.search(text) or _PROVISION.search(text)):
@@ -265,10 +346,11 @@ def _doubt(
     # The kind a line names proves nothing: a blind's line names the door or window it
     # goes on. But a line that names another item in full and none of its own
     # article's words is that other item, under a shifted number.
-    words = _words(f"{line.heading or ''} {text}")
-    scores = _word_scores(items, heads, line)
-    others = [i for i, score in enumerate(scores) if score == 1.0 and i != index]
-    if heads[index] and not heads[index] & words and len(others) == 1:
+    words = _words(_spelt(f"{line.heading or ''} {text}"))
+    scores = _word_scores(items, named, line)
+    others = [i for i, (share, _) in enumerate(scores) if share == 1.0 and i != index]
+    head = named[index].head
+    if head and not head & words and len(others) == 1:
         return f"its words name {items[others[0]].name}"
     return None
 
