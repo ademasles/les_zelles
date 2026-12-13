@@ -122,6 +122,11 @@ _STATEMENT = re.compile(
     r"|devront|devra|doivent|doit|pourront|pourra|porteront|bénéficieront|comprendront)\b",
     _I,
 )
+# A line that offers a choice the text below settles: "c) Crémone ou bouton de tirage :".
+_CHOICE_LINE = re.compile(r"^\W*(?:[a-z]\s?[/)]\s*)?[^:;.\n]{2,60}\bou\b[^:;.\n]{1,60}:\s*$", _I)
+# A part the text says is supplied is a requirement even when named alone: "il sera
+# prévu une crémone selon le nuancier".
+_SUPPLIED = r"(?:mise?s?\s+en\s+(?:œ|oe)uvre|prévue?s?|fournie?s?|posée?s?)\s+(?:une?|des|deux)\s+"
 # A part removed or put back is none to supply: "dépose des volets", "dépose / repose des stores".
 _REMOVED_BEFORE = re.compile(
     r"\b(?:dépose|repose)s?\s*(?:/\s*(?:dépose|repose)\s*)?"
@@ -239,6 +244,8 @@ def _keep(
     line = body[line_start : line_end if line_end >= 0 else len(body)]
     if rule.field in _DESCRIPTIVE and _CONTENTS_LINE.search(line):
         return False
+    if rule.field in _PART_FIELDS and _CHOICE_LINE.match(line):
+        return False  # the choice is settled by the text below it
     window = body[max(0, match.start() - _TITLE_WINDOW) : match.start()]
     if (
         rule.field in _DESCRIPTIVE
@@ -483,7 +490,8 @@ def _drop_bare_parts(reqs: list[Requirement]) -> list[Requirement]:
     """Drop a bare hardware name ("serrures") from an article that describes its parts.
 
     An article that specifies "serrure à larder 3 points" names other parts in
-    passing ("gâches", "poignée"); the bare word adds no requirement there.
+    passing ("gâches", "poignée"); the bare word adds no requirement there, unless the
+    text says the part is supplied ("il sera prévu une crémone").
     """
     described = {
         r.citation.chunk_id
@@ -498,6 +506,7 @@ def _drop_bare_parts(reqs: list[Requirement]) -> list[Requirement]:
             and r.citation is not None
             and len(r.value.split()) == 1
             and r.citation.chunk_id in described
+            and not re.search(rf"{_SUPPLIED}{re.escape(r.value)}\b", r.citation.quote, _I)
         )
     ]
 

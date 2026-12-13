@@ -1534,3 +1534,16 @@ def test_safety_glass_is_still_read_beside_glass_said_not_to_be_laminated() -> N
         F.SAFETY_GLAZING,
     )
     assert glass == {"vitrage feuilleté 44.2"}
+
+
+def test_a_choice_line_gives_way_to_the_part_the_text_below_supplies() -> None:
+    body = (
+        "c) Crémone ou bouton de tirage :\n\n"
+        "Il sera prévu une crémone selon le nuancier du fabricant.\n\n"
+        "Paumelles en acier inoxydable.\n"
+    )
+    hardware = _values(_extract(body, "4.2 Porte-fenêtre de la salle"), F.HARDWARE)
+    assert hardware == {"crémone", "Paumelles en acier inoxydable"}
+    # a part named in passing beside described ones is still no requirement
+    passing = "Paumelles en acier inoxydable.\n\nLes serrures seront livrées avec une crémone.\n"
+    assert _values(_extract(passing), F.HARDWARE) == {"Paumelles en acier inoxydable"}
