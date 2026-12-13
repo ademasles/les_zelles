@@ -66,7 +66,7 @@ class Parser(Protocol):
 
 # --------------------------------------------------------------------------- helpers
 # A line that holds only an article number: "02.3.4", printed apart from its title.
-_LONE_NUMBER = re.compile(r"^\d{1,2}(?:\.\d{1,3}){1,5}\.?$")
+_LONE_NUMBER = re.compile(r"^\d{1,2}(?:\.\d{1,4}){1,5}\.?$")
 
 
 def _same_row(a: BBox | None, b: BBox | None) -> bool:

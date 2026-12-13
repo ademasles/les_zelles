@@ -19,9 +19,12 @@ import re
 from collections import Counter
 
 from zelles.domain.documents import Block, BlockKind, Chunk, ParsedDocument
-from zelles.ingest.outline import detect_heading
+from zelles.ingest.outline import Heading, detect_heading
 
 _PAGE_NUMBER = re.compile(r"\s+\d{1,3}$")
+# An article number the outline did not read as one ("1,05 Portail"): it still says
+# where the article sits.
+_NUMBER_LEAD = re.compile(r"^\s*\d{1,2}((?:[.,]\d{1,4})+)\.?\s")
 
 
 def _key(text: str) -> str:
@@ -48,6 +51,23 @@ def _same_lot(number: str | None, open_number: str | None) -> bool:
         and open_number is not None
         and (number.lstrip("0") or "0") == (open_number.lstrip("0") or "0")
     )
+
+
+def _level(block: Block, heading: Heading | None, stack: list[tuple[int, str]]) -> int:
+    """Where a heading opens in the outline, given the (level, label) headings open."""
+    if heading is not None and heading.is_lot:
+        return 0
+    if heading is not None and heading.number is None:
+        if lead := _NUMBER_LEAD.match(block.text):
+            # numbered all the same: as deep as its number, beside "1.04", not under it
+            return 2 * (lead.group(1).count(".") + lead.group(1).count(",") + 1)
+        # "STORES" after "4.3 Protections solaires" belongs to that article and closes
+        # with it: the next "4.4" does not nest under it.
+        article_level = next((lv for lv, label in reversed(stack) if label[:1].isdigit()), None)
+        if article_level is not None:
+            return article_level + 1
+    # levels are doubled so an unnumbered heading can sit between two numbered ones
+    return 2 * (block.heading_level if block.heading_level is not None else 1)
 
 
 def chunk_document(doc: ParsedDocument, *, max_chars: int = 2400) -> list[Chunk]:
@@ -110,18 +130,7 @@ def chunk_document(doc: ParsedDocument, *, max_chars: int = 2400) -> list[Chunk]
             heading = detect_heading(block.text, style_level=block.heading_level)
             if heading is not None and heading.is_lot and _same_lot(heading.number, lot_number):
                 continue  # the page's running header
-            # levels are doubled so an unnumbered heading can sit between two numbered ones
-            level = 2 * (block.heading_level if block.heading_level is not None else 1)
-            if heading is not None and heading.is_lot:
-                level = 0
-            elif heading is not None and heading.number is None:
-                # "STORES" after "4.3 Protections solaires" belongs to that article and
-                # closes with it: the next "4.4" does not nest under it.
-                article_level = next(
-                    (lv for lv, label in reversed(stack) if label[:1].isdigit()), None
-                )
-                if article_level is not None:
-                    level = article_level + 1
+            level = _level(block, heading, stack)
             emit(keep_title=closed(level))
             if heading is not None and heading.is_lot:
                 lot, lot_number, stack = heading.label, heading.number, []

@@ -26,6 +26,7 @@ def test_clean_text_keeps_decimals_and_refs() -> None:
         ("LOT 05 - MENUISERIES EXTÉRIEURES", 0, True),
         ("Lot n°5 : Menuiseries", 0, True),
         ("3.2.1 Menuiseries PVC", 3, False),
+        ("2.0031 FENETRE A FRAPPE", 2, False),  # numbered in steps of a ten-thousandth
         ("ARTICLE 2 - GÉNÉRALITÉS", 1, False),
     ],
 )
@@ -76,6 +77,29 @@ def test_a_running_lot_header_does_not_cut_the_article() -> None:
     ]
     assert "Porte à deux vantaux." in by_text["Paumelles inox."].text
     assert by_text["Garde-corps."].lot == "Lot 4 - Serrurerie"
+
+
+def test_articles_numbered_alike_sit_side_by_side() -> None:
+    doc, _ = parse_document(
+        (
+            "LOT 07 - MENUISERIES EXTERIEURES\n\n"
+            "2 MENUISERIES ALUMINIUM\n\n"
+            "Clauses des menuiseries.\n\n"
+            "2.0031 FENETRE A FRAPPE\n\n"
+            "Fenêtre à un vantail.\n\n"
+            "2.0032 CHASSIS FIXE\n\n"
+            "Châssis vitré.\n\n"
+            "2,04 PSE 2 PORTILLON\n\n"  # a number the outline does not read
+            "Portillon battant.\n\n"
+            "2,05 PSE 3 GRILLE\n\n"
+            "Grille fixe.\n"
+        ).encode(),
+        "cctp.txt",
+    )
+    paths = {c.text.splitlines()[-1]: c.section_path[1:] for c in chunk_document(doc)}
+    assert paths["Châssis vitré."] == ["2 MENUISERIES ALUMINIUM", "2.0032 CHASSIS FIXE"]
+    assert paths["Portillon battant."] == ["2 MENUISERIES ALUMINIUM", "2,04 PSE 2 PORTILLON"]
+    assert paths["Grille fixe."] == ["2 MENUISERIES ALUMINIUM", "2,05 PSE 3 GRILLE"]
 
 
 def test_pdf_parsing_keeps_pages_and_boxes(sample_pdf: bytes) -> None:

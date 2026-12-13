@@ -19,7 +19,7 @@ _LEADERS = re.compile(r"\.{3,}|…")
 _QUANTITY = re.compile(r"\b\d+(?:[.,]\d+)?\s*(?:A|V|W|mm|cm|m|m2|m²|kg|dB|Pa|%)(?![\w*])")
 _NUMBERED = re.compile(
     r"^\s*(?:article|art\.?|chapitre|section)?\s*"
-    r"(\d{1,2}(?:\.\d{1,3}){0,5})\.?\s*[-:)]?\s+"
+    r"(\d{1,2}(?:\.\d{1,4}){0,5})\.?\s*[-:)]?\s+"
     r"([A-Za-zÀ-ÿ\"'(].{1,140})$",
     re.IGNORECASE,
 )
@@ -139,7 +139,7 @@ def detect_heading(line: str, *, style_level: int | None = None) -> Heading | No
     return None
 
 
-_DEEP_NUMBERED = re.compile(r"^\s*(\d{1,2}(?:\.\d{1,3}){2,5})\.?\s*[-:)]?\s+([A-ZÀ-Ÿ].*)$")
+_DEEP_NUMBERED = re.compile(r"^\s*(\d{1,2}(?:\.\d{1,4}){2,5})\.?\s*[-:)]?\s+([A-ZÀ-Ÿ].*)$")
 
 
 def _run_on_item(text: str, style_level: int | None) -> Heading | None:
