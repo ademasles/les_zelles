@@ -65,7 +65,8 @@ RULES: list[Rule] = [
             r"|(?<![-\w])(?:joints?|mastics?)\s+(?:élastomères?|silicones?|acryliques?|"
             r"polyuréthann?es?|de\s+calfeutrement|plastiques?|souples?|butyles?|préformés?|"
             r"d['’]étanchéité|(?:MS\s?)?polymères?|hybrides?))"
-            r"[^.;,\n]{0,120}",
+            # "Joints d'étanchéité : Les matériaux …" leads in to a sentence
+            r"(?!\s*:\s*(?-i:[A-ZÀ-ÖØ-Þ]))[^.;,\n]{0,120}",
             _I,
         ),
         0.6,

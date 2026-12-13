@@ -849,6 +849,15 @@ def test_installation_reads_sealing_joints_foam_and_the_sealant_s_class() -> Non
     assert not _values(glazing, F.INSTALLATION)
     gaskets = _extract("Les joints d'étanchéité des ouvrants seront en EPDM.", "4.3 Menuiseries")
     assert not _values(gaskets, F.INSTALLATION)
+    # a lead-in to a sentence is no value; a spec after a colon is
+    lead = _extract(
+        "Joints d'étanchéité : Les produits du calfeutrement des dormants seront neufs."
+    )
+    assert not _values(lead, F.INSTALLATION)
+    spec = _extract("Joints d'étanchéité : mastic élastomère sur fond de joint, en périphérie.")
+    assert _values(spec, F.INSTALLATION) == {
+        "Joints d'étanchéité : mastic élastomère sur fond de joint"
+    }
 
 
 def test_installation_keeps_the_value_that_names_a_material() -> None:
