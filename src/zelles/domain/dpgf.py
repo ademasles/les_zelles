@@ -481,7 +481,12 @@ def _by_title(items: list[JoineryItem], line: DpgfLine) -> int | None:
     return found[0] if said and len(found) == 1 else None
 
 
-_SIZE = re.compile(r"\b\d{2,4}\s*[x×*]\s*\d{2,4}\b")
+# a size in a title, with what runs it on: "de 1400 x 2250 mm", "- 1,40 x 2,25 m ht"
+_SIZE = re.compile(
+    r"(?:\bde\s+)?(?:\b\d{2,4}|\b\d{1,2}[.,]\d{1,3})\s*[x×*]\s*(?:\d{2,4}|\d{1,2}[.,]\d{1,3})\b"
+    r"(?:\s*(?:mm|cm|m)\b)?(?:\s*ht\b)?",
+    re.IGNORECASE,
+)
 
 
 def _title(text: str) -> list[str]:

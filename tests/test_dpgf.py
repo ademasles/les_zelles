@@ -667,12 +667,13 @@ def test_a_line_numbered_off_by_a_slip_takes_the_item_with_its_title() -> None:
 
     book = ItemBook(
         items=[
-            JoineryItem(name="5.1.1.7 Ensemble type 7", kind=ItemKind.WINDOW),
-            JoineryItem(name="5.1.1.8 Ensemble type 8", kind=ItemKind.WINDOW),
-            JoineryItem(name="5.1.1.7 Ensemble type 9", kind=ItemKind.WINDOW),  # a slip
-            JoineryItem(name="5.2.5 Porte provisoire", kind=ItemKind.DOOR),
-            JoineryItem(name="5.2.6 Châssis fixe", kind=ItemKind.WINDOW),
-            JoineryItem(name="5.3.1 Châssis fixe", kind=ItemKind.WINDOW),
+            JoineryItem(name="3.2.1.4 Bloc vitré A", kind=ItemKind.WINDOW),
+            JoineryItem(name="3.2.1.5 Bloc vitré B", kind=ItemKind.WINDOW),
+            JoineryItem(name="3.2.1.4 Bloc vitré C", kind=ItemKind.WINDOW),  # a slip
+            JoineryItem(name="3.2.1.5 Bloc vitré D", kind=ItemKind.WINDOW),  # another
+            JoineryItem(name="3.3.5 Porte de chantier", kind=ItemKind.DOOR),
+            JoineryItem(name="3.3.6 Châssis fixe", kind=ItemKind.WINDOW),
+            JoineryItem(name="3.4.1 Châssis fixe", kind=ItemKind.WINDOW),
         ]
     )
 
@@ -680,14 +681,23 @@ def test_a_line_numbered_off_by_a_slip_takes_the_item_with_its_title() -> None:
         return DpgfLine(sheet="s", row=row, number=number, designation=text)
 
     lines = [
-        line(2, "5.1.1.7", "Ensemble type 7"),
-        line(3, "5.1.1.8", "Ensemble type 8"),
-        line(4, "5.1.1.9", "Ensemble type 9 - 1400 x 2250"),
-        line(5, "5.2.3", "PORTE PROVISOIRE"),  # the CCTP numbers it two further on
-        line(6, "5.2.1", "Vitrophanie"),  # no item has its title
-        line(7, "5.4.1", "Châssis fixe"),  # no item under 5.4 has it
+        line(2, "3.2.1.4", "Bloc vitré A"),
+        line(3, "3.2.1.5", "Bloc vitré B"),
+        line(4, "3.2.1.6", "Bloc vitré C - 1,40 x 2,25 m"),
+        line(5, "3.2.1.7", "Bloc vitré D de 1400 x 2250 mm"),
+        line(6, "3.3.3", "PORTE DE CHANTIER"),  # the CCTP numbers it two further on
+        line(7, "3.3.1", "Signalétique adhésive"),  # no item has its title
+        line(8, "3.5.1", "Châssis fixe"),  # no item under 3.5 has it
     ]
     links = link_lines(book, lines)
-    assert [[ln.row for ln in item] for item in links.by_item] == [[2], [3], [4], [5], [], []]
-    assert [ln.linked_by for ln in links.by_item[2]] == ["title"]
-    assert [ln.row for ln in links.unlinked] == [6, 7]
+    assert [[ln.row for ln in item] for item in links.by_item] == [
+        [2],
+        [3],
+        [4],
+        [5],
+        [6],
+        [],
+        [],
+    ]
+    assert [ln.linked_by for item in links.by_item[2:5] for ln in item] == ["title"] * 3
+    assert [ln.row for ln in links.unlinked] == [7, 8]
