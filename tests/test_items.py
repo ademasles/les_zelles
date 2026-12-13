@@ -582,6 +582,22 @@ def test_a_location_line_says_how_an_item_opens_only_when_its_text_does_not() ->
     ]
 
 
+def test_a_parent_s_opening_type_adds_nothing_to_a_child_that_says_how_it_opens() -> None:
+    items = _items(
+        "# 4 Menuiseries extérieures\n\n"
+        "## 4.1 Façade vitrée du hall\n\n"
+        "Fourniture et pose de châssis composés en aluminium.\n\n"
+        "### 4.1.1 Porte du hall\n\n"
+        "Porte vitrée à deux vantaux, ouvrants à la française.\n\n"
+        "### 4.1.2 Châssis du hall\n\n"
+        "Châssis en aluminium laqué.\n"
+    )
+    door = items["4.1.1 Porte du hall"].values[F.OPENING_TYPE]
+    assert all(v.mine for v in door), door
+    frame = items["4.1.2 Châssis du hall"].values[F.OPENING_TYPE]
+    assert [(v.requirement.value, v.inherited) for v in frame] == [("châssis composés", True)]
+
+
 def test_a_family_chapter_is_the_item_when_nothing_under_or_beside_it_names_one() -> None:
     items = _items(
         "# 2 Menuiseries PVC - Logements\n\n"
@@ -737,7 +753,7 @@ def test_a_clause_under_a_title_of_its_article_binds_that_kind_of_opening() -> N
     items = _items(OPENINGS)
     tilt, door, unknown = items.values()
     assert _shown(tilt, F.HARDWARE) == ["poignée à clé", "compas de sécurité"]
-    assert _shown(tilt, F.OPENING_TYPE) == ["oscillo-battant", "oscillo-battants"]
+    assert _shown(tilt, F.OPENING_TYPE) == ["oscillo-battant"]  # its own, not the set's
     # an "ensemble" with a door leaf takes the doors' parts, and no window's
     assert _shown(door, F.HARDWARE) == ["ferme-porte à bras à coulisse", "cylindre européen"]
     assert _shown(door, F.OPENING_TYPE) == ["Porte vitrée à deux vantaux"]  # its own leaves

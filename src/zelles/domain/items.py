@@ -1086,9 +1086,16 @@ def _inherit(
     for req in general:
         field = req.field
         # A parent item's description adds to its children's ("Brise-soleil orientable"
-        # above "Brise-soleil des bureaux"); a measured value of the child replaces the parent's.
+        # above "Brise-soleil des bureaux"); a measured value of the child replaces the
+        # parent's, and so does how the child says it opens: the parent's "châssis
+        # composés" names the whole set, not the door that opens "à la française".
         from_parent = req.scope is not None and req.scope in path
-        adds = from_parent and not FIELD_CATALOG[field].numeric and field not in _CLASSES
+        adds = (
+            from_parent
+            and not FIELD_CATALOG[field].numeric
+            and field not in _CLASSES
+            and field is not F.OPENING_TYPE
+        )
         if field in TENDER_WIDE or (field in own and not adds):
             continue
         if not _fits(
