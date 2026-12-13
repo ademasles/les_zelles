@@ -330,8 +330,11 @@ def test_an_item_given_two_classes_shows_neither_and_asks_until_one_is_taken() -
         [one, two],
     )
     workbook = load_workbook(io.BytesIO(recap_to_xlsx(recap)))
+    # with the sentence that gives each: they may describe two parts of one item
     assert [c.value for c in workbook["Questions"][2]] == [
-        "Frame material", "Aluminium or Acier?", None, f"2: {one}; {two}"
+        "Frame material", "Aluminium or Acier?", None, f"2: {one}; {two}",
+        "Aluminium: Les châssis qui suivent ont une ossature en profilés aluminium.\n"
+        "Acier: Les châssis qui suivent ont une ossature en profilés acier.",
     ]  # fmt: skip
     # the draft shows neither material on those items, and holds both to check
     assert _lines(recap, one, "Frame material") == []

@@ -257,9 +257,11 @@ function recapRows() { return reviewed.recap.template.sections.flatMap((s) => s.
 function questionList(asked) {
   if (!asked.length) return "";
   const items = (q) => `${q.items.length} item${q.items.length > 1 ? "s" : ""}: ${q.items.join("; ")}`;
+  // the sentence that gives each value: two values may describe two parts of one item
+  const sources = (q) => q.values.map((v) => `<div class="small muted">${esc(v.value)}${v.page != null ? `, p. ${v.page}` : ""}: "${esc(v.quote)}"</div>`).join("");
   return `<details class="questions" open><summary><b>${asked.length} question${asked.length > 1 ? "s" : ""} to ask</b>
-    <span class="muted">· an item shows two classes or colours where it takes one</span></summary><ul>${asked.map((q) => `
-    <li>${esc(q.row)}: ${esc(q.text)} <span class="muted">· ${esc(items(q))}</span></li>`).join("")}</ul></details>`;
+    <span class="muted">· an item is given two classes or colours where it takes one</span></summary><ul>${asked.map((q) => `
+    <li>${esc(q.row)}: ${esc(q.text)} <span class="muted">· ${esc(items(q))}</span>${sources(q)}</li>`).join("")}</ul></details>`;
 }
 
 // the sizes the CCTP gives an item, in mm, each checked against the item's DPGF lines

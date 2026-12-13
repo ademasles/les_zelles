@@ -924,15 +924,20 @@ def _sources(ws: object, recap: Recap) -> None:
 
 
 def _questions(ws: object, asked: list[RecapQuestion]) -> None:
-    """The questions to ask before pricing: which of the classes or colours shown holds."""
+    """The questions to ask before pricing: which of the classes or colours given holds,
+    with the sentence that gives each, as they may describe two parts of one item."""
     from openpyxl.worksheet.worksheet import Worksheet  # noqa: PLC0415
 
     assert isinstance(ws, Worksheet)
-    ws.append(["Row", "Question", "Pages", "Items"])
+    ws.append(["Row", "Question", "Pages", "Items", "Sources"])
     for q in asked:
         pages = ", ".join(dict.fromkeys(f"p. {v.page}" for v in q.values if v.page is not None))
         on = f"{len(q.items)}: " + "; ".join(q.items)
-        ws.append([_safe(q.row), _safe(q.text), pages, _safe(on)])
+        sources = "\n".join(
+            f"{v.value}{f' (p. {v.page})' if v.page is not None else ''}: {v.quote}"
+            for v in q.values
+        )
+        ws.append([_safe(q.row), _safe(q.text), pages, _safe(on), _safe(sources)])
 
 
 def _not_on_an_item(ws: object, recap: Recap) -> None:
