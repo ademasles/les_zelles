@@ -234,7 +234,7 @@ function renderRecap() {
     ${section.rows.map((row) => { const at = r++; return `<tr><th class="rowhead">${esc(row.label)}</th>${cols.map((col, c) => `
       <td>${col.cells[at].map((v, i) => recapLine(v, c, at, i)).join("")}${offered(col, c, at)}<button class="add" data-c="${c}" data-r="${at}" title="Add a line">+</button></td>`).join("")}</tr>`; }).join("")}`).join("");
   $("recap").innerHTML = `<table class="recap"><thead><tr><th class="rowhead"></th>${cols.map((col, c) => `
-    <th>${esc(col.title)}${col.codes.length ? `<div class="small muted">${esc(col.codes.join(", "))}</div>` : ""}${sizeLines(col, c)}</th>`).join("")}</tr></thead>
+    <th>${esc(col.title)}${col.codes.length ? `<div class="small muted">${esc(col.codes.join(", "))}</div>` : ""}${apartLine(col, c)}${sizeLines(col, c)}</th>`).join("")}</tr></thead>
     <tbody>${body}</tbody></table>`;
   document.querySelectorAll("#recap .line .text").forEach((t) => t.addEventListener("click", () => {
     const { c, r: row, i } = t.parentElement.dataset;
@@ -246,6 +246,11 @@ function renderRecap() {
     const col = cols[t.dataset.c];
     const s = col.sizes[t.dataset.i];
     if (s.chunk_id) showSource({ chunk_id: s.chunk_id, page: s.page, quote: s.quote, locator: `${col.title} · size`, match_score: 1 });
+  }));
+  document.querySelectorAll("#recap .apart").forEach((t) => t.addEventListener("click", () => {
+    const col = cols[t.dataset.c];
+    const p = col.priced_apart;
+    if (p.chunk_id) showSource({ chunk_id: p.chunk_id, page: p.page, quote: p.quote, locator: `${col.title} · priced apart`, match_score: 1 });
   }));
   document.querySelectorAll("#recap .act").forEach((b) => b.addEventListener("click", () => lineAction(b)));
   document.querySelectorAll("#recap .add").forEach((b) => b.addEventListener("click", () => addLine(b)));
@@ -265,6 +270,14 @@ function questionList(asked) {
 }
 
 // the sizes the CCTP gives an item, in mm, each checked against the item's DPGF lines
+// an item its text prices as a variant, an option or for the record: not in the base price
+function apartLine(col, c) {
+  const p = col.priced_apart;
+  if (!p) return "";
+  return `<div class="small apart" data-c="${c}" title="Its text prices it apart from the base offer: check before adding it to the base price. Click for the source">`
+    + `<span class="badge unverified">priced apart</span> <span class="muted">${esc(p.quote)}</span></div>`;
+}
+
 function sizeLines(col, c) {
   if (!col.sizes || !col.sizes.length) return "";
   const check = (s) => s.dpgf === false

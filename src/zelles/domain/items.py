@@ -347,6 +347,18 @@ class ItemSize(BaseModel, frozen=True):
     )
 
 
+class PricedApart(BaseModel, frozen=True):
+    """Words of the CCTP that price an item apart from the base offer, and where they are."""
+
+    quote: str = Field(description="The heading or sentence: 'Châssis fixes, en option'.")
+    page: int | None = None
+    chunk_id: str | None = None
+
+    def line(self) -> str:
+        page = f" (p. {self.page})" if self.page is not None else ""
+        return f'"{self.quote}"{page}'
+
+
 class JoineryItem(BaseModel):
     """One joinery item of the tender and the values that apply to it."""
 
@@ -362,6 +374,12 @@ class JoineryItem(BaseModel):
     sizes: list[ItemSize] = Field(
         default_factory=list,
         description="The sizes its heading gives, else those its own text gives, in order.",
+    )
+    priced_apart: PricedApart | None = Field(
+        default=None,
+        description="What prices it apart from the base offer, in its heading, its own text or"
+        " a heading above it: a variant, an option, an optional work or phase, or a price"
+        " 'pour mémoire' only.",
     )
     values: dict[SpecField, list[ItemValue]] = Field(default_factory=dict)
     held: dict[SpecField, list[ItemValue]] = Field(
@@ -661,6 +679,7 @@ def build_items(
                 name=scope, group=group, codes=_codes(scope), kind=kind_of(scope) or ItemKind.WINDOW
             )
     texts = _read_texts(items, chunks or ())
+    _note_priced_apart(items, outline, chunks or ())
     localised = _localised(chunks or (), keep=candidates | parents)
     sorted_ = _sort(
         reqs,
@@ -840,6 +859,92 @@ def _read_texts(items: dict[str, JoineryItem], chunks: Sequence[Chunk]) -> dict[
         item.solid = item.kind is ItemKind.DOOR and _is_solid(scope, texts)
         item.sizes = _sizes(scope, own.get(scope, []))
     return {scope: "\n".join(c.text for c in chunks) for scope, chunks in own.items()}
+
+
+# What prices an item apart from the base offer: a variant, an option, an optional work or
+# phase ("PSE", "tranche optionnelle"), or a price "pour mémoire" only. A heading needs no
+# price word with "pour mémoire"; a sentence does, as it may only remind ("Pour mémoire, ...").
+_APART = (
+    r"\bvariantes?\b|\ben\s+options?\b|\boptions?\s+(?:n[°º]\s*)?\d+\b"
+    r"|\bprestations?\s+suppl[ée]mentaires?\s+[ée]ventuelles?\b|(?-i:\bPSE\b)"
+    r"|\btranches?\s+(?:optionnelles?|conditionnelles?)\b"
+)
+_APART_TEXT = re.compile(
+    rf"{_APART}|\bpour\s+m[ée]moire\b[^.;\n]{{0,25}}?\b(?:chiffr|compt|valoris)\w*"
+    r"|\b(?:chiffr|compt|valoris|prix)\w*[^.;\n]{0,25}?\bpour\s+m[ée]moire\b",
+    _I,
+)
+_APART_HEADING = re.compile(rf"{_APART}|\bpour\s+m[ée]moire\b", _I)
+# ... unless it rules variants out, or only allows the bidder to offer one
+_NOT_APART = re.compile(
+    r"\b(?:aucune|sans|sauf)\s+variantes?\b|\bpas\s+(?:\w+\s+){0,2}?d[e'’]\s*variantes?\b"
+    r"|\bvariantes?\b[^.;\n]{0,40}?(?:\binterdite|\bnon\s+(?:autoris|admis|accept)"
+    r"|\b(?:ne|n['’])\s*(?:sont|seront|est|sera)\s+pas\b|\bsans\s+objet\b|\bn[ée]ant\b"
+    r"|\b(?:autoris|admis|accept|libre|facultati))"
+    r"|\b(?:propos|présent)\w*\s+(?:une?|des|d['’]autres)\s+variantes?\b",
+    _I,
+)
+
+
+def _note_priced_apart(
+    items: dict[str, JoineryItem], outline: dict[str, list[str]], chunks: Sequence[Chunk]
+) -> None:
+    """Note on each item the first words that price it apart from the base offer.
+
+    Its heading, its own text or a heading above it may say so ("Variante bois", "en
+    option", "PSE n° 2"); the text of a chapter above it does not, as it may only say
+    whether the bidder may offer variants.
+    """
+    own: dict[str, list[Chunk]] = {}
+    for chunk in sorted(chunks, key=lambda c: c.index):
+        if chunk.scope:
+            own.setdefault(chunk.scope, []).append(chunk)
+    for scope, item in items.items():
+        said: list[tuple[str, re.Pattern[str], Chunk | None]] = [
+            (scope, _APART_HEADING, next(iter(own.get(scope, [])), None)),
+            *((chunk.text, _APART_TEXT, chunk) for chunk in own.get(scope, [])),
+            *(
+                (heading, _APART_HEADING, next(iter(own.get(heading, [])), None))
+                for heading in reversed(outline.get(scope, []))
+                if heading != scope
+            ),
+        ]
+        for text, pattern, where in said:
+            quote = _apart_in(text, pattern)
+            if quote:
+                item.priced_apart = PricedApart(
+                    quote=quote,
+                    page=where.page_start if where else None,
+                    chunk_id=where.id if where else None,
+                )
+                break
+
+
+def _apart_in(text: str, pattern: re.Pattern[str]) -> str | None:
+    """The words of the first sentence of a text that price an item apart, if any."""
+    for match in pattern.finditer(text):
+        start, end = _sentence_at(text, match.start())
+        sentence = text[start:end]
+        at, to = match.start() - start, match.end() - start
+        if not any(a <= at < b for a, b in (m.span() for m in _NOT_APART.finditer(sentence))):
+            return _words_around(sentence, at, to)
+    return None
+
+
+def _words_around(sentence: str, at: int, to: int, width: int = 160) -> str:
+    """A sentence, or the whole words around a place in it when it is long."""
+    if len(sentence.strip()) <= width:
+        return " ".join(sentence.split())
+    start = max(0, at - 60)
+    end = min(len(sentence), max(to, start + width))
+    if start:
+        space = sentence.find(" ", start, at)
+        start = space + 1 if space >= 0 else start
+    if end < len(sentence):
+        space = sentence.rfind(" ", to, end)
+        end = space if space >= 0 else end
+    words = " ".join(sentence[start:end].split())
+    return f"{'…' if start else ''}{words}{'…' if end < len(sentence) else ''}"
 
 
 def _sizes(heading: str, chunks: Sequence[Chunk]) -> list[ItemSize]:

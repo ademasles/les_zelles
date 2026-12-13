@@ -670,3 +670,39 @@ def test_a_form_with_no_shutter_row_shows_the_blinds_colour_as_theirs() -> None:
     assert _asked(recap, 1, "Teinte") == ["RAL 8004 (occultants)", "RAL 8003 (occultants)"]
     (asked,) = questions(recap)
     assert asked.text == "RAL 8004 or RAL 8003 (occultants)?"
+
+
+def test_an_item_priced_apart_says_so_on_the_recap() -> None:
+    cctp = (
+        "# 4 Menuiseries extérieures\n\n"
+        "## 4.1 Fenêtres des bureaux\n\n"
+        "Fenêtres en aluminium laqué.\n\n"
+        "## 4.2 Châssis fixes du hall\n\n"
+        "Châssis fixes en aluminium. À chiffrer en option.\n"
+    )
+    document, _ = parse_document(cctp.encode(), "cctp.md")
+    chunks = chunk_document(document)
+    sheet = SpecSheet(
+        document_id="d", filename="cctp.md", model="rules", requirements=extract_with_rules(chunks)
+    )
+    recap = draft_recap(build_items(sheet, chunks), filename=sheet.filename)
+    assert recap.columns[1].priced_apart is None
+    apart = recap.columns[2].priced_apart
+    assert apart is not None and apart.quote == "À chiffrer en option."
+    assert apart.chunk_id is not None  # the web recap opens its source
+
+    wb = load_workbook(io.BytesIO(recap_to_xlsx(recap)))
+    heads = {row[0]: row[1:] for row in wb["Recap"].iter_rows(min_row=3, values_only=True)}
+    assert heads["Priced apart"] == (None, None, '"À chiffrer en option."')
+    assert "Priced apart" not in _head_rows(CCTP)
+
+
+def _head_rows(cctp: str) -> list[str]:
+    document, _ = parse_document(cctp.encode(), "cctp.md")
+    chunks = chunk_document(document)
+    sheet = SpecSheet(
+        document_id="d", filename="cctp.md", model="rules", requirements=extract_with_rules(chunks)
+    )
+    recap = draft_recap(build_items(sheet, chunks), filename=sheet.filename)
+    wb = load_workbook(io.BytesIO(recap_to_xlsx(recap)))
+    return [row[0] for row in wb["Recap"].iter_rows(min_row=3, values_only=True)]

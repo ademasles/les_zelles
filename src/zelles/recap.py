@@ -22,7 +22,14 @@ from pydantic import BaseModel, Field, computed_field, model_validator
 
 from zelles.domain.documents import Chunk
 from zelles.domain.dpgf import DpgfLine, cctp_articles, check_sizes, link_lines
-from zelles.domain.items import ItemBook, ItemKind, ItemSize, JoineryItem, build_items
+from zelles.domain.items import (
+    ItemBook,
+    ItemKind,
+    ItemSize,
+    JoineryItem,
+    PricedApart,
+    build_items,
+)
 from zelles.domain.qualifiers import label as label_of
 from zelles.domain.spec import FIELD_CATALOG, Category, Requirement, SpecField, SpecSheet
 from zelles.domain.topics import known_topics, topic_of
@@ -220,6 +227,11 @@ class RecapColumn(BaseModel):
     )
     lines: list[DpgfLine] = Field(
         default_factory=list, description="The DPGF lines that price the item."
+    )
+    priced_apart: PricedApart | None = Field(
+        default=None,
+        description="What prices the item apart from the base offer: a variant, an option,"
+        " an optional work or phase, or a price 'pour mémoire' only.",
     )
 
 
@@ -503,6 +515,7 @@ def draft_recap(
     ):
         column = _column(item.name, values, template, item.kind, held)
         column.group, column.kind, column.lines = item.group, item.kind, lines
+        column.priced_apart = item.priced_apart
         column.codes = list(dict.fromkeys([*item.codes, *(m for ln in lines for m in ln.marks)]))
         column.sizes = [
             RecapSize(**size.model_dump(), dpgf=dpgf)
@@ -763,6 +776,27 @@ def _offered(recap: Recap) -> list[tuple[str, str, RecapValue, list[str]]]:
     ]
 
 
+def _head_rows(recap: Recap) -> list[list[object]]:
+    """The rows above the form: each column's title, type, marks, sizes, chapter and so on."""
+    columns = recap.columns
+    rows: list[list[object]] = [
+        ["", *(_safe(c.title) for c in columns)],
+        ["Type", *(KIND_LABELS[c.kind] if c.kind else "" for c in columns)],
+        ["Marks", *(", ".join(c.codes) for c in columns)],
+    ]
+    if any(c.sizes for c in columns):
+        rows.append(["Sizes (mm)", *(_safe("\n".join(s.line() for s in c.sizes)) for c in columns)])
+    rows.append(["Chapter", *(_safe(c.group or "") for c in columns)])
+    if any(c.priced_apart for c in columns):
+        apart = (c.priced_apart.line() if c.priced_apart else "" for c in columns)
+        rows.append(["Priced apart", *(_safe(a) for a in apart)])
+    if recap.has_dpgf:
+        rows.append(
+            ["DPGF lines", *(_safe("\n".join(ln.line() for ln in c.lines)) for c in columns)]
+        )
+    return rows
+
+
 def recap_to_xlsx(recap: Recap) -> bytes:
     """The recap as a workbook: the form, every value with its quote, and what no item took.
 
@@ -796,18 +830,8 @@ def recap_to_xlsx(recap: Recap) -> bytes:
         ]
     )
     ws["A2"].font = Font(italic=True, color="666666")
-    ws.append(["", *(_safe(c.title) for c in recap.columns)])
-    ws.append(["Type", *(KIND_LABELS[c.kind] if c.kind else "" for c in recap.columns)])
-    ws.append(["Marks", *(", ".join(c.codes) for c in recap.columns)])
-    if any(c.sizes for c in recap.columns):
-        ws.append(
-            ["Sizes (mm)", *(_safe("\n".join(s.line() for s in c.sizes)) for c in recap.columns)]
-        )
-    ws.append(["Chapter", *(_safe(c.group or "") for c in recap.columns)])
-    if recap.has_dpgf:
-        ws.append(
-            ["DPGF lines", *(_safe("\n".join(ln.line() for ln in c.lines)) for c in recap.columns)]
-        )
+    for head in _head_rows(recap):
+        ws.append(head)
     body = ws.max_row + 1
     for row in ws.iter_rows(min_row=3, max_row=body - 1):
         for cell in row:

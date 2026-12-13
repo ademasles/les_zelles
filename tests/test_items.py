@@ -1316,3 +1316,35 @@ def test_a_wood_species_binds_the_wood_items_only() -> None:
         "2.6 Volets du rez-de-chaussée": ["mélèze"],
     }
     assert all(_shown(item, F.COLOR) == ["RAL 7016"] for item in items.values())
+
+
+def test_an_item_priced_as_a_variant_or_an_option_says_so() -> None:
+    items = _items(
+        "# 5 Menuiseries extérieures\n\n"
+        "## 5.1 Fenêtres des salles\n\n"
+        "Fenêtres en aluminium. Les variantes ne sont pas autorisées.\n\n"
+        "## 5.2 Châssis fixes du hall\n\n"
+        "Châssis fixes en aluminium. Pour mémoire, à chiffrer en variante.\n\n"
+        "## 5.3 Porte du local vélos, en option\n\n"
+        "Porte en acier.\n\n"
+        "## 5.4 Ensemble menuisé de l'accueil\n\n"
+        "Ensemble menuisé en aluminium laqué comprenant deux châssis fixes, une porte d'accès et"
+        " une imposte vitrée, avec habillages, bavettes et calfeutrements périphériques compris,"
+        " le tout à chiffrer en variante suivant les plans et le cadre de décomposition joint\n\n"
+        "## 5.5 Fenêtres du réfectoire\n\n"
+        "Fenêtres en aluminium. Pour mémoire, les prix comprennent la pose.\n\n"
+        "# 6 Prestations supplémentaires éventuelles\n\n"
+        "## 6.1 Fenêtres de la tisanerie\n\n"
+        "Fenêtres en aluminium.\n"
+    )
+    quotes = {name: item.priced_apart and item.priced_apart.quote for name, item in items.items()}
+    assert quotes["5.1 Fenêtres des salles"] is None  # variants ruled out
+    assert quotes["5.2 Châssis fixes du hall"] == "Pour mémoire, à chiffrer en variante."
+    assert quotes["5.3 Porte du local vélos, en option"] == "5.3 Porte du local vélos, en option"
+    # a long joined line: the words around the variant
+    assert quotes["5.4 Ensemble menuisé de l'accueil"] == (
+        "…périphériques compris, le tout à chiffrer en variante suivant les plans et le cadre"
+        " de décomposition joint"
+    )
+    assert quotes["5.5 Fenêtres du réfectoire"] is None  # a reminder, not a price
+    assert quotes["6.1 Fenêtres de la tisanerie"] == "6 Prestations supplémentaires éventuelles"
