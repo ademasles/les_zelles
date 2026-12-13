@@ -338,9 +338,14 @@ def _distinct(values: list[RecapValue]) -> list[RecapValue]:
     return distinct(values, lambda v: v.value, lambda v: v.inherited)
 
 
+# what a blind's own line can carry on the shutter row, in words ("RAL 9010", "laqué")
+_SHUTTER_ROW_FIELDS = frozenset({SpecField.COLOR, SpecField.FINISH})
+
+
 def _item_values(item: JoineryItem, template: RecapTemplate) -> dict[SpecField, list[RecapValue]]:
     """An item's lines by field; the colour of its blinds on the form's shutter row, if
-    it has one the item fills, where the row says what it is for."""
+    it has one the item fills, where the row says what it is for. A class stays on its
+    own row and says whose it is: "M1 (stores)"."""
     shutter_row = item.kind is not ItemKind.SHUTTER and any(
         SpecField.SHUTTERS in row.fields and (not row.kinds or item.kind in row.kinds)
         for row in template.rows()
@@ -348,7 +353,7 @@ def _item_values(item: JoineryItem, template: RecapTemplate) -> dict[SpecField, 
     values: dict[SpecField, list[RecapValue]] = {}
     for field, said in item.values.items():
         for v in said:
-            moved = v.sun_protection and shutter_row
+            moved = v.sun_protection and shutter_row and field in _SHUTTER_ROW_FIELDS
             values.setdefault(SpecField.SHUTTERS if moved else field, []).append(
                 _value(v.requirement, inherited=v.inherited, label=None if moved else v.label)
             )

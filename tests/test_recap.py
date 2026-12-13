@@ -643,6 +643,23 @@ def test_the_colour_an_item_says_of_its_blinds_goes_with_them() -> None:
     )
 
 
+def test_a_blind_s_fire_class_stays_on_its_row_and_says_whose_it_is() -> None:
+    cctp = (
+        "# 4 Menuiseries extérieures\n\n"
+        "## 4.3 Fenêtres de toit avec store intérieur\n\n"
+        "Fenêtres de toit en bois, ouverture par projection.\n\n"
+        "Les stores intérieurs devront justifier d'une réaction au feu M1.\n"
+    )
+    document, _ = parse_document(cctp.encode(), "cctp.md")
+    chunks = chunk_document(document)
+    sheet = SpecSheet(
+        document_id="d", filename="cctp.md", model="rules", requirements=extract_with_rules(chunks)
+    )
+    recap = draft_recap(build_items(sheet, chunks), filename=sheet.filename)
+    assert recap.columns[1].kind is ItemKind.WINDOW
+    assert _cell(recap, 1, "Fire rating") == ["M1 (stores)"]
+
+
 def test_a_form_with_no_shutter_row_shows_the_blinds_colour_as_theirs() -> None:
     form = RecapTemplate(
         name="frames",
