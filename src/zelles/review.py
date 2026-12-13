@@ -6,7 +6,9 @@ on a fresh draft, the changes give the recap the estimator sends. A change to a 
 clause also reaches the items that inherit it, so a wrong general value is fixed once.
 
 Two measures follow from a review: the share of drafted lines kept as they are (pasteable,
-the recap gate of the roadmap), and the time from the first change to the last. The lines
+the recap gate of the roadmap), and the time from the first change to the last. Lines
+offered to check are not drafted lines: one the estimator takes into the recap counts as
+added, and keeps its page and quote. The lines
 that stand after the review are the tender's draft keys, in the answer-key format of
 docs/annotation.md, so a checked review becomes one more keyed tender.
 """
@@ -55,6 +57,10 @@ class ReviewCounts(BaseModel):
     edited: int = 0
     removed: int = 0
     added: int = 0
+    taken: int = Field(
+        default=0, description="Lines to check the estimator took into the recap (also added)."
+    )
+    to_check: int = Field(default=0, description="Lines to check left out of the recap.")
 
     @computed_field  # type: ignore[prop-decorator]
     @property
@@ -168,11 +174,20 @@ def _shown(line: _Line) -> RecapValue:
     )
 
 
+def _taken(value: RecapValue, offered: list[RecapValue]) -> RecapValue | None:
+    """The line to check an added line takes into the recap, no longer offered."""
+    for index, line in enumerate(offered):
+        if line.field == value.field and _clean(line.value) == _clean(value.value):
+            return offered.pop(index).model_copy(update={"review": "added"})
+    return None
+
+
 def review_recap(recap: Recap, changes: Sequence[ReviewAction]) -> ReviewedRecap:
     """Replay the estimator's changes, in order, on a drafted recap.
 
     Removed lines stay in their cells, marked, so the reviewer can bring them back; the
-    workbook leaves them out. A line the draft gave without a field cannot be reviewed.
+    workbook leaves them out. A line the draft gave without a field cannot be reviewed. A
+    line to check is taken by adding its text to its cell.
     """
     labels = [row.label for row in recap.template.rows()]
     grid = [
@@ -200,7 +215,17 @@ def review_recap(recap: Recap, changes: Sequence[ReviewAction]) -> ReviewedRecap
     counts = ReviewCounts()
     columns: list[RecapColumn] = []
     for column, cells in zip(recap.columns, grid, strict=True):
-        shown = [[_shown(line) for line in cell] for cell in cells]
+        offered = [list(lines) for lines in column.to_check] or [[] for _ in cells]
+        shown: list[list[RecapValue]] = []
+        for cell, left in zip(cells, offered, strict=True):
+            shown.append([])
+            for line in cell:
+                value = _shown(line)
+                if value.review == "added" and (taken := _taken(value, left)) is not None:
+                    value = taken
+                    counts.taken += 1
+                shown[-1].append(value)
+        counts.to_check += sum(len(left) for left in offered)
         for value in (v for cell in shown for v in cell):
             if value.review == "added":
                 counts.added += 1
@@ -212,7 +237,7 @@ def review_recap(recap: Recap, changes: Sequence[ReviewAction]) -> ReviewedRecap
                 counts.edited += 1
             else:
                 counts.removed += 1
-        columns.append(column.model_copy(update={"cells": shown}))
+        columns.append(column.model_copy(update={"cells": shown, "to_check": offered}))
     times = [c.at for c in changes if c.at is not None]
     minutes = (max(times) - min(times)).total_seconds() / 60 if times else None
     return ReviewedRecap(

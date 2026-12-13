@@ -12,6 +12,7 @@ from openpyxl import load_workbook
 
 from zelles.domain.items import build_items
 from zelles.domain.spec import SpecField, SpecSheet
+from zelles.extraction.confidence import RuleRecord
 from zelles.extraction.rules import extract_with_rules
 from zelles.ingest.chunking import chunk_document
 from zelles.ingest.parsers import parse_document
@@ -197,3 +198,30 @@ def test_the_workbook_leaves_removed_lines_out_and_notes_edits(recap: Recap) -> 
     assert "PVC renforcé" in shown
     notes = [r[-1].value for r in wb["Sources"].iter_rows(min_row=2)]
     assert "edited (draft: PVC)" in notes
+
+
+def test_a_line_to_check_taken_into_the_recap_keeps_its_source() -> None:
+    document, _ = parse_document(CCTP.encode(), "cctp.md")
+    chunks = chunk_document(document)
+    sheet = SpecSheet(
+        document_id="d", filename="cctp.md", model="rules", requirements=extract_with_rules(chunks)
+    )
+    check = {"hardware.2": RuleRecord(predicted=20, correct=5)}
+    recap = draft_recap(build_items(sheet, chunks, check=check), filename="cctp.md", check=check)
+    counts = review_recap(recap, []).counts
+    assert (counts.drafted, counts.kept, counts.to_check, counts.taken) == (8, 8, 1, 0)
+
+    take = _change(DOOR, "Hardware", F.HARDWARE, "add", new_value="serrure 3 points")
+    done = review_recap(recap, [take])
+    assert _lines(done.recap, DOOR, "Hardware") == [("serrure 3 points", "added")]
+    door = next(c for c in done.recap.columns if c.title == DOOR)
+    line = next(v for cell in door.cells for v in cell if v.review == "added")
+    assert line.chunk_id and "serrure" in line.quote and line.check
+    assert not any(door.to_check)
+    assert (done.counts.added, done.counts.taken, done.counts.to_check) == (1, 1, 0)
+    assert {"field": "hardware", "value": "serrure 3 points"} in draft_keys(done)[0]["requirements"]
+
+    # taken back out, it is offered again
+    out = _change(DOOR, "Hardware", F.HARDWARE, "remove", "serrure 3 points")
+    back = review_recap(recap, [take, out]).counts
+    assert (back.added, back.taken, back.to_check) == (0, 0, 1)

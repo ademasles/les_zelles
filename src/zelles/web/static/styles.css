@@ -103,6 +103,8 @@ table.recap tr.section th, table.recap tr.section td { background: var(--bg); fo
 .line.edited { background: var(--warn-bg); }
 .line.added { background: var(--ok-bg); }
 .line.removed .text { text-decoration: line-through; color: var(--muted); }
+.line.check { border-left: 2px solid var(--warn); border-radius: 0 6px 6px 0; }
+.line.check .text { color: var(--muted); font-style: italic; }
 button.act, button.add { padding: 0 5px; border: none; background: none; color: var(--muted); font-size: 13px; }
 button.act:hover, button.add:hover { color: var(--accent); }
 button.add { visibility: hidden; display: block; height: 16px; line-height: 1; }

@@ -155,3 +155,44 @@ def test_the_recap_is_reviewed_line_by_line(client: TestClient, sample_bytes: by
     assert client.post(f"/api/v1/documents/{doc}/recap/review", json=no_text).status_code == 422
     unknown = client.post("/api/v1/documents/0123456789abcdef/recap/review", json=change)
     assert unknown.status_code == 404
+
+
+def test_lines_to_check_are_offered_and_taken(tmp_path, sample_bytes: bytes) -> None:  # type: ignore[no-untyped-def]
+    # every judged rule short of perfect is offered to check
+    settings = Settings(
+        data_dir=tmp_path / "data",
+        llm_model="none",
+        embedding_model="none",
+        ocr_enabled=False,
+        recap_check_below=1.0,
+    )
+    with TestClient(create_app(settings)) as client:
+        res = client.post(
+            "/api/v1/documents", files={"file": ("cctp.md", sample_bytes, "text/markdown")}
+        )
+        assert _wait(client, res.json()["job_id"])["status"] == "done"
+        doc = res.json()["document_id"]
+        draft = client.get(f"/api/v1/documents/{doc}/recap").json()
+        assert draft["counts"]["to_check"] > 0
+        rows = [r for section in draft["recap"]["template"]["sections"] for r in section["rows"]]
+        column, index, line = next(
+            (col, i, cell[0])
+            for col in draft["recap"]["columns"]
+            for i, cell in enumerate(col["to_check"])
+            if cell
+        )
+        assert line["check"].startswith("its rule was right")
+        take = {
+            "column": column["title"],
+            "row": rows[index]["label"],
+            "field": line["field"],
+            "action": "add",
+            "new_value": line["value"],
+        }
+        assert client.post(f"/api/v1/documents/{doc}/recap/review", json=take).status_code == 201
+        counts = client.get(f"/api/v1/documents/{doc}/recap").json()["counts"]
+        assert counts["taken"] == 1 and counts["to_check"] == draft["counts"]["to_check"] - 1
+        book = client.get(f"/api/v1/documents/{doc}/recap.xlsx").content
+        workbook = load_workbook(io.BytesIO(book))
+        assert workbook.sheetnames[1] == "To check"
+        assert workbook["To check"].max_row == counts["to_check"] + 1
