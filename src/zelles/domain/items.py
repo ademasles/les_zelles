@@ -141,8 +141,9 @@ _PART_BEFORE = re.compile(
     r"grilles?|quincailleries?)(?:\s+[\w'’-]+){0,2}?\s+(?:en\s+)?$",
     _I,
 )
-# Where an article applies, when it says ("Localisation : porte du hall et bureaux") ...
-_LOCATION = re.compile(r"^\W*(?:localisations?|emplacements?)\b[ \t]*:?[ \t]*(.*)$", re.M | _I)
+# Where an article applies, when it says ("Localisation : porte du hall et bureaux"); an
+# "Emplacement" is where a part goes on the joinery ("en traverse haute"), not which ...
+_LOCATION = re.compile(r"^\W*localisations?\b[ \t]*:?[ \t]*(.*)$", re.M | _I)
 # ... unless it applies everywhere
 _EVERYWHERE = re.compile(r"\b(?:ensemble|tou(?:te)?s|chaque|g[ée]n[ée]rale?s?)\b", _I)
 # Tender-wide fields: they stay with the general clauses.
