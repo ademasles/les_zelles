@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from zelles.domain.documents import Chunk
+from zelles.domain.documents import Chunk, is_price_head
 from zelles.domain.items import ItemKind, JoineryItem, build_items, code_of, kind_of
 from zelles.domain.spec import SpecField, SpecSheet
 from zelles.extraction.rules import extract_with_rules
@@ -964,7 +964,10 @@ def test_the_frames_colour_and_lacquer_bind_no_blind_or_gate() -> None:
     assert F.FINISH not in gate.values and F.COLOR not in gate.values
 
 
-def test_a_price_list_bound_into_the_cctp_makes_no_item() -> None:
+@pytest.mark.parametrize(
+    "head", ["N° DESIGNATION U. Q. P.U. TOTAL", "N° Ouvrages U. Q. P.U. H. T. P.T. H.T."]
+)
+def test_a_price_list_bound_into_the_cctp_makes_no_item(head: str) -> None:
     sheet, chunks = _read(
         "# Lot 4 - Menuiseries extérieures\n\n"
         "## 4.1 Fenêtre F1\n\n"
@@ -972,7 +975,7 @@ def test_a_price_list_bound_into_the_cctp_makes_no_item() -> None:
         "Les prix unitaires (P.U.) et les quantités (Q) sont portés au cadre de prix.\n\n"
         "## 4.2 Porte P1\n\n"
         "Porte en acier à un vantail.\n\n"
-        "N° DESIGNATION U. Q. P.U. TOTAL\n\n"
+        f"{head}\n\n"
         "4,10 MENUISERIES EXTERIEURES\n\n"
         "BATIMENT NORD\n\n"
         "Châssis fixe en aluminium U 2\n\n"
@@ -986,3 +989,41 @@ def test_a_price_list_bound_into_the_cctp_makes_no_item() -> None:
     assert all(
         v.requirement.scope not in book.price_list for vs in window.values.values() for v in vs
     )
+
+
+def test_each_lot_keeps_its_own_price_list_out_of_the_items() -> None:
+    sheet, chunks = _read(
+        "# Lot 4 - Menuiseries extérieures\n\n"
+        "## 4.1 Fenêtre F1\n\n"
+        "Fenêtre en aluminium oscillo-battante.\n\n"
+        "N° DESIGNATION U. Q. P.U. TOTAL\n\n"
+        "4,10 FENETRES DU BATIMENT NORD\n\n"
+        "Fenêtre en aluminium U 4\n\n"
+        "# Lot 5 - Occultations\n\n"
+        "## 5.1 Volets roulants V1\n\n"
+        "Volets roulants à lames aluminium, manoeuvre électrique.\n\n"
+        "N° DESIGNATION U. Q. P.U. TOTAL\n\n"
+        "5,10 VOLETS ROULANTS DU BATIMENT NORD\n\n"
+        "Volet roulant électrique U 4\n"
+    )
+    book = build_items(sheet, chunks)
+    assert [i.name for i in book.items] == ["4.1 Fenêtre F1", "5.1 Volets roulants V1"]
+    assert {"4,10 FENETRES DU BATIMENT NORD", "5,10 VOLETS ROULANTS DU BATIMENT NORD"} <= set(
+        book.price_list
+    )
+
+
+@pytest.mark.parametrize(
+    ("line", "head"),
+    [
+        ("N° U. Q. P.U. H. T. P.T. H.T.", True),
+        ("N° | Désignation | U | Qté | PU HT | Montant HT", True),
+        ("Prix unitaire Q U", True),
+        ("Les prix unitaires (P.U.) et les quantités (Q) sont portés au cadre de prix.", False),
+        ("P.U. et Q. à la charge du titulaire", False),
+        ("Q. P.U.", False),
+        ("A B C D E F", False),
+    ],
+)
+def test_price_list_column_heads_are_told_from_prose(line: str, head: bool) -> None:
+    assert is_price_head(line) is head

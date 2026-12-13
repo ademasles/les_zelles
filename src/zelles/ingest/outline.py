@@ -10,6 +10,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from zelles.domain.documents import is_price_head
+
 _LOT = re.compile(
     r"^\s*lot\s*(?:n\s*[°ºo]\.?\s*)?(\d{1,3}[a-z]?|unique)\b\s*[-:.)]*\s*(.{0,120})$",
     re.IGNORECASE,
@@ -105,6 +107,8 @@ def detect_heading(line: str, *, style_level: int | None = None) -> Heading | No
         return None  # "1,3 W/m².K" or "20 mm" is a value, not a heading
     if style_level is None and _TABLE_ROW.search(text):
         return None  # a row of a schedule: "P01 RDC BUREAU 0.90 2.10 - - BA"
+    if style_level is None and is_price_head(text):
+        return None  # the column heads of a price list: "N° DESIGNATION U. Q. P.U. TOTAL"
 
     if m := _NUMBERED.match(text):
         number, title = m.group(1), m.group(2).strip()

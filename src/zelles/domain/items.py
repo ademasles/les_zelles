@@ -21,7 +21,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from zelles.domain.documents import Chunk
+from zelles.domain.documents import Chunk, is_price_head
 from zelles.domain.sizes import size_matches
 from zelles.domain.spec import FIELD_CATALOG, Requirement, SpecField, SpecSheet
 from zelles.retrieval.text import comparable
@@ -235,6 +235,8 @@ _SOLID = re.compile(
 # sealing clause of the windows, only their colour, finish and door hardware.
 _GATE = re.compile(r"\bportails?\b|\bportillons?\b|\bcl[ôo]tures?\b", _I)
 _GATE_INHERITS = frozenset({F.COLOR, F.FINISH, F.HARDWARE, F.SECURITY_CLASS, F.ACCESSIBILITY})
+
+
 _GLAZED = re.compile(
     r"\bvitr(?:[ée]e?s?|ages?)\b|\boculus\b|\bhublots?\b|\bremplissage\s+verre", _I
 )
@@ -735,45 +737,28 @@ def _localised(chunks: Sequence[Chunk], *, keep: Collection[str]) -> dict[str, s
     return found
 
 
-# The column heads of a price list bound into the CCTP: "N° DESIGNATION U. Q. P.U. TOTAL".
-_PRICE_COLUMN = re.compile(
-    r"n\s?°|num[ée]ros?|d[ée]signations?|u\.?|unit[ée]s?|q\.?|qt[ée]s?\.?|quantit[ée]s?|p\.?|"
-    r"p\.?\s?u\.?|prix|unitaires?|montants?|totaux|totals?|h\.?t\.?|t\.?t\.?c\.?|€|euros?|"
-    r"art(?:icles?)?\.?|r[ée]f\.?|rep[èe]res?",
-    _I,
-)
-_UNIT_PRICE = re.compile(r"\bp\.?\s?u\b\.?|\bprix\s+unitaires?\b", _I)
-_QUANTITY_COLUMN = re.compile(r"\bq(?:t[ée]s?|uantit[ée]s?)?\b\.?", _I)
-
-
-def _price_head(line: str) -> bool:
-    """Whether a line is the column heads of a price list, not a sentence about prices."""
-    words = [w for w in re.split(r"[\s|]+", line.strip()) if w]
-    if not 3 <= len(words) <= 12:
-        return False
-    if not (_UNIT_PRICE.search(line) and _QUANTITY_COLUMN.search(line)):
-        return False
-    return sum(bool(_PRICE_COLUMN.fullmatch(w)) for w in words) >= 0.7 * len(words)
-
-
 def _price_list(chunks: Sequence[Chunk]) -> set[str]:
-    """The headings of a price list bound into the CCTP, after its column heads, to the end
-    of its lot: they price the works, they describe no item."""
-    ordered = sorted(chunks, key=lambda c: c.index)
-    start = next(
-        (k for k, c in enumerate(ordered) if any(map(_price_head, c.text.splitlines()))), None
-    )
-    if start is None:
-        return set()
-    before = {c.scope for c in ordered[:start]}
-    lot = _lot_key(ordered[start].lot)
+    """The headings of the price lists bound into the CCTP, each from its column heads to
+    the end of its lot: they price the works, they describe no item."""
+    seen: set[str] = set()  # headings of the text outside any price list
     priced: set[str] = set()
-    for chunk in ordered[start:]:
-        if _lot_key(chunk.lot) != lot:
-            break
-        if chunk.scope and chunk.scope not in before:
-            priced.add(chunk.scope)
-    return priced
+    lot: str | None = None  # the lot of the open price list, if one is open
+    open_ = False
+    for chunk in sorted(chunks, key=lambda c: c.index):
+        if open_ and _lot_key(chunk.lot) != lot:
+            open_ = False
+        listed = open_  # whether this chunk's heading belongs to a price list
+        if not open_:
+            lines = chunk.text.splitlines()
+            head = next((k for k, line in enumerate(lines) if is_price_head(line)), None)
+            if head is not None:
+                open_, lot = True, _lot_key(chunk.lot)
+                # The heading the column heads follow: an article described above them is
+                # not part of the list.
+                listed = all(line.strip() in ("", chunk.heading) for line in lines[:head])
+        if chunk.scope and chunk.scope not in seen:
+            (priced if listed else seen).add(chunk.scope)
+    return priced - seen
 
 
 _SIZED_TITLE = re.compile(r"\d\s*[x×]\s*\d", re.IGNORECASE)
