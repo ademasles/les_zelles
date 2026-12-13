@@ -57,6 +57,10 @@ class ReviewAction(BaseModel):
     )
     new_value: str | None = Field(default=None, max_length=4000)
     at: datetime | None = None
+    by: str | None = Field(
+        default=None,
+        description="Who made it, as the server signed them in; not read from a request.",
+    )
 
 
 class ReviewCounts(BaseModel):
