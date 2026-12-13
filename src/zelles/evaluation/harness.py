@@ -103,6 +103,12 @@ class ItemCounts(BaseModel):
     values_expected: int = 0
     values_shown: int = Field(default=0, description="Value groups shown on the items found.")
     values_found: int = Field(default=0, description="Key values shown on their own item.")
+    values_to_check: int = Field(
+        default=0, description="Value groups offered to check on the items found, not shown."
+    )
+    found_to_check: int = Field(
+        default=0, description="Key values missing from their item's cells but offered to check."
+    )
     missed: dict[str, int] = Field(
         default_factory=dict, description="Key values not shown on their own item, by cause."
     )
