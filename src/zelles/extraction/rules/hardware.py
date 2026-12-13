@@ -101,6 +101,12 @@ _PARTS = "|".join(
 )
 
 
+# The rest of a sentence, or of a clause: a point or comma between two digits is a
+# decimal one ("à 1.10 ml du sol", "ressaut de 2,5 cm"), not the end of the value.
+_RUN = r"(?:[^.;\n]|(?<=\d)\.(?=\d))"
+_CLAUSE = r"(?:[^.;,\n]|(?<=\d)[.,](?=\d))"
+
+
 RULES: list[Rule] = [
     Rule(
         F.HARDWARE,
@@ -147,8 +153,8 @@ RULES: list[Rule] = [
     Rule(
         F.ACCESSIBILITY,
         re.compile(
-            r"\bPMR\b[^.;\n]{0,60}|\b(?:profilés?\s+(?:de\s+)?)?seuil[^.;,\n]{0,60}"
-            r"|\beffort de man(?:œ|oe)uvre[^.;,\n]{0,40}"
+            rf"\bPMR\b{_RUN}{{0,60}}|\b(?:profilés?\s+(?:de\s+)?)?seuil{_CLAUSE}{{0,60}}"
+            rf"|\beffort de man(?:œ|oe)uvre{_CLAUSE}{{0,40}}"
             r"|\b(?:hauteur|poignées?|organes?\s+de\s+man(?:œ|oe)uvre|commandes?|man(?:œ|oe)uvres?)\b[^.;\n]{0,50}?\b[01][.,]\d{2}\s*ml?\b(?:\s*(?:et|à|-)\s*[01][.,]\d{2}\s*ml?\b)?",
             _I,
         ),
@@ -172,9 +178,10 @@ RULES: list[Rule] = [
             r"\b(?:efforts?|forces?)\s+(?:de\s+(?:fermeture|ouverture|poussée|tirage)|d['’]ouverture"
             r"|limitée?s?|maximale?s?)\b[^.;:\n]{0,30}?\b\d{1,3}\s*N\b"
             r"|\b(?:bandes?|bandeaux?)\s+(?:de\s+)?(?:visualisation|repérage|signalisation|vigilance)\b"
-            r"[^.;\n]{0,60}|\b(?:bandes?|bandeaux?|éléments?)\s+(?:visuels?\s+)?contrastée?s?\b[^.;\n]{0,60}"
-            r"|\bvitrophanies?\b[^.;\n]{0,60}|\b(?:marquages?|repérages?)\s+(?:visuels?\s+)?des\s+"
-            r"(?:vitrages?|parois\s+vitrées|portes?\s+vitrées|surfaces?\s+vitrées)\b[^.;\n]{0,60}",
+            rf"{_RUN}{{0,80}}|\b(?:bandes?|bandeaux?|éléments?)\s+(?:visuels?\s+)?contrastée?s?\b"
+            rf"{_RUN}{{0,80}}|\bvitrophanies?\b{_RUN}{{0,80}}|\b(?:marquages?|repérages?)\s+"
+            r"(?:visuels?\s+)?des\s+(?:vitrages?|parois\s+vitrées|portes?\s+vitrées|surfaces?\s+vitrées)\b"
+            rf"{_RUN}{{0,80}}",
             _I,
         ),
         0.6,

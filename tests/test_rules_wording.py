@@ -1375,6 +1375,13 @@ def test_accessibility_reads_force_marking_and_threshold_profiles() -> None:
         "Profilé de seuil plat en aluminium"
     }
     assert access("Poignées placées à 1,10 ml du sol fini.") == {"Poignées placées à 1,10 ml"}
+    # a decimal point does not end the value
+    assert access("Repérage visuel des portes vitrées par deux bandes à 1.10 m et 1.60 m.") == {
+        "Repérage visuel des portes vitrées par deux bandes à 1.10 m et 1.60 m"
+    }
+    assert access("Seuil plat de 2,5 cm de ressaut au plus.") == {
+        "Seuil plat de 2,5 cm de ressaut au plus"
+    }
     assert not access("Paumelles, effort d'arrachement de 80 daN.")
 
 
