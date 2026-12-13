@@ -79,6 +79,9 @@ _IN_LISTED_TITLE = re.compile(
     _I,
 )
 _TITLE_WINDOW = 200  # characters looked at for a listed standard's title
+# ... or a title written before its standard: "Bois dans les fenêtres : NF EN 14220". A
+# material read there is no frame's.
+_TITLE_OF_REF = re.compile(rf"[^.;:\n]{{0,80}}:\s*(?:{_STANDARD_REF.pattern})", _I)
 # A list of documents to hand over names products without requiring them; so do the
 # welds and plates of metalwork (but a hinge "à platine" is a part).
 _DOCUMENT_LIST = re.compile(
@@ -253,6 +256,8 @@ def _keep(
         and len(_STANDARD_REF.findall(window)) > 1
     ):
         return False  # a standard's title in a list, not a requirement
+    if rule.field == F.FRAME_MATERIAL and _TITLE_OF_REF.match(body, match.end()):
+        return False
     if rule.field in _DESCRIPTIVE and (
         _REFERENCE_ITEM.search(sentence)
         or _DOCUMENT_LIST.search(sentence)

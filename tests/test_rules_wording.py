@@ -1688,6 +1688,10 @@ def test_a_marking_clause_names_no_safety_glass() -> None:
 
 
 def test_a_list_of_timber_standards_names_no_frame_material() -> None:
-    for standard in ("- Bois lamellé-collé : NF EN 14080", "- Bois massif aboutés : EN 15497"):
+    for standard in (
+        "- Bois lamellé-collé : NF EN 14080",
+        "- Bois massif aboutés : EN 15497",
+        "- Bois dans les fenêtres et portes extérieures : NF EN 14220",
+    ):
         assert not _values(_extract(standard), F.FRAME_MATERIAL), standard
     assert _values(_extract("Menuiseries en bois massif de pin."), F.FRAME_MATERIAL) == {"Bois"}
