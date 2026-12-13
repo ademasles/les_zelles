@@ -27,10 +27,13 @@ class Rule:
     # the section headings must not match this (coffre ranges are not facade values)
     heading_excludes: re.Pattern[str] | None = None
     in_heading: bool = False  # also match inside the heading line (standards listed as items)
+    heading_only: bool = False  # match only inside the heading line ("6.1 Stores bannes")
     # the few words just before the match must match this (the item being rated)
     before_requires: re.Pattern[str] | None = None
     # the section headings must match this ("Volets roulants" > "Dne,w + Ctr = 45 dB")
     heading_requires: re.Pattern[str] | None = None
+    # the sentence or its two nearest headings must match this (not a lot's title)
+    near_requires: re.Pattern[str] | None = None
     name: str = ""  # "<field>.<n>", given by ``_named``; carried by every value it finds
 
 
@@ -50,7 +53,11 @@ _TYPE_X = (
     r"ou\s+(?:techniquement\s+)?(?:équivalent|similaire)"
 )
 _GLASS_SUBJECT = re.compile(r"\bvitrages?\b|\bverres?\b|\bglaces?\b", _I)
-_SHUTTER_SUBJECT = re.compile(r"\bvolets?\b|\bcoffres?\b|\bstores?\b|\btabliers?\b", _I)
+_SHUTTER_SUBJECT = re.compile(
+    r"\bvolets?\b|\bcoffres?\b|\bstores?\b|\btabliers?\b|brises?[- ]soleils?|\bBSO\b|persiennes?|"
+    r"rideaux?\s+métalliques?",
+    _I,
+)
 _HARDWARE_SUBJECT = re.compile(
     r"crémone|serrures?|ferme-?\s?portes?|quincaillerie|poignées?|anti-?\s?panique|barres?|"
     r"ventouses?|béquilles?|paumelles?|bandeaux?|limiteurs?|butées?",
