@@ -110,18 +110,23 @@ class DpgfLinks(BaseModel):
 NOT_IN_CCTP = "no article of the CCTP has this number"
 
 
-def cctp_numbers(chunks: Sequence[Chunk]) -> list[str] | None:
-    """Every article number a CCTP gives: its headings', and those that start a line of its
-    text (a heading its outline did not read as one). None when it numbers nothing."""
-    found: set[str] = set()
+def cctp_articles(chunks: Sequence[Chunk]) -> dict[str, str] | None:
+    """Every article number a CCTP gives, with its title: its headings', then those that
+    start a line of its text (a heading its outline did not read as one). None when it
+    numbers nothing."""
+    found: dict[str, str] = {}
     for chunk in chunks:
         for heading in chunk.section_path:
             if (number := article_number(heading)) is not None:
-                found.add(number)
+                found.setdefault(number, _NUMBER_FIRST.sub("", heading))
+    for chunk in chunks:
         for line in chunk.text.splitlines():
             if (number := article_number(line)) is not None and "." in number:
-                found.add(number)
-    return sorted(found) or None
+                found.setdefault(number, _NUMBER_FIRST.sub("", line))
+    return dict(sorted(found.items())) or None
+
+
+_NUMBER_FIRST = re.compile(r"^\s*[\d.,]+\s*")
 
 
 def link_lines(book: ItemBook, lines: list[DpgfLine]) -> DpgfLinks:
@@ -139,7 +144,7 @@ def link_lines(book: ItemBook, lines: list[DpgfLine]) -> DpgfLinks:
     # article the book lacks); words only stand in for numbers the DPGF never repeats.
     own_numbering = sum(i is not None for i in by_number) < _OWN_NUMBERING * len(lines)
     named = _named(book.items)
-    known = frozenset(book.numbers) if book.numbers else None
+    known = frozenset(book.articles) if book.articles else None
     links = DpgfLinks(by_item=[[] for _ in book.items])
     for line, numbered in zip(lines, by_number, strict=True):
         index, how = numbered, "number"
@@ -157,7 +162,7 @@ def link_lines(book: ItemBook, lines: list[DpgfLine]) -> DpgfLinks:
                 doubt = _one_part(book.items[index], named[index], line)
         if index is None:
             if doubt is None and not own_numbering and _unknown(line.number, known):
-                doubt = NOT_IN_CCTP
+                doubt = _numbered_otherwise(line, book.articles or {}) or NOT_IN_CCTP
                 links.unknown += 1
             links.unlinked.append(line.model_copy(update={"doubt": doubt}))
         else:
@@ -360,6 +365,14 @@ def _unknown(number: str | None, known: frozenset[str] | None) -> bool:
     return True
 
 
+def _numbered_otherwise(line: DpgfLine, articles: dict[str, str]) -> str | None:
+    """Where the CCTP numbers a line's title, when one of its articles has that title: the
+    DPGF's numbering may have slipped from the CCTP's."""
+    said = _title(line.designation)
+    found = [number for number, title in articles.items() if said and _title(title) == said]
+    return f"the CCTP numbers it {found[0]}" if len(found) == 1 else None
+
+
 def _cctp_numbered(number: str | None, numbers: list[str | None]) -> bool:
     """A line numbered like the CCTP's articles ("5.2.7" beside "5.2.1"): the book lacks it."""
     if number is None or "." not in number:
@@ -515,7 +528,7 @@ def _by_title(items: list[JoineryItem], line: DpgfLine) -> int | None:
         for index, item in enumerate(items)
         if (number := article_number(item.name)) is not None
         and number.rsplit(".", 1)[0] == parent
-        and _title(re.sub(r"^\s*[\d.,]+\s*", "", item.name)) == said
+        and _title(_NUMBER_FIRST.sub("", item.name)) == said
     ]
     return found[0] if said and len(found) == 1 else None
 

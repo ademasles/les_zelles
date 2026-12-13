@@ -393,10 +393,10 @@ class ItemBook(BaseModel):
         default_factory=dict,
         description="Values read in a price list bound into the CCTP, by heading: no item's.",
     )
-    numbers: list[str] | None = Field(
+    articles: dict[str, str] | None = Field(
         default=None,
-        description="Every article number the CCTP gives, which a DPGF line's number is"
-        " checked against; None when not known.",
+        description="Every article number the CCTP gives, with its title: what a DPGF line's"
+        " number is checked against. None when not known.",
     )
 
 

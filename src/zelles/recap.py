@@ -21,7 +21,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, computed_field, model_validator
 
 from zelles.domain.documents import Chunk
-from zelles.domain.dpgf import DpgfLine, cctp_numbers, check_sizes, link_lines
+from zelles.domain.dpgf import DpgfLine, cctp_articles, check_sizes, link_lines
 from zelles.domain.items import ItemBook, ItemKind, ItemSize, JoineryItem, build_items
 from zelles.domain.qualifiers import label as label_of
 from zelles.domain.spec import FIELD_CATALOG, Category, Requirement, SpecField, SpecSheet
@@ -528,7 +528,7 @@ def item_book(sheet: SpecSheet, chunks: Sequence[Chunk], check: Collection[str] 
     The values of the rules in ``check`` are held apart, as lines to check.
     """
     book = build_items(sheet, _read_chunks(sheet, chunks), check=check)
-    book.numbers = cctp_numbers(chunks)  # the whole CCTP's, other lots' too
+    book.articles = cctp_articles(chunks)  # the whole CCTP's, other lots' too
     return book
 
 
