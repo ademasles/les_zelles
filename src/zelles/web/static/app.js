@@ -398,8 +398,13 @@ function drawGraph({ nodes, links }) {
     const rel = edges.filter(([a, b]) => a === n || b === n).map(([a, b, t]) => `${t} → ${esc((a === n ? b : a).label)}`);
     $("graph-detail").innerHTML = `<b>${esc(n.type)}</b>: ${esc(n.label)}<br>${rel.slice(0, 12).join("<br>")}`;
   }
-  const legend = Object.entries(colors).map(([k, c]) => `<span style="color:${c}">●</span> ${k}`).join("  ");
-  $("graph-detail").innerHTML = `<span class="muted">${legend}</span>`;
+  const legend = Object.assign(document.createElement("span"), { className: "muted" });
+  for (const [kind, colour] of Object.entries(colors)) {
+    const dot = Object.assign(document.createElement("span"), { textContent: "●" });
+    dot.style.color = colour; // the page's security policy refuses style attributes
+    legend.append(dot, ` ${kind}  `);
+  }
+  $("graph-detail").replaceChildren(legend);
 }
 
 // ------------------------------------------------------------------ wiring

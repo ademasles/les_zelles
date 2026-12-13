@@ -18,6 +18,7 @@ from sse_starlette.sse import EventSourceResponse
 from zelles import __version__
 from zelles.agent.loop import Agent, AgentResult
 from zelles.agent.tools import ToolContext, ToolError, ToolRegistry
+from zelles.api.security import SecurityHeaders
 from zelles.config import Settings, get_settings
 from zelles.domain.dpgf import DpgfLine
 from zelles.exports import to_csv, to_xlsx
@@ -77,6 +78,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         description="Cited, verified analysis of joinery tender specifications (CCTP).",
         lifespan=lifespan,
     )
+    app.add_middleware(SecurityHeaders)
     if settings.cors_origins:
         app.add_middleware(
             CORSMiddleware,
