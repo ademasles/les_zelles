@@ -67,9 +67,9 @@ flowchart LR
 ## Features
 
 - **Cited spec sheet.** 26 joinery fields in 10 categories, each requirement with value, unit, comparator (`≤ 1.3 W/m².K`), scope (lot, building, room type), confidence and a verified quote.
-- **Technical recap.** One column per joinery item (window type, door, shutter), each value with its page, laid out on the company's own form (a TOML file kept outside the code). Rows can be limited to a kind of item or to topics of a field, such as installation split into fitting, pre-frames, sealing and fixings.
+- **Technical recap.** One column per joinery item (window type, door, shutter), with the sizes its CCTP gives in millimetres, each value with its page, laid out on the company's own form (a TOML file kept outside the code). Rows can be limited to a kind of item or to topics of a field, such as installation split into fitting, pre-frames, sealing and fixings.
 - **Recap review.** Correct the draft in the browser, line by line: keep, correct, remove or add. A fix to a general clause reaches every item that inherits it, and the recap download carries the review. The page counts the share of drafted lines kept as they are, and the reviewed lines download as draft answer keys for the evaluation set. Lines from rules that are often wrong on public tenders stay out of the cells: each cell offers them apart, to take in with one click (a general clause once for every item it binds), and the download lists them on a To check sheet.
-- **DPGF intake.** Given the tender's priced schedule (XLSX or XLS), each item lists its priced lines with quantities, marks and sizes, linked by article number, by mark, or by heading words when the DPGF numbers its own way. Doubtful links are flagged, and lines that price no item are listed apart.
+- **DPGF intake.** Given the tender's priced schedule (XLSX; save an XLS as XLSX), each item lists its priced lines with quantities, marks and sizes, linked by article number, by mark, or by heading words when the DPGF numbers its own way. Doubtful links are flagged, and lines that price no item are listed apart. Each size the CCTP gives an item says whether its DPGF lines give the same.
 - **Works without an LLM.** A rules engine written for CCTP wording extracts the common fields for free and deterministically. A model is optional, for the long tail.
 - **Local first, cloud optional.** Ollama, llama.cpp, vLLM and LM Studio through one OpenAI-compatible adapter; Anthropic Claude through the official SDK with prompt caching; OpenAI, Mistral, Gemini and OpenRouter as presets. Cost is tracked per document. When a model or the embeddings run outside this computer's network, the web app and the CLI say so, with the host the tender text is sent to.
 - **Decision support.** Check a manufacturer's product against the CCTP (pass, fail or review per requirement) and draft the clarification questions to send to the architect before pricing.
@@ -155,7 +155,7 @@ All settings are environment variables prefixed `ZELLES_` (or a `.env` file). Se
 
 ```
 src/zelles/
-  domain/        documents, spec fields, validators, items, topics, DPGF links (pure, no I/O)
+  domain/        documents, spec fields, validators, items, sizes, topics, DPGF links (pure, no I/O)
   ingest/        PDF/DOCX/TXT parsing with bboxes, OCR, outline detection, chunking, DPGF reading
   retrieval/     French BM25, dense embeddings, RRF fusion
   llm/           provider-agnostic clients, pricing, registry
