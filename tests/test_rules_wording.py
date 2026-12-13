@@ -1677,3 +1677,9 @@ def test_a_projecting_sash_and_a_paint_finish_are_read() -> None:
     assert _values(_extract(paint), F.FINISH) == {"couche de finition de peinture blanche"}
     painter = "La peinture de finition des menuiseries sera réalisée par le lot peinture."
     assert not _values(_extract(painter), F.FINISH)
+
+
+def test_a_marking_clause_names_no_safety_glass() -> None:
+    marking = "Les vitrages feuilletés devront rester identifiables une fois posés."
+    assert not _values(_extract(marking), F.SAFETY_GLAZING)
+    assert _values(_extract("Vitrage feuilleté 44.2 sur les deux faces."), F.SAFETY_GLAZING)
