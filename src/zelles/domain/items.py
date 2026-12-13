@@ -113,7 +113,7 @@ _CODE_LINE = re.compile(rf"(?m)^\W*({_MARK})\s*[-–:]")
 _CODE_INTRO = re.compile(rf"\b({_MARK})\s+[-–]\s+(?=[A-ZÀ-Ÿ])")
 # Headings that organise the text rather than name a part of the works.
 _GENERAL = re.compile(
-    r"^\s*(?:[\w.]+\s+)?(?:g[ée]n[ée]ralit[ée]s|objet|prescriptions?|sp[ée]cifications?|"
+    r"^\s*(?:[\w.]+(?:-\d+)*\s+)?(?:g[ée]n[ée]ralit[ée]s|objet|prescriptions?|sp[ée]cifications?|"
     r"principes?|dispositions?|conditions?|normes?|r[ée]glementation|documents?|"
     r"essais|contr[ôo]les?(?!\s+d['’]\s*acc[èe]s)|garanties?|limites?|interfaces?|nature|"
     r"caract[ée]ristiques|"
@@ -123,7 +123,7 @@ _GENERAL = re.compile(
 )
 # Accessories of the joinery: their values bind no item.
 _ACCESSORY = re.compile(
-    r"^\s*(?:[\w.]+\s+)?(?:tablettes?|appuis?\b|habillages?|couvre-?joints?|seuils?|grilles?|bavettes?|"
+    r"^\s*(?:[\w.]+(?:-\d+)*\s+)?(?:tablettes?|appuis?\b|habillages?|couvre-?joints?|seuils?|grilles?|bavettes?|"
     r"bandeaux?\s+d'habillage)",
     _I,
 )

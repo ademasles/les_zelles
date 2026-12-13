@@ -1384,6 +1384,34 @@ def test_an_item_priced_as_a_variant_or_an_option_says_so() -> None:
     assert quotes["6.1 Fenêtres de la tisanerie"] == "6 Prestations supplémentaires éventuelles"
 
 
+def test_articles_numbered_with_hyphens_are_items_each_priced_its_own_way() -> None:
+    items = _items(
+        "# LOT 2 - MENUISERIES BOIS\n\n"
+        "# CHAPITRE A : FENETRES\n\n"
+        "## 2-01 Fenêtre fixe cintrée\n\n"
+        "Fenêtre fixe en chêne. Localisation : salle 4 – POUR MEMOIRE A COMPTABILISER EN"
+        " VARIANTE\n\n"
+        "## 2-02 Habillage des appuis\n\n"
+        "Appuis en aluminium laqué RAL 7016.\n\n"
+        "## 2-03 Volet roulant électrique\n\n"
+        "Volets roulants à lames en aluminium.\n\n"
+        "# CHAPITRE C : VARIANTES\n\n"
+        "## 2-08 VARIANTE A : OUVERTURE DES COMBLES\n\n"
+        "### 2-08-1 Châssis de toit basculant\n\n"
+        "Châssis de toit en pin.\n"
+    )
+    quotes = {name: item.priced_apart and item.priced_apart.quote for name, item in items.items()}
+    assert quotes == {
+        "2-01 Fenêtre fixe cintrée": "Localisation : salle 4 - POUR MEMOIRE A COMPTABILISER EN"
+        " VARIANTE",
+        "2-03 Volet roulant électrique": None,  # the shutters are in the base offer
+        "2-08-1 Châssis de toit basculant": "2-08 VARIANTE A : OUVERTURE DES COMBLES",
+    }
+    assert items["2-03 Volet roulant électrique"].kind is ItemKind.SHUTTER
+    # the sills' article is an accessory: its colour is no window's
+    assert _shown(items["2-01 Fenêtre fixe cintrée"], F.COLOR) == []
+
+
 def test_a_curtain_wall_s_title_gives_its_frame_material() -> None:
     items = _items(
         "# 5 Menuiseries extérieures\n\n"
