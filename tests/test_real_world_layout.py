@@ -289,6 +289,28 @@ def test_a_title_cut_over_lines_is_joined() -> None:
     assert [b.text for b in numbered] == ["3 POSE DE", "4 MENUISERIES"]
 
 
+def test_a_title_stopping_inside_a_bracket_runs_on_to_the_next_line() -> None:
+    first = (
+        "4.5.1 REMPLACEMENT DES BLOCS-FENETRES DU BATIMENT SUD ET DU PREAU (CLASSEMENT AEV"
+        " A*4 ; E*7B ;"
+    )
+    assert len(first.split(" ", 1)[1]) > 80
+    blocks = _blocks_from_lines(
+        [_line(first, 100), _line("V*C3) ET REPOSE", 112), _line("Les châssis sont déposés.", 130)],
+        22,
+    )
+    assert [(b.kind.value, b.text) for b in blocks] == [
+        ("heading", f"{first} V*C3) ET REPOSE"),
+        ("paragraph", "Les châssis sont déposés."),
+    ]
+    # a long numbered line that ends its sentence is no title
+    said = (
+        "4.5.2 Les blocs-fenêtres déposés seront évacués par l'entreprise avec les gravats du"
+        " chantier;"
+    )
+    assert detect_heading(said) is None
+
+
 def test_run_on_text_stays_with_its_heading() -> None:
     blocks = _blocks_from_lines(
         [_line("6.1.3.2. Porte de service à un vantail de (900+300) x 2100 m environ", 100)], 17

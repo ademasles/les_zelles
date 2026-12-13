@@ -76,6 +76,11 @@ class Heading:
         return f"{self.number} {self.title}".strip() if self.number else self.title
 
 
+def opens(text: str) -> bool:
+    """Whether a text leaves a bracket open: its line runs on to the next."""
+    return text.count("(") > text.count(")")
+
+
 def _is_mostly_upper(text: str) -> bool:
     letters = [c for c in text if c.isalpha()]
     if len(letters) < 6:
@@ -115,7 +120,9 @@ def detect_heading(line: str, *, style_level: int | None = None) -> Heading | No
         if _STREET.match(title) or _DATED.match(title):
             return None  # "12 Rue des Lilas", "3 Avenue des Tilleuls", "2 MARS 2025 Mise à jour"
         first = int(number.split(".")[0])
-        sentence_like = title.endswith((".", ";", ",")) and len(title) > 80
+        # a long line ending on a stop is a sentence, unless it stops inside a bracket the
+        # next line closes: "4.5.1 … (CLASSEMENT AEV A*4 ; E*7B ;"
+        sentence_like = title.endswith((".", ";", ",")) and len(title) > 80 and not opens(title)
         # Real titles start with a capital: "5 étapes de traitement..." is a sentence.
         if first <= 40 and not sentence_like and not title[0].islower():
             if not _QUANTITY.search(title):

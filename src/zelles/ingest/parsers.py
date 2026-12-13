@@ -28,7 +28,7 @@ from typing import Any, Protocol
 from zelles.domain.documents import BBox, Block, BlockKind, Page, ParsedDocument
 from zelles.ingest.cleaning import clean_text
 from zelles.ingest.furniture import strip_furniture
-from zelles.ingest.outline import Heading, detect_heading
+from zelles.ingest.outline import Heading, detect_heading, opens
 
 log = logging.getLogger(__name__)
 
@@ -150,7 +150,7 @@ class _LineGrouper:
         if self.buffer or not self.blocks or heading.number is not None or heading.is_lot:
             return False
         last = self.blocks[-1]
-        if last.kind != BlockKind.HEADING or not _OPEN_END.search(last.text):
+        if last.kind != BlockKind.HEADING or not (_OPEN_END.search(last.text) or opens(last.text)):
             return False
         if box is None or last.bbox is None or box.y0 - last.bbox.y1 > 0.8 * (box.y1 - box.y0):
             return False
