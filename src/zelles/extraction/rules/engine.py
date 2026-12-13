@@ -28,8 +28,9 @@ _WORKS = re.compile(r"\bdépose|démolition|remplacement|travaux|reprise|adaptat
 # Descriptive fields: one value per article and trigger word is enough
 # ("persienne", "persienne)", "Persienne offrant..." are the same requirement).
 # Free-text fields where a match inside a longer match of the same field is the same
-# requirement read twice by two rules ("serrure" in "boîtier de serrure encastré").
-_NESTED_ONCE = frozenset({F.INSTALLATION, F.HARDWARE, F.AIR_INLETS})
+# requirement read twice by two rules ("serrure" in "boîtier de serrure encastré", "44.2" in
+# "vitrage feuilleté 44.2").
+_NESTED_ONCE = frozenset({F.INSTALLATION, F.HARDWARE, F.AIR_INLETS, F.SAFETY_GLAZING})
 
 _ONE_PER_ARTICLE = frozenset(
     {
