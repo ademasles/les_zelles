@@ -147,6 +147,12 @@ class Settings(BaseSettings):
     ocr_language: str = "fra"
     chunk_max_chars: int = 2400
     max_upload_mb: int = 50
+    retention_days: float | None = Field(
+        default=None,
+        gt=0,
+        description="If set, documents are deleted, with their analysis and review, "
+        "this many days after they were added.",
+    )
 
     # ---------------------------------------------------------------------- API
     api_key: SecretStr | None = Field(
