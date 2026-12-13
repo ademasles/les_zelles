@@ -629,7 +629,10 @@ def test_the_colour_an_item_says_of_its_blinds_goes_with_them() -> None:
     assert _cell(recap, 1, "Colors") == ["↑ RAL 7016"]
     assert _cell(recap, 1, "Shutters and sun protection") == ["RAL 8004", "RAL 8003"]
     (asked,) = questions(recap)
-    assert (asked.row, asked.text) == ("Shutters and sun protection", "RAL 8004 or RAL 8003?")
+    assert (asked.row, asked.text) == (
+        "Shutters and sun protection (colour)",
+        "RAL 8004 or RAL 8003?",
+    )
 
 
 def test_a_form_with_no_shutter_row_shows_the_blinds_colour_as_theirs() -> None:

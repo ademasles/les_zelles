@@ -593,14 +593,15 @@ def offered_once(recap: Recap) -> list[tuple[int, int, RecapValue]]:
 
 
 # The classes and colours an item takes one of: two shown on one item leave a choice the
-# tender should have made, a question to ask before pricing.
-_ONE_VALUE = (
-    SpecField.FRAME_MATERIAL,
-    SpecField.AEV,
-    SpecField.FIRE_RATING,
-    SpecField.SECURITY_CLASS,
-    SpecField.COLOR,
-)
+# tender should have made, a question to ask before pricing. Each is named in the question
+# where its row is for something else: "Shutters and sun protection (colour)".
+_ONE_VALUE = {
+    SpecField.FRAME_MATERIAL: "frame material",
+    SpecField.AEV: "AEV class",
+    SpecField.FIRE_RATING: "fire rating",
+    SpecField.SECURITY_CLASS: "burglary resistance",
+    SpecField.COLOR: "colour",
+}
 _RAL_CODE = re.compile(r"\bRAL\s?\d{4}\b", re.IGNORECASE)
 # A colour said for one side or part of the frame: "RAL 9010 face intérieure", "bicolore".
 _SIDE = re.compile(
@@ -615,7 +616,10 @@ class RecapQuestion(BaseModel):
     """Classes or colours the tender gives the same items where each item takes one:
     which holds?"""
 
-    row: str = Field(description="The recap row the values are in.")
+    row: str = Field(
+        description="The recap row the values are in, with what they are when the row is"
+        " for something else: 'Shutters and sun protection (colour)'."
+    )
     field: SpecField
     values: list[RecapValue] = Field(description="The values, as the first item shows them.")
     items: list[str] = Field(description="The items that show these values, in recap order.")
@@ -645,7 +649,7 @@ def questions(recap: Recap) -> list[RecapQuestion]:
         if column.kind is None:
             continue
         for row, cell in zip(rows, column.cells, strict=True):
-            for field in _ONE_VALUE:
+            for field, named in _ONE_VALUE.items():
                 by_label: dict[str | None, dict[str, RecapValue]] = {}
                 for v in _shown(cell):
                     if v.field == field:
@@ -653,10 +657,11 @@ def questions(recap: Recap) -> list[RecapQuestion]:
                 for label, firsts in by_label.items():
                     if len(firsts) < 2 or not _compete(field, [*firsts.values()]):
                         continue
-                    key = (row.label, field, label, tuple(sorted(firsts)))
+                    where = row.label if field in row.fields else f"{row.label} ({named})"
+                    key = (where, field, label, tuple(sorted(firsts)))
                     values = [*firsts.values()]
                     question = asked.setdefault(
-                        key, RecapQuestion(row=row.label, field=field, values=values, items=[])
+                        key, RecapQuestion(row=where, field=field, values=values, items=[])
                     )
                     question.items.append(column.title)
     return list(asked.values())
