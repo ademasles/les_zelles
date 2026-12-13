@@ -1127,3 +1127,31 @@ def test_a_part_ends_at_a_closing_bracket_and_keeps_a_note_in_brackets() -> None
 def test_a_named_product_keeps_the_part_it_is() -> None:
     reqs = _extract("Serrure à larder type ZX40 de chez Acme ou équivalent.")
     assert _values(reqs, F.HARDWARE) == {"Serrure à larder type ZX40 de chez Acme ou équivalent"}
+
+
+@pytest.mark.parametrize(
+    ("sentence", "heading"),
+    [
+        ("Dépose et repose des stores existants.", "5.1 Stores"),
+        ("Moteurs raccordés sur l'attente électrique du lot électricité.", "3.4 Volets roulants"),
+        ("Guidage par des coulisses latérales assurant le maintien.", "3.4 Volets roulants"),
+        ("Fourniture et pose.", "5.6 BRISE-SOLEIL, COMPRIS MOTORISATION"),
+        ("Fourniture et pose.", "5.7 STORES"),
+        ("Rideau métallique 4200 x 3100 mm Ens 1 Total rideau métallique.", "6.1 Fermetures"),
+    ],
+)
+def test_no_vague_shutter_part_heading_or_priced_line(sentence: str, heading: str) -> None:
+    found = _values(_extract(sentence, heading=heading), F.SHUTTERS)
+    vague = {v for v in found if v.lower() in {"moteurs", "stores existants", "brise-soleil"}}
+    assert not vague and not any(
+        "assurant" in v or "Total" in v or "existant" in v or "COMPRIS" in v for v in found
+    ), found
+
+
+def test_a_drive_word_inside_a_longer_shutter_value_is_read_once() -> None:
+    reqs = _extract(
+        "Volets roulants à manœuvre électrique filaire avec interrupteur.",
+        heading="3.4 Volets roulants",
+    )
+    found = _values(reqs, F.SHUTTERS)
+    assert "filaire" not in found, found
