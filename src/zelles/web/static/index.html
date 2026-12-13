@@ -9,6 +9,7 @@
 <body>
   <header class="topbar">
     <div class="brand">les_zelles <span class="muted">CCTP analysis</span></div>
+    <div id="sent" class="notice small hidden"></div>
     <div id="engine" class="muted small"></div>
   </header>
 
@@ -18,6 +19,7 @@
         <input id="file" type="file" accept=".pdf,.docx,.txt,.md" hidden>
         <strong>Drop a CCTP</strong>
         <span class="muted small">PDF, DOCX, TXT or MD</span>
+        <span id="drop-sent" class="notice small hidden"></span>
       </label>
       <div id="job" class="job hidden">
         <div class="small" id="job-msg">Queued</div>

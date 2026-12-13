@@ -28,7 +28,8 @@ def _wait(client: TestClient, job_id: str) -> dict[str, object]:
 
 def test_full_flow(client: TestClient, sample_bytes: bytes, sample_pdf: bytes) -> None:
     assert client.get("/health").json()["status"] == "ok"
-    assert client.get("/api/v1/info").json()["llm"] == "rules"
+    info = client.get("/api/v1/info").json()
+    assert info["llm"] == "rules" and info["sends_text_to"] == []
 
     res = client.post(
         "/api/v1/documents", files={"file": ("cctp.pdf", sample_pdf, "application/pdf")}

@@ -66,3 +66,15 @@ def test_a_dpgf_without_a_recap_fails_before_the_analysis(tmp_path: Path) -> Non
     assert code != 0
     assert "--recap" in out
     assert "Frame material" not in out
+
+
+def test_a_run_says_first_where_the_tender_text_goes() -> None:
+    from zelles.cli import _say_where_text_goes, console
+    from zelles.config import Settings
+
+    with console.capture() as cloud:
+        _say_where_text_goes(Settings(llm_model="anthropic:claude-sonnet-5-5"))
+    assert "sent to api.anthropic.com" in cloud.get()
+    with console.capture() as local:
+        _say_where_text_goes(Settings(llm_model="ollama:qwen3:8b", embedding_model="none"))
+    assert local.get() == ""

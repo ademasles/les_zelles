@@ -25,7 +25,7 @@ from zelles.ingest.dpgf import read_dpgf
 from zelles.ingest.parsers import UnsupportedDocumentError, sniff_media_type
 from zelles.insights import ProductSpec, clarification_questions, compare_product
 from zelles.jobs.runner import JobManager
-from zelles.llm.registry import create_embedder, create_llm
+from zelles.llm.registry import create_embedder, create_llm, text_destinations
 from zelles.observability import configure_logging
 from zelles.pipeline import document_id_for
 from zelles.qa import Answer, answer_question
@@ -117,6 +117,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "llm": state.llm.name if state.llm else "rules",
             "embeddings": state.embedder.name if state.embedder else "none",
             "max_upload_mb": settings.max_upload_mb,
+            # hosts outside this computer's network that receive the tender text
+            "sends_text_to": text_destinations(settings),
         }
 
     # ------------------------------------------------------------------ documents

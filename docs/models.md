@@ -14,6 +14,8 @@ Set the model with `ZELLES_LLM_MODEL` (or `-m` on the CLI) as `provider:model`.
 
 Embeddings (`ZELLES_EMBEDDING_MODEL`) use any OpenAI-compatible `/embeddings` endpoint; `ollama:bge-m3` is a good multilingual default.
 
+**Where the tender text goes.** A model or an embedding endpoint outside this computer's network receives the tender text: the lot it reads, the passages a question retrieves. The web app says so in its top bar and on the upload box, with the host (`api.anthropic.com`, `openrouter.ai`), and the CLI says it before `analyze`, `ask`, `agent` and `serve` start; `GET /api/v1/info` lists the hosts in `sends_text_to`. Local means a loopback or private address, or a host name with no domain or a local one (`.local`, `.lan`, `.internal`), so an Ollama server on another machine of the same network stays local. Anthropic models always count as sent, whatever `ZELLES_LLM_BASE_URL` says.
+
 ## Which one to choose
 
 - **Getting started, or confidential documents with no GPU:** `none`. The rules cover the fields estimators check first.

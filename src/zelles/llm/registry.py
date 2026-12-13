@@ -2,18 +2,60 @@
 
 from __future__ import annotations
 
+import ipaddress
+from urllib.parse import urlsplit
+
 from zelles.config import Settings
 from zelles.llm.base import LLM, Embedder, LLMError
 from zelles.llm.openai_compat import (
     PRESETS,
     OpenAICompatibleEmbedder,
     OpenAICompatibleLLM,
+    default_base_url,
 )
 from zelles.llm.pricing import Price
 
 NONE_VALUES = frozenset({"", "none", "rules", "off"})
 # A local GPU, and a cloud model writing out a whole lot, can each take minutes per reply.
 DEFAULT_TIMEOUT_S = 600.0
+
+
+_LOCAL_DOMAINS = (".local", ".lan", ".internal", ".home.arpa")
+
+
+def is_local_host(host: str) -> bool:
+    """A host on this computer or its own network: loopback, a private address, or a local name."""
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return host == "localhost" or "." not in host or host.endswith(_LOCAL_DOMAINS)
+    return address.is_loopback or address.is_private or address.is_link_local
+
+
+def sends_text_to(spec: str, base_url: str | None = None) -> str | None:
+    """The host a model or embedding spec sends the tender text to; None when it stays local.
+
+    Local means this computer or its own network (see ``is_local_host``). Anthropic models
+    always run on Anthropic's API; the others at their base URL, or their preset's.
+    """
+    if spec.strip().lower() in NONE_VALUES:
+        return None
+    provider, _ = split_spec(spec)
+    if provider in ("hash", "fake"):
+        return None
+    if provider == "anthropic":
+        return "api.anthropic.com"
+    host = urlsplit(base_url or default_base_url(provider)).hostname or ""
+    return None if is_local_host(host) else host
+
+
+def text_destinations(settings: Settings) -> list[str]:
+    """Every host outside this computer's network that an analysis sends the tender text to."""
+    hosts = {
+        sends_text_to(settings.llm_model, settings.llm_base_url),
+        sends_text_to(settings.embedding_model, settings.embedding_base_url),
+    }
+    return sorted(h for h in hosts if h)
 
 
 def split_spec(spec: str) -> tuple[str, str]:
