@@ -441,4 +441,32 @@ RULES: list[Rule] = [
             _I,
         ),
     ),
+    Rule(  # a colour said by another's: "teinte dito menuiseries", "identique à l'existant"
+        F.COLOR,
+        re.compile(
+            r"\b(?:teintes?|coloris|couleurs?)\b(?:\s+et\s+(?:aspects?|finitions?|profils?))?"
+            r"\s*:?\s*(?P<ref>(?:dito|idem)\s+[^.;,()\n]{3,50}?"
+            r"|(?:identiques?|semblables?)\s+(?:à|aux?)\s+[^.;,()\n]{3,50}?"
+            r"|à\s+l['’]\s*identique(?:\s+(?:de|des|du)\s+[^.;,()\n]{3,50}?)?)"
+            r"(?=\s*(?:[.;,()\n]|$))",
+            _I,
+        ),
+        0.6,
+        excludes=_NOT_THE_FRAME,
+        normalize=lambda m: " ".join(m.group("ref").split()),
+    ),
+    Rule(  # a colour left to a choice, with words between: "teinte de la gamme RAL au choix
+        # du maître d'œuvre"
+        F.COLOR,
+        re.compile(
+            r"\b(?:teintes?|coloris|couleurs?)\b[^.;\n]{0,40}?\b(?:au|suivant|selon)\s+(?:le\s+)?"
+            r"choix\s+(?P<who>de\s+l['’]\s*architecte|du\s+ma[îi]tre\s+d['’]\s*(?:(?:œ|oe)uvre"
+            r"|ouvrage)|de\s+la\s+ma[îi]trise\s+d['’]\s*(?:œ|oe)uvre)"
+            r"(?:\s+(?P<within>dans\s+la\s+gamme\s+[^.;,\n]{3,60}))?",
+            _I,
+        ),
+        0.6,
+        excludes=_NOT_THE_FRAME,
+        normalize=_chosen,
+    ),
 ]

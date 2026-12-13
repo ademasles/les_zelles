@@ -1723,6 +1723,22 @@ def test_a_frame_named_by_its_own_name_gives_its_material() -> None:
     assert not _values(_extract("Pré-cadre en acier galvanisé scellé."), F.FRAME_MATERIAL)
 
 
+def test_a_colour_said_by_another_or_left_to_a_choice_is_read() -> None:
+    def colour(body: str) -> set[str]:
+        return _values(_extract(body), F.COLOR)
+
+    assert colour("Châssis fixes, teinte dito menuiseries extérieures.") == {
+        "dito menuiseries extérieures"
+    }
+    assert colour("Volets battants, teinte et profils identiques à l'existant.") == {
+        "identiques à l'existant"
+    }
+    assert colour("Coloris de la gamme RAL standard au choix du maître d'œuvre.") == {
+        "RAL au choix du maître d'œuvre"
+    }
+    assert not colour("Joints de teinte identique aux profilés.")  # a joint's, no frame's
+
+
 def test_fire_resisting_glass_is_a_glazing_type() -> None:
     fire = "Châssis fixe en acier avec vitrage coupe-feu EI 30, posé en applique."
     assert _values(_extract(fire), F.GLAZING_TYPE) == {"vitrage coupe-feu EI 30"}
