@@ -453,11 +453,11 @@ _INSTALL_DETAIL = re.compile(
 )
 
 
-# Hardware parts and openings that share a name are told apart by what follows it
-# ("poignée de tirage", "poignée de manœuvre"; "châssis fixe", "châssis de désenfumage");
-# one is the other read again only when it repeats the other's start ("poignée",
-# "poignée de tirage en inox").
-_DISTINCT_PARTS = frozenset({F.HARDWARE, F.OPENING_TYPE})
+# Hardware parts, openings and safety glass that share a name are told apart by what
+# follows it ("poignée de tirage", "poignée de manœuvre"; "châssis fixe", "châssis de
+# désenfumage"; "feuilleté 2 faces", "feuilleté face extérieure"); one is the other read
+# again only when it repeats the other's start ("poignée", "poignée de tirage en inox").
+_DISTINCT_PARTS = frozenset({F.HARDWARE, F.OPENING_TYPE, F.SAFETY_GLAZING})
 
 
 def _same_part(kept: Requirement, new: Requirement) -> bool:

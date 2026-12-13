@@ -1360,3 +1360,16 @@ def test_a_shutter_box_sentence_is_read_as_the_box() -> None:
 )
 def test_safety_glass_is_read_with_the_faces_it_laminates(body: str, value: str) -> None:
     assert value in _values(_extract(body), F.SAFETY_GLAZING)
+
+
+def test_safety_glass_naming_other_faces_is_kept_beside_the_first() -> None:
+    glass = _values(
+        _extract(
+            "Les vitrages des allèges recevront un verre feuilleté face extérieure.\n"
+            "Prévoir des vitrages de sécurité pour les portes vitrées (feuilleté 2 faces).\n"
+            "Les impostes seront en verre feuilleté."
+        ),
+        F.SAFETY_GLAZING,
+    )
+    assert "feuilleté face extérieure" in glass and "feuilleté 2 faces" in glass
+    assert "feuilleté" not in glass  # said again by the longer values
