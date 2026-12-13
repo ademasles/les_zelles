@@ -28,6 +28,11 @@ _HW = (
     rf"(?:(?!\s+(?:avec(?!\s+{_COMPONENT}\b)|ou(?!\s+{_OTHER_MATERIAL}\b)|et|pour|suivant|selon|"
     r"compris)\b)(?:[^.;,\n()]|\([^.;,\n()]{0,30}\)))"
 )
+# Parts whose product a tender names: the key keeps the part with it.
+_NAMED_PART = (
+    r"serrures?|crémones?|ferme-?\s?portes?|poignées?|béquilles?|cylindres?|paumelles?|gâches?|"
+    r"barres?\s+anti-?\s?paniques?|ventouses?"
+)
 # A part named as missing is no requirement: "vantail non muni de poignée", "sans serrure".
 _ABSENT = re.compile(
     r"(?:\bnon\s+munie?s?|\bdépourvue?s?|\bdémunie?s?)\s+(?:de|d['’])\s*(?:une?\s+|la\s+|les\s+)?$"
@@ -121,9 +126,9 @@ RULES: list[Rule] = [
         ),
         before_excludes=_ABSENT,
     ),
-    Rule(
+    Rule(  # a part's product, named with the part: "serrure à larder type X ou équivalent"
         F.HARDWARE,
-        re.compile(_TYPE_X, _I),
+        re.compile(rf"(?:{_START}(?:{_NAMED_PART})\b[^.;,\n]{{0,30}}?\s+)?{_TYPE_X}", _I),
         0.6,
         requires=_HARDWARE_SUBJECT,
         excludes=re.compile(rf"{_GLASS_SUBJECT.pattern}|{_SHUTTER_SUBJECT.pattern}", _I),

@@ -1122,3 +1122,8 @@ def test_a_part_ends_at_a_closing_bracket_and_keeps_a_note_in_brackets() -> None
     found = _values(reqs, F.HARDWARE)
     assert "crémone (2 points)" in found, found
     assert "poignées longues" in found, found
+
+
+def test_a_named_product_keeps_the_part_it_is() -> None:
+    reqs = _extract("Serrure à larder type ZX40 de chez Acme ou équivalent.")
+    assert _values(reqs, F.HARDWARE) == {"Serrure à larder type ZX40 de chez Acme ou équivalent"}
