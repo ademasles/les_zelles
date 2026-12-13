@@ -21,7 +21,7 @@ From the spec sheet and the chunks, `domain/items.py` groups values by joinery i
 
 - `api/app.py`: FastAPI under `/api/v1`. Uploads return `202` with a job id; progress streams over Server-Sent Events. Re-uploading the same file returns the cached analysis, because the document id is the first 16 hex characters of its SHA-256.
 - `jobs/runner.py`: an asyncio job manager inside the API process, with bounded concurrency. Jobs left running by a crash are marked failed at startup.
-- `storage/`: SQLAlchemy 2 models for documents, jobs and feedback, Alembic migrations applied at startup, and a file workspace (`data/<document_id>/`) for the original, the PDF rendition, chunks and the spec sheet. Document ids are validated against `^[0-9a-f]{16}$` before any path is built.
+- `storage/`: SQLAlchemy 2 models for documents, jobs and feedback, Alembic migrations applied at startup, and a file workspace (`data/<document_id>/`) for the original, the PDF rendition, chunks and the spec sheet. Document ids are validated against `^[0-9a-f]{16}$` before any path is built. Deleting a document, on request or past `ZELLES_RETENTION_DAYS`, removes its folder and every row about it.
 - `web/static/`: a dependency-free UI served by the same app.
 
 ## Scaling path

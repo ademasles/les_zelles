@@ -128,9 +128,9 @@ docker compose exec ollama ollama pull qwen3:8b
 
 | Interface | Entry point |
 |---|---|
-| Web UI | `zelles serve`, then open `/`. Upload, follow progress live, browse the sheet with page highlights, ask questions, check a product, view the graph, review the recap line by line, download it (with the DPGF if you pick one). |
-| CLI | `zelles analyze`, `ask`, `agent --trace`, `eval`, `serve`, `mcp`, and `corpus find`, `split`, `manifest` to build a tender set, `corpus examples` for the article reader. Run `zelles --help`. |
-| REST API | `/api/v1`, OpenAPI docs at `/docs`. Optional `X-API-Key` header. `GET .../recap.xlsx` drafts the recap; `POST` it a `dpgf` file to add the priced lines. `GET .../recap` gives the recap with its review as JSON, `POST .../recap/review` records one change to a line, `GET .../recap/keys.zip` gives the reviewed lines as draft keys. |
+| Web UI | `zelles serve`, then open `/`. Upload, follow progress live, browse the sheet with page highlights, ask questions, check a product, view the graph, review the recap line by line, download it (with the DPGF if you pick one), delete a document. |
+| CLI | `zelles analyze`, `ask`, `agent --trace`, `eval`, `serve`, `mcp`, `purge --older-than DAYS`, and `corpus find`, `split`, `manifest` to build a tender set, `corpus examples` for the article reader. Run `zelles --help`. |
+| REST API | `/api/v1`, OpenAPI docs at `/docs`. Optional `X-API-Key` header. `GET .../recap.xlsx` drafts the recap; `POST` it a `dpgf` file to add the priced lines. `GET .../recap` gives the recap with its review as JSON, `POST .../recap/review` records one change to a line, `GET .../recap/keys.zip` gives the reviewed lines as draft keys. `DELETE /api/v1/documents/{id}` removes a document, its files, its analysis and its review. |
 | MCP | `zelles mcp` (stdio). See [docs/agent-and-graph.md](docs/agent-and-graph.md) for the Claude Desktop config. |
 | Python | `from zelles.pipeline import analyze` |
 
@@ -147,6 +147,7 @@ All settings are environment variables prefixed `ZELLES_` (or a `.env` file). Se
 | `ZELLES_LLM_MAX_COST_USD` | unset | A tender whose model calls would cost more is read by the rules alone; `zelles analyze --estimate` gives the cost without running |
 | `ZELLES_DATABASE_URL` | SQLite in `data/` | Any SQLAlchemy URL; migrations run on startup |
 | `ZELLES_API_KEY` | unset | Protects the API when set |
+| `ZELLES_RETENTION_DAYS` | unset | Deletes each document, with its analysis and review, this many days after it was added; checked at start, then hourly |
 | `ZELLES_OCR_ENABLED` | `true` | OCR for scanned pages (Tesseract, else Docling) |
 | `ZELLES_RECAP_TEMPLATE` | unset | TOML recap form, or a folder of them; one row per field when unset. See [the example](docs/recap-template.example.toml) |
 | `ZELLES_RECAP_CHECK_BELOW` | `0.4` | Recap lines from a rule right less often than this on the public train tenders are offered to check, not shown; `0` shows them all |
