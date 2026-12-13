@@ -384,6 +384,24 @@ def test_frame_material_ignores_hinges_added_frames_and_interior_joinery() -> No
     assert _values(_extract("Les fenêtres seront en aluminium."), F.FRAME_MATERIAL)
 
 
+def test_frame_material_is_not_the_material_of_a_part() -> None:
+    for text in (
+        "Les fenêtres auront un joint d'étanchéité en PVC.",
+        "Les menuiseries recevront des bavettes en aluminium.",
+        "Les châssis seront posés avec des tablettes PVC.",
+        "Le thermolaquage sur aluminium des fenêtres sera garanti dix ans.",
+    ):
+        assert not _values(_extract(text), F.FRAME_MATERIAL), text
+    sealing = "La bande sera compatible avec les menuiseries PVC et bois."
+    assert not _values(_extract(sealing, heading="2.4 Produits d'étanchéité"), F.FRAME_MATERIAL)
+    assert _values(_extract(sealing), F.FRAME_MATERIAL)
+    for text in (
+        "Menuiseries PVC à joint d'étanchéité.",
+        "Les menuiseries avec joints seront en aluminium.",
+    ):
+        assert _values(_extract(text), F.FRAME_MATERIAL), text
+
+
 def test_opaque_wall_is_no_glazing() -> None:
     assert not _values(
         _extract("Remplissage du châssis par une paroi opaque sous le vitrage."), F.GLAZING_TYPE
