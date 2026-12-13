@@ -1412,6 +1412,27 @@ def test_articles_numbered_with_hyphens_are_items_each_priced_its_own_way() -> N
     assert _shown(items["2-01 Fenêtre fixe cintrée"], F.COLOR) == []
 
 
+def test_a_blind_s_material_in_a_window_s_text_is_the_blind_s() -> None:
+    items = _items(
+        "# 3 Menuiseries extérieures\n\n"
+        "## 3.1 Généralités\n\nLes menuiseries seront en PVC.\n\n"
+        "## 3.2 Fenêtres avec volets roulants\n\n"
+        "Fenêtres à la française.\n\nLes volets roulants auront un tablier en aluminium.\n\n"
+        "## 3.3 Volets roulants des combles\n\nTablier à lames en aluminium.\n"
+    )
+
+    def frame(name: str) -> list[tuple[str, bool, str | None]]:
+        values = items[name].values.get(F.FRAME_MATERIAL, [])
+        return [(v.requirement.value, v.mine, v.label) for v in values]
+
+    # the window keeps the chapter's PVC; its blinds' aluminium is said to be theirs
+    assert frame("3.2 Fenêtres avec volets roulants") == [
+        ("Aluminium", False, "volets"),
+        ("PVC", False, None),
+    ]
+    assert frame("3.3 Volets roulants des combles") == [("Aluminium", True, None)]
+
+
 def test_a_chapter_named_option_prices_its_items_apart() -> None:
     items = _items(
         "# LOT 4 - MENUISERIES INTERIEURES\n\n"

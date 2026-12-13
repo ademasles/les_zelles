@@ -140,7 +140,9 @@ _PARTS = (
     r"seuils?|fermes?[\s-]?portes?|b[ée]quilles?|butoirs?|pivots?|cr[ée]mones?|g[âa]ches?|"
     r"serrures?|cylindres?|poign[ée]es?|paumelles?|charni[èe]res?|renforts?|capots?|joints?|"
     r"parcloses?|tablettes?|appuis?|bavettes?|habillages?|pr[ée]-?cadres?|coffres?|lames?|"
-    r"grilles?|quincailleries?"
+    r"grilles?|quincailleries?|"
+    # the blinds fitted to it
+    r"volets?|tabliers?|stores?|brise[- ]?soleil|BSO|persiennes?"
 )
 _PART_BEFORE = re.compile(
     rf"\b(?:{_PARTS})(?:\s+[\w'’-]+){{0,2}}?\s+(?:en\s+)?$"
@@ -325,8 +327,9 @@ class ItemValue(BaseModel):
     )
     sun_protection: bool = Field(
         default=False,
-        description="A colour, finish or fire class its own text says of its shutters or"
-        " blinds alone, not of its frame: the recap shows it with them, or says whose it is.",
+        description="A colour, finish, fire class or material its own text says of its"
+        " shutters or blinds alone, not of its frame: the recap shows it with them, or says"
+        " whose it is.",
     )
 
     @property
@@ -1117,7 +1120,7 @@ def _is_solid(heading: str, texts: list[str]) -> bool:
 # The products a colour or finish clause can be said of: the joinery, its sun
 # protection, a gate.
 # What an item's text can say of its blinds alone rather than of its frame.
-_SUN_SAID = frozenset({F.COLOR, F.FINISH, F.FIRE_RATING})
+_SUN_SAID = frozenset({F.COLOR, F.FINISH, F.FIRE_RATING, F.FRAME_MATERIAL})
 _PRODUCTS = {
     "joinery": re.compile(
         r"menuiseries?|ch[âa]ssis|fen[êe]tres?|\bportes?\b|profil[ée]s?|dormants?|ouvrants?|"
@@ -1135,9 +1138,9 @@ _PRODUCTS = {
 
 
 def _sun_said(req: Requirement) -> str | None:
-    """The sun protection a colour, finish or fire class is said of, when its sentence
-    names no other product: "occultants" in "Les occultants extérieurs seront de teinte RAL
-    8004", "stores" in "Les stores justifieront d'un classement M1"."""
+    """The sun protection a colour, finish, fire class or material is said of, when its
+    sentence names no other product: "occultants" in "Les occultants extérieurs seront de
+    teinte RAL 8004", "stores" in "Les stores justifieront d'un classement M1"."""
     if req.field not in _SUN_SAID or not req.citation or not req.citation.quote:
         return None
     said = req.citation.quote

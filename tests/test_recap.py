@@ -730,6 +730,17 @@ def test_the_colour_an_item_says_of_its_blinds_goes_with_them() -> None:
     )
 
 
+def test_a_blind_s_material_said_by_a_window_shows_with_the_blind() -> None:
+    recap = _sisters_recap(
+        "# 3 Menuiseries extérieures\n\n"
+        "## 3.1 Généralités\n\nLes menuiseries seront en PVC.\n\n"
+        "## 3.2 Fenêtres avec volets roulants\n\n"
+        "Fenêtres à la française.\n\nLes volets auront un tablier en aluminium.\n"
+    )
+    assert _cell(recap, 1, "Frame material") == ["↑ PVC"]
+    assert _cell(recap, 1, "Shutters and sun protection") == ["Aluminium"]
+
+
 def test_a_blind_s_fire_class_stays_on_its_row_and_says_whose_it_is() -> None:
     cctp = (
         "# 4 Menuiseries extérieures\n\n"
