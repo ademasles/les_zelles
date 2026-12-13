@@ -130,7 +130,7 @@ docker compose exec ollama ollama pull qwen3:8b
 |---|---|
 | Web UI | `zelles serve`, then open `/`. Upload, follow progress live, browse the sheet with page highlights, ask questions, check a product, view the graph, review the recap line by line, download it (with the DPGF if you pick one), delete a document. |
 | CLI | `zelles analyze`, `ask`, `agent --trace`, `eval`, `serve`, `mcp`, `purge --older-than DAYS`, and `corpus find`, `split`, `manifest` to build a tender set, `corpus examples` for the article reader. Run `zelles --help`. |
-| REST API | `/api/v1`, OpenAPI docs at `/docs`. Optional `X-API-Key` header. `GET .../recap.xlsx` drafts the recap; `POST` it a `dpgf` file to add the priced lines. `GET .../recap` gives the recap with its review as JSON, `POST .../recap/review` records one change to a line, `GET .../recap/keys.zip` gives the reviewed lines as draft keys. `DELETE /api/v1/documents/{id}` removes a document, its files, its analysis and its review. |
+| REST API | `/api/v1`, OpenAPI docs at `/docs`. Optional `X-API-Key` header, never taken from a URL; the web UI asks for the key once and reads downloads, page images and progress with a 12-hour session cookie (`POST /api/v1/session`). `GET .../recap.xlsx` drafts the recap; `POST` it a `dpgf` file to add the priced lines. `GET .../recap` gives the recap with its review as JSON, `POST .../recap/review` records one change to a line, `GET .../recap/keys.zip` gives the reviewed lines as draft keys. `DELETE /api/v1/documents/{id}` removes a document, its files, its analysis and its review. |
 | MCP | `zelles mcp` (stdio). See [docs/agent-and-graph.md](docs/agent-and-graph.md) for the Claude Desktop config. |
 | Python | `from zelles.pipeline import analyze` |
 
