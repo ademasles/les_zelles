@@ -2,11 +2,8 @@
 
 import asyncio
 import contextlib
-import hashlib
-import hmac
 import json
 import logging
-import secrets
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -23,6 +20,14 @@ from sse_starlette.sse import EventSourceResponse
 from zelles import __version__
 from zelles.agent.loop import Agent, AgentResult
 from zelles.agent.tools import ToolContext, ToolError, ToolRegistry
+from zelles.api.auth import (
+    OPEN,
+    SESSION_COOKIE,
+    SESSION_S,
+    Authenticator,
+    Principal,
+    workspace_secret,
+)
 from zelles.config import Settings, get_settings
 from zelles.domain.dpgf import DpgfLine
 from zelles.exports import to_csv, to_xlsx
@@ -39,27 +44,10 @@ from zelles.recap import draft_for, load_templates, recap_to_xlsx
 from zelles.rendering import highlight_boxes, render_page
 from zelles.review import ReviewAction, ReviewedRecap, keys_zip, review_recap
 from zelles.storage.db import FeedbackRow
+from zelles.storage.users import Users
 from zelles.storage.workspace import DocumentNotFoundError, LoadedDocument, Workspace
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "web" / "static"
-SESSION_COOKIE = "zelles_session"
-SESSION_S = 12 * 3600
-_SAFE_METHODS = frozenset({"GET", "HEAD"})
-
-
-def session_token(secret: bytes, expires: int) -> str:
-    """A browser session: its end time, signed with a secret drawn from the API key."""
-    signature = hmac.new(secret, str(expires).encode(), hashlib.sha256).hexdigest()
-    return f"{expires}.{signature}"
-
-
-def _session_valid(secret: bytes, token: str, now: float) -> bool:
-    expires, _, signature = token.partition(".")
-    if not expires.isdigit() or int(expires) < now:
-        return False
-    return hmac.compare_digest(session_token(secret, int(expires)), f"{expires}.{signature}")
-
-
 PURGE_EVERY_S = 3600.0
 log = logging.getLogger(__name__)
 
@@ -70,6 +58,10 @@ class State:
         self.llm = create_llm(settings.llm_model, settings)
         self.embedder = create_embedder(settings.embedding_model, settings)
         self.workspace = Workspace(settings, embedder=self.embedder)
+        server_key = settings.api_key.get_secret_value() if settings.api_key else None
+        self.auth = Authenticator(
+            server_key, Users(self.workspace.sessions), workspace_secret(settings.data_dir)
+        )
         self.jobs = JobManager(settings, self.workspace, llm=self.llm, embedder=self.embedder)
         self.tools = ToolRegistry()
         self.tool_ctx = ToolContext(load=self.workspace.load, list_documents=self._list)
@@ -120,31 +112,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             allow_headers=["*"],
         )
 
-    expected = settings.api_key.get_secret_value() if settings.api_key else None
-    secret = hashlib.sha256(b"zelles-session\0" + expected.encode()).digest() if expected else b""
-
-    async def require_key(request: Request) -> None:
-        """The key in the X-API-Key header, or, to read, a browser session cookie.
-
-        The key is never taken from a URL, where server logs and browser history keep it.
-        A session cookie opens downloads, page images and progress events, which a
-        browser fetches without headers; writes always need the header.
-        """
-        if expected is None:
-            return
-        if secrets.compare_digest(request.headers.get("x-api-key", ""), expected):
-            return
-        cookie = request.cookies.get(SESSION_COOKIE, "")
-        if request.method in _SAFE_METHODS and _session_valid(secret, cookie, time.time()):
-            return
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid or missing API key")
-
     def st(request: Request) -> State:
         state: State = request.app.state.zelles
         return state
 
+    def principal(request: Request) -> Principal:
+        """Who calls: a key in the X-API-Key header or, to read, a browser session cookie
+        (see zelles.api.auth). The key is never taken from a URL."""
+        who = st(request).auth.principal(request)
+        if who is None:
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid or missing API key")
+        return who
+
     StateDep = Annotated[State, Depends(st)]  # noqa: N806
-    api = Depends(require_key)
+    Who = Annotated[Principal, Depends(principal)]  # noqa: N806
+    api = Depends(principal)
 
     async def load(state: State, document_id: str) -> LoadedDocument:
         try:
@@ -157,14 +139,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def health() -> dict[str, str]:
         return {"status": "ok", "version": __version__}
 
-    @app.post("/api/v1/session", tags=["meta"], dependencies=[api], status_code=204)
-    async def open_session(request: Request) -> Response:
+    @app.post("/api/v1/session", tags=["meta"], status_code=204)
+    async def open_session(request: Request, state: StateDep, who: Who) -> Response:
         """Set the cookie that lets a browser read without the key in its links."""
         response = Response(status_code=204)
-        if expected is not None:
+        if who is not OPEN:
             response.set_cookie(
                 SESSION_COOKIE,
-                session_token(secret, int(time.time()) + SESSION_S),
+                state.auth.session(who, time.time()),
                 max_age=SESSION_S,
                 path="/api/v1",
                 secure=request.url.scheme == "https",
@@ -179,6 +161,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.delete_cookie(SESSION_COOKIE, path="/api/v1", httponly=True, samesite="strict")
         return response
 
+    @app.get("/api/v1/me", tags=["meta"])
+    async def me(who: Who) -> dict[str, Any]:
+        """Who the key or the session signs in as, and what they may do."""
+        return {"name": who.name, "role": who.role, "open": who is OPEN}
+
     @app.get("/api/v1/info", tags=["meta"], dependencies=[api])
     async def info(state: StateDep) -> dict[str, Any]:
         return {
@@ -191,9 +178,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         }
 
     # ------------------------------------------------------------------ documents
-    @app.post("/api/v1/documents", tags=["documents"], dependencies=[api], status_code=202)
+    @app.post("/api/v1/documents", tags=["documents"], status_code=202)
     async def upload(
         state: StateDep,
+        who: Who,
         file: Annotated[UploadFile, File()],
         force: Annotated[bool, Query(description="Re-run even if already analysed")] = False,
     ) -> JSONResponse:
@@ -211,7 +199,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return JSONResponse(
                 {"document_id": document_id, "job_id": None, "cached": True}, status_code=200
             )
-        state.workspace.register(document_id, filename, media_type, data)
+        state.workspace.register(document_id, filename, media_type, data, added_by=who.name)
         job_id = state.jobs.submit(document_id, filename, data)
         return JSONResponse(
             {"document_id": document_id, "job_id": job_id, "cached": False}, status_code=202
@@ -224,12 +212,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.delete(
         "/api/v1/documents/{document_id}",
         tags=["documents"],
-        dependencies=[api],
         status_code=204,
-        responses={404: {"description": "No such document"}, 409: {"description": "Analysing"}},
+        responses={
+            403: {"description": "Not an administrator"},
+            404: {"description": "No such document"},
+            409: {"description": "Analysing"},
+        },
     )
-    async def delete_document(state: StateDep, document_id: str) -> Response:
-        """Delete the document's file, analysis, review and jobs, for good."""
+    async def delete_document(state: StateDep, who: Who, document_id: str) -> Response:
+        """Delete the document's file, analysis, review and jobs, for good: administrators only."""
+        if not who.admin:
+            raise HTTPException(403, "only an administrator deletes documents")
         try:
             if await asyncio.to_thread(state.workspace.busy, document_id):
                 raise HTTPException(409, "the document is being analysed; delete it once that ends")
@@ -367,21 +360,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         """The drafted recap with the estimator's changes, and how much of the draft they kept."""
         return await reviewed_recap(state, document_id)
 
-    @app.post(
-        "/api/v1/documents/{document_id}/recap/review",
-        tags=["recap"],
-        dependencies=[api],
-        status_code=201,
-    )
+    @app.get("/api/v1/documents/{document_id}/recap/changes", tags=["recap"], dependencies=[api])
+    async def recap_changes(state: StateDep, document_id: str) -> list[ReviewAction]:
+        """Every change made to the recap, in order, with when and by whom."""
+        if not state.workspace.exists(document_id):
+            raise HTTPException(404, "document not found")
+        return await asyncio.to_thread(state.workspace.review, document_id)
+
+    @app.post("/api/v1/documents/{document_id}/recap/review", tags=["recap"], status_code=201)
     async def review_line(
-        state: StateDep, document_id: str, change: ReviewAction
+        state: StateDep, who: Who, document_id: str, change: ReviewAction
     ) -> dict[str, str]:
         """Record one change to a recap line: edit, remove, restore or add."""
         if not state.workspace.exists(document_id):
             raise HTTPException(404, "document not found")
         if change.action in ("edit", "add") and not (change.new_value or "").strip():
             raise HTTPException(422, "an edited or added line needs its text")
-        state.workspace.add_review(document_id, change)
+        state.workspace.add_review(document_id, change, by=who.name)
         return {"status": "saved"}
 
     @app.get("/api/v1/documents/{document_id}/recap/keys.zip", tags=["recap"], dependencies=[api])
@@ -447,17 +442,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         chunk_id: str | None = None
         comment: str | None = Field(default=None, max_length=2000)
 
-    @app.post(
-        "/api/v1/documents/{document_id}/feedback",
-        tags=["analysis"],
-        dependencies=[api],
-        status_code=201,
-    )
-    async def feedback(state: StateDep, document_id: str, body: FeedbackBody) -> dict[str, str]:
+    @app.post("/api/v1/documents/{document_id}/feedback", tags=["analysis"], status_code=201)
+    async def feedback(
+        state: StateDep, who: Who, document_id: str, body: FeedbackBody
+    ) -> dict[str, str]:
         if not state.workspace.exists(document_id):
             raise HTTPException(404, "document not found")
         with state.workspace.sessions.begin() as session:
-            session.add(FeedbackRow(document_id=document_id, **body.model_dump()))
+            session.add(
+                FeedbackRow(document_id=document_id, user_name=who.name, **body.model_dump())
+            )
         return {"status": "saved"}
 
     # ------------------------------------------------------------------ jobs

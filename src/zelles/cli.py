@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated
@@ -20,9 +21,12 @@ from zelles.llm.registry import create_embedder, create_llm, text_destinations
 from zelles.observability import configure_logging
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from zelles.agent.loop import ToolCalls
     from zelles.evaluation.harness import EvalReport, ItemCounts
     from zelles.pipeline import Analysis, RunPlan
+    from zelles.storage.users import Users
 
 app = typer.Typer(
     help="Cited, verified analysis of joinery tender specifications (CCTP).", no_args_is_help=True
@@ -388,6 +392,101 @@ def purge(
         console.print(f"{document_id}  {names.get(document_id, '')}")
     verb = "to delete" if dry_run else "deleted"
     console.print(f"{len(due)} document(s) {verb}; any being analysed is kept.")
+
+
+users = typer.Typer(
+    help="People who may use the server, each with a key of their own.", no_args_is_help=True
+)
+app.add_typer(users, name="users")
+DataDirOpt = Annotated[
+    Path | None, typer.Option("--data-dir", help="The server's data folder (ZELLES_DATA_DIR).")
+]
+
+
+@contextlib.contextmanager
+def _users_of(data_dir: Path | None) -> Iterator[Users]:
+    from zelles.storage.users import Users  # noqa: PLC0415
+    from zelles.storage.workspace import Workspace  # noqa: PLC0415
+
+    settings = _settings(None, None)
+    if data_dir is not None:
+        settings = settings.model_copy(update={"data_dir": data_dir})
+    workspace = Workspace(settings)
+    try:
+        yield Users(workspace.sessions)
+    finally:
+        workspace.close()
+
+
+def _give_key(name: str, key: str) -> None:
+    console.print(f"The key of {name}, shown this once; they send it as X-API-Key:", style="bold")
+    typer.echo(key)
+
+
+@users.command("add")
+def users_add(
+    name: Annotated[str, typer.Argument(help="Their name, shown on what they add and change.")],
+    admin: Annotated[bool, typer.Option("--admin", help="May also delete documents.")] = False,
+    data_dir: DataDirOpt = None,
+) -> None:
+    """Add a person and print their key. From then on, every request needs a key."""
+    from zelles.storage.users import UserError  # noqa: PLC0415
+
+    with _users_of(data_dir) as people:
+        try:
+            key = people.add(name, "admin" if admin else "member")
+        except UserError as exc:
+            raise typer.BadParameter(str(exc), param_hint="NAME") from exc
+    _give_key(name.strip(), key)
+
+
+@users.command("key")
+def users_key(
+    name: Annotated[str, typer.Argument(help="The user's name.")],
+    data_dir: DataDirOpt = None,
+) -> None:
+    """Give a user a new key: the old one and its sessions stop, a revoked user is back."""
+    from zelles.storage.users import UserError  # noqa: PLC0415
+
+    with _users_of(data_dir) as people:
+        try:
+            key = people.new_key(name)
+        except UserError as exc:
+            raise typer.BadParameter(str(exc), param_hint="NAME") from exc
+    _give_key(name.strip(), key)
+
+
+@users.command("revoke")
+def users_revoke(
+    name: Annotated[str, typer.Argument(help="The user's name.")],
+    data_dir: DataDirOpt = None,
+) -> None:
+    """Stop a user's key and sessions now; their name stays on what they did."""
+    from zelles.storage.users import UserError  # noqa: PLC0415
+
+    with _users_of(data_dir) as people:
+        try:
+            people.revoke(name)
+        except UserError as exc:
+            raise typer.BadParameter(str(exc), param_hint="NAME") from exc
+    console.print(f"{name.strip()} can no longer sign in.")
+
+
+@users.command("list")
+def users_list(data_dir: DataDirOpt = None) -> None:
+    """The users, their role, and when they were added or revoked."""
+    with _users_of(data_dir) as people:
+        rows = people.listing()
+    table = Table("Name", "Role", "Added", "Revoked")
+    for row in rows:
+        revoked = row["revoked_at"]
+        table.add_row(
+            row["name"],
+            row["role"],
+            f"{row['created_at']:%Y-%m-%d}",
+            f"{revoked:%Y-%m-%d}" if revoked else "",
+        )
+    console.print(table if rows else "No users: the server's own key, if any, signs in.")
 
 
 def _load_report(path: Path, hint: str) -> EvalReport:

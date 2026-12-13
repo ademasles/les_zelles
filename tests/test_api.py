@@ -123,7 +123,8 @@ def test_api_key(tmp_path, sample_bytes: bytes) -> None:  # type: ignore[no-unty
 
 
 def test_a_browser_session_reads_without_the_key_in_links(tmp_path: Path) -> None:
-    from zelles.api.app import SESSION_COOKIE, session_token
+    from zelles.api.auth import SESSION_COOKIE, sign
+    from zelles.storage.users import hash_key
 
     settings = Settings(data_dir=tmp_path, llm_model="none", api_key="s3cret")
     with TestClient(create_app(settings)) as c:
@@ -138,25 +139,25 @@ def test_a_browser_session_reads_without_the_key_in_links(tmp_path: Path) -> Non
         assert c.delete("/api/v1/session").status_code == 204
         assert c.get("/api/v1/documents").status_code == 401
 
-        c.cookies.set(SESSION_COOKIE, session_token(b"another key", 2**40), path="/api/v1")
+        forged = sign(b"another secret", "owner", 2**40, hash_key("s3cret"))
+        c.cookies.set(SESSION_COOKIE, forged, path="/api/v1")
         assert c.get("/api/v1/documents").status_code == 401
         c.cookies.clear()
-        c.cookies.set(SESSION_COOKIE, "1.forged", path="/api/v1")
+        c.cookies.set(SESSION_COOKIE, "owner.1.forged", path="/api/v1")
         assert c.get("/api/v1/documents").status_code == 401
 
 
 def test_an_expired_session_reads_nothing(tmp_path: Path) -> None:
-    import hashlib
-
-    from zelles.api.app import SESSION_COOKIE, session_token
+    from zelles.api.auth import SESSION_COOKIE, sign, workspace_secret
+    from zelles.storage.users import hash_key
 
     settings = Settings(data_dir=tmp_path, llm_model="none", api_key="s3cret")
-    secret = hashlib.sha256(b"zelles-session\0s3cret").digest()
     with TestClient(create_app(settings)) as c:
-        c.cookies.set(SESSION_COOKIE, session_token(secret, int(time.time()) + 60), path="/api/v1")
+        secret, key, now = workspace_secret(tmp_path), hash_key("s3cret"), int(time.time())
+        c.cookies.set(SESSION_COOKIE, sign(secret, "owner", now + 60, key), path="/api/v1")
         assert c.get("/api/v1/documents").status_code == 200
         c.cookies.clear()
-        c.cookies.set(SESSION_COOKIE, session_token(secret, int(time.time()) - 1), path="/api/v1")
+        c.cookies.set(SESSION_COOKIE, sign(secret, "owner", now - 1, key), path="/api/v1")
         assert c.get("/api/v1/documents").status_code == 401
 
 
