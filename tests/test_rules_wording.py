@@ -1641,3 +1641,15 @@ def test_a_glazing_type_reads_its_thickness_and_whole_end_words() -> None:
     assert not any(v.endswith("Vitrage") for v in _values(_extract(listed), F.GLAZING_TYPE))
     coated = "Les châssis recevront un double vitrage 4/16/4 ITR, remplissage argon."
     assert "double vitrage 4/16/4 ITR" in _values(_extract(coated), F.GLAZING_TYPE)
+
+
+def test_a_named_product_is_the_glass_s_only_when_the_glass_leads_to_it() -> None:
+    glass = "Vitrage feuilleté 44.2 de marque Stadip ou équivalent."
+    assert "marque Stadip ou équivalent" in _values(_extract(glass), F.SAFETY_GLAZING)
+    vent = (
+        "La fourniture et la pose d'un châssis de désenfumage de type Rapido ou équivalent, "
+        "avec vitrage feuilleté."
+    )
+    assert _values(_extract(vent), F.SAFETY_GLAZING) == {"vitrage feuilleté"}
+    vent_glass = "Le châssis de désenfumage sera de type Rapido ou équivalent, avec double vitrage."
+    assert _values(_extract(vent_glass), F.GLAZING_TYPE) == {"double vitrage"}
