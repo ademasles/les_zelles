@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import re
 import shutil
 import sqlite3
 import zipfile
@@ -15,7 +16,9 @@ from pathlib import Path
 import pytest
 from alembic import command
 from alembic.script import ScriptDirectory
+from typer.testing import CliRunner
 
+from zelles.cli import app
 from zelles.config import Settings
 from zelles.domain.spec import SpecField
 from zelles.pipeline import analyze
@@ -239,3 +242,22 @@ def test_only_a_sqlite_database_is_backed_up(settings: Settings, tmp_path: Path)
     elsewhere = settings.model_copy(update={"database_url": "postgresql://db.example/zelles"})
     with pytest.raises(backup.BackupError, match="pg_dump"):
         backup.backup(elsewhere, tmp_path / "backups")
+
+
+def test_the_commands_back_up_check_and_restore(settings: Settings, tmp_path: Path) -> None:
+    _stored(settings)
+    env = {"COLUMNS": "200"}
+
+    def run(*args: str) -> tuple[int, str]:
+        result = CliRunner().invoke(app, list(args), env=env)
+        return result.exit_code, re.sub(r"\x1b\[[0-9;]*m", "", result.output)
+
+    code, out = run("backup", str(tmp_path / "backups"), "--data-dir", str(settings.data_dir))
+    assert code == 0 and out.startswith("1 document(s), ")
+    archive = next((tmp_path / "backups").glob("zelles-backup-*.zip"))
+    new = str(tmp_path / "restored")
+    code, out = run("restore", str(archive), "--data-dir", new, "--check")
+    assert code == 0 and "checked, every file matches" in out
+    assert run("restore", str(archive), "--data-dir", new)[0] == 0
+    code, out = run("restore", str(archive), "--data-dir", new)
+    assert code == 1 and "already holds 1 document(s)" in out

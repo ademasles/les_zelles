@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Annotated
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 from zelles import __version__
@@ -40,6 +41,9 @@ ToolCallsOpt = Annotated[
     typer.Option(
         help="How the agent calls tools: auto (native where the server takes it), native or json"
     ),
+]
+DataDirOpt = Annotated[
+    Path | None, typer.Option("--data-dir", help="The server's data folder (ZELLES_DATA_DIR).")
 ]
 
 
@@ -741,6 +745,64 @@ def corpus_find(
         )
     console.print(table)
     console.print(f"Saved to {out}. Download each DCE from its link; nothing is fetched here.")
+
+
+def _data_settings(data_dir: Path | None) -> Settings:
+    settings = _settings(None, None)
+    return settings if data_dir is None else settings.model_copy(update={"data_dir": data_dir})
+
+
+@app.command()
+def backup(
+    folder: Annotated[
+        Path,
+        typer.Argument(file_okay=False, help="Where to write the backup; best on another disk."),
+    ],
+    keep: Annotated[
+        int | None,
+        typer.Option("--keep", min=1, help="Then remove the backups in FOLDER past this many."),
+    ] = None,
+    data_dir: DataDirOpt = None,
+) -> None:
+    """Copy the database and every document's files into one zip, even while the server runs."""
+    from zelles.storage import backup as backups  # noqa: PLC0415
+
+    try:
+        result = backups.backup(_data_settings(data_dir), folder, keep=keep)
+    except backups.BackupError as exc:
+        console.print(f"[red]{escape(str(exc))}[/]")
+        raise typer.Exit(1) from exc
+    size = result.size_bytes
+    shown = f"{size / 1e6:.1f} MB" if size >= 100_000 else f"{size / 1e3:.0f} kB"
+    console.print(
+        f"{result.documents} document(s), {result.files} file(s): {escape(str(result.path))} "
+        f"({shown})"
+    )
+    for path in result.removed:
+        console.print(f"Removed {escape(path.name)}")
+
+
+@app.command()
+def restore(
+    archive: Annotated[Path, typer.Argument(exists=True, dir_okay=False, help="A backup zip.")],
+    data_dir: DataDirOpt = None,
+    check: Annotated[
+        bool, typer.Option("--check", help="Check every file of the backup, restore nothing.")
+    ] = False,
+) -> None:
+    """Restore a backup into an empty data folder. Stop the server first."""
+    from zelles.storage import backup as backups  # noqa: PLC0415
+
+    try:
+        manifest = backups.restore(archive, _data_settings(data_dir), check_only=check)
+    except backups.BackupError as exc:
+        console.print(f"[red]{escape(str(exc))}[/]")
+        raise typer.Exit(1) from exc
+    done = "checked, every file matches" if check else "restored"
+    console.print(
+        f"{manifest.documents} document(s), {len(manifest.files) - 1} file(s) {done}. "
+        f"Backup made {manifest.created_at:%Y-%m-%d %H:%M} UTC by zelles {manifest.zelles}."
+    )
 
 
 @app.command()

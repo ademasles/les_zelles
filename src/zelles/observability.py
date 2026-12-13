@@ -39,5 +39,5 @@ def configure_logging(level: str = "INFO", *, json_output: bool = False) -> None
     root = logging.getLogger()
     root.handlers[:] = [handler]
     root.setLevel(level.upper())
-    for noisy in ("httpx", "httpcore", "multipart"):
+    for noisy in ("httpx", "httpcore", "multipart", "alembic.runtime.plugins"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
