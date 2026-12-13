@@ -269,6 +269,26 @@ def test_an_article_number_printed_apart_from_its_title() -> None:
     assert [(b.kind.value, b.text) for b in first] == [("heading", "02.3.5 Bloc-porte plein")]
 
 
+def test_a_title_cut_over_lines_is_joined() -> None:
+    blocks = _blocks_from_lines(
+        [
+            _line("10 INSTALLATION DE", 100),
+            _line("PERSIENNES EN ACIER SUR", 112),
+            _line("FENETRES DE L'ETAGE", 124),
+            _line("Les persiennes sont en acier.", 140),
+        ],
+        3,
+    )
+    assert [(b.kind.value, b.text) for b in blocks] == [
+        ("heading", "10 INSTALLATION DE PERSIENNES EN ACIER SUR FENETRES DE L'ETAGE"),
+        ("paragraph", "Les persiennes sont en acier."),
+    ]
+    apart = _blocks_from_lines([_line("3 POSE DE", 100), _line("MENUISERIES", 300)], 3)
+    assert [b.text for b in apart] == ["3 POSE DE", "MENUISERIES"]
+    numbered = _blocks_from_lines([_line("3 POSE DE", 100), _line("4 MENUISERIES", 112)], 3)
+    assert [b.text for b in numbered] == ["3 POSE DE", "4 MENUISERIES"]
+
+
 def test_run_on_text_stays_with_its_heading() -> None:
     blocks = _blocks_from_lines(
         [_line("6.1.3.2. Porte de service à un vantail de (900+300) x 2100 m environ", 100)], 17
