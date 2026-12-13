@@ -25,6 +25,7 @@ from pydantic import BaseModel, Field
 
 from zelles.domain.items import (
     ItemBook,
+    ItemKind,
     ItemSize,
     JoineryItem,
     is_mark,
@@ -157,13 +158,18 @@ _FRAME_NAMED = re.compile(
     re.IGNORECASE,
 )
 _PROVISION = re.compile(r"\bprovisions?\b|\bsommes?\s+[àa]\s+valoir", re.IGNORECASE)
-# How a DPGF shortens a joinery name: "OF 2 vtx" is "ouvrant à la française deux vantaux".
+# How a DPGF shortens a joinery name: "OF 2 vtx" is "ouvrant à la française deux vantaux",
+# "Compo" a composed frame.
 _SHORT_FORMS = (
     (re.compile(r"\bOF\b"), "ouvrant à la française"),
     (re.compile(r"\bOB\b"), "oscillo-battant"),
     (re.compile(r"\bvtx\b", re.IGNORECASE), "vantaux"),
     (re.compile(r"\bvtl\b", re.IGNORECASE), "vantail"),
+    (re.compile(r"\bcompo\b", re.IGNORECASE), "composé"),
 )
+# "OF" and "OB" open windows: a line that names them and no door prices a window.
+_WINDOW_FORM = re.compile(r"\b(?:OF|OB)\b")
+_DOOR = re.compile(r"\bportes?\b(?![- ]fen)", re.IGNORECASE)
 _LEAF_COUNT = re.compile(
     r"\b([1-4]|une?|deux|trois|quatre)\s+(?:vantaux|vantail|ventaux)\b", re.IGNORECASE
 )
@@ -176,6 +182,19 @@ _MODEL_NAME = re.compile(
     r"(?:de\s+)?[\"“«]?\s*((?-i:[A-Z][A-Za-z0-9-]{4,}))",
     re.IGNORECASE,
 )
+
+
+class _Score(NamedTuple):
+    """How well a line names an item: the share of the item's heading words it names (all
+    of them when it names the item's model), how well the item's words and the line's
+    words that name any item match both ways, and how many words it names."""
+
+    share: float
+    fit: float
+    said: int
+
+
+_NONE = _Score(0.0, 0.0, 0)
 
 
 class _Named(NamedTuple):
@@ -278,44 +297,55 @@ def _cctp_numbered(number: str | None, numbers: list[str | None]) -> bool:
 
 def _by_words(items: list[JoineryItem], named: list[_Named], line: DpgfLine) -> int | None:
     """The one item most of whose distinctive heading words the line or its section names,
-    the more of them the better, or whose model only it names."""
+    or whose model only it names; among several, the one whose words and the line's match
+    best both ways, then the one naming more of them."""
     if _SITE.search(line.designation):
         return None
-    scores = _word_scores(items, named, line)
-    best = max(scores, default=(0.0, 0))
-    if best[0] < 0.5 or scores.count(best) > 1:
+    ranked = [
+        (s.fit, s.said) if s.share >= 0.5 else (0.0, 0) for s in _word_scores(items, named, line)
+    ]
+    best = max(ranked, default=(0.0, 0))
+    if best == (0.0, 0) or ranked.count(best) > 1:
         return None
-    return scores.index(best)
+    return ranked.index(best)
 
 
-def _word_scores(
-    items: list[JoineryItem], named: list[_Named], line: DpgfLine
-) -> list[tuple[float, int]]:
-    """For each item, the share of its heading words the line or its section names (all
-    of them when the line names its model), and how many it names."""
-    text = _spelt(f"{line.heading or ''} {line.designation}")
+def _word_scores(items: list[JoineryItem], named: list[_Named], line: DpgfLine) -> list[_Score]:
+    """How well the line or its section names each item."""
+    said_as = f"{line.heading or ''} {line.designation}"
+    text = _spelt(said_as)
     words, kind = _words(text), kind_of(text)
+    if kind is None and _WINDOW_FORM.search(said_as) and not _DOOR.search(said_as):
+        kind = ItemKind.WINDOW  # "Pose OF 2 vantaux" prices a window
     option = _OPTION.search(text)
     material = _frame_material(line.designation) or _frame_material(line.heading or "")
     gate = names_gate(text)
     leaves = _leaves(_spelt(line.designation)) or _leaves(_spelt(line.heading or ""))
+    # the line's words that name some item: those another item names count against one
+    naming = {w for w in words if any(_near(h, w) for n in named for h in (*n.head, *n.models))}
 
-    def score(item: JoineryItem, names: _Named) -> tuple[float, int]:
+    def score(item: JoineryItem, names: _Named) -> _Score:
         if kind is not None and kind is not item.kind:
-            return 0.0, 0
+            return _NONE
         if gate and not names_gate(item.name):
-            return 0.0, 0  # a gate's line is no door's or window's
+            return _NONE  # a gate's line is no door's or window's
         if not same_material(material, item_materials(item)):
-            return 0.0, 0  # a steel door's line is no aluminium door's
+            return _NONE  # a steel door's line is no aluminium door's
+        model = {w for w in words if any(_near(m, w) for m in names.models)}
         theirs = _OPTION.search(item.name)
-        if option and theirs and option.group(1) != theirs.group(1):
-            return 0.0, 0  # another option
+        if option and theirs and option.group(1) != theirs.group(1) and not model:
+            return _NONE  # another option, unless the line names the item's own model
         if leaves and names.leaves and leaves != names.leaves:
-            return 0.0, 0  # a one-leaf window's line is no two-leaf window's
-        said = sum(any(_near(h, w) for w in words) for h in names.head)
-        if any(_near(m, w) for m in names.models for w in words):
-            return 1.0, said + 1
-        return (said / len(names.head), said) if names.head else (0.0, 0)
+            return _NONE  # a one-leaf window's line is no two-leaf window's
+        heads = [h for h in names.head if any(_near(h, w) for w in words)]
+        if not heads and not model:
+            return _NONE
+        said = len(heads) + bool(model)
+        mine = model | {w for w in naming if any(_near(h, w) for h in names.head)}
+        recall = said / (len(names.head) + bool(model))
+        precision = len(mine) / len(naming)
+        fit = 2 * precision * recall / (precision + recall)
+        return _Score(1.0 if model else len(heads) / len(names.head), fit, said)
 
     return [score(item, names) for item, names in zip(items, named, strict=True)]
 
@@ -348,7 +378,7 @@ def _doubt(items: list[JoineryItem], named: list[_Named], index: int, line: Dpgf
     # article's words is that other item, under a shifted number.
     words = _words(_spelt(f"{line.heading or ''} {text}"))
     scores = _word_scores(items, named, line)
-    others = [i for i, (share, _) in enumerate(scores) if share == 1.0 and i != index]
+    others = [i for i, s in enumerate(scores) if s.share == 1.0 and i != index]
     head = named[index].head
     if head and not head & words and len(others) == 1:
         return f"its words name {items[others[0]].name}"
