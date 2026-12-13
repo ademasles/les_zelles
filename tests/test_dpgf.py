@@ -142,7 +142,10 @@ def test_an_old_excel_file_is_refused_with_a_hint() -> None:
         ("07.4.2 1", "7.4.2"),
         ("C.1.1", None),
         ("1.0016", None),  # a reference, not article 1
-        ("3-01", None),  # the DPGF's own section code
+        ("3-01", "3-1"),  # a tender that numbers its articles with hyphens
+        ("3-08-1 Châssis", "3-8-1"),
+        ("3-01/02", None),  # a range
+        ("12-2026", None),  # a month
     ],
 )
 def test_article_numbers_lose_leading_zeros_and_commas(text: str, number: str | None) -> None:
@@ -424,6 +427,41 @@ def test_a_dpgf_numbered_its_own_way_links_by_heading_words() -> None:
     assert [[ln.row for ln in item] for item in links.by_item] == [[2], [3], [4]]
     assert [ln.row for ln in links.unlinked] == [5, 6]
     assert links.by_item[0][0].line().startswith("≈ ")  # a guess the estimator checks
+
+
+def test_lines_numbered_with_hyphens_link_to_the_articles_numbered_so() -> None:
+    from zelles.domain.items import ItemBook, ItemKind, JoineryItem
+
+    rows = [
+        ["N°", "Désignation", "U", "Qté"],
+        ["2-01", "Fenêtre fixe cintrée", "U", 2],
+        ["", "2-08-1 Châssis de toit basculant", "U", 1],
+        ["", "Brise-soleil orientables motorisés", "U", 4],
+        ["2-06", "Motorisation des brise-soleil", "U", 4],
+        ["", "2-12 fenêtres", "U", 12],  # a count, not an article
+    ]
+    lines = read_dpgf(_workbook({"DPGF": rows}), "dpgf.xlsx")
+    assert [ln.number for ln in lines] == ["2-1", "2-8-1", None, "2-6", None]
+    book = ItemBook(
+        items=[
+            JoineryItem(name="2-01 Fenêtre fixe cintrée", kind=ItemKind.WINDOW),
+            JoineryItem(name="2-05 Brise-soleil orientables", kind=ItemKind.SHUTTER),
+            JoineryItem(name="2-08-1 Châssis de toit basculant", kind=ItemKind.WINDOW),
+            JoineryItem(name="2.1 Porte de service", kind=ItemKind.DOOR),
+        ],
+        articles={"2-1": "Fenêtre fixe cintrée", "2-5": "Brise-soleil orientables",
+                  "2-6": "Motorisation", "2-8-1": "Châssis de toit basculant",
+                  "2.1": "Porte de service"},
+    )  # fmt: skip
+    links = link_lines(book, lines)
+    assert [[(ln.row, ln.linked_by) for ln in item] for item in links.by_item] == [
+        [(2, "number")],
+        [(4, "words")],  # a DPGF that numbers some lines like the CCTP still links by words
+        [(3, "number")],
+        [],  # "2-1" is no "2.1"
+    ]
+    # an article the book made no item of: its line is no other item's
+    assert [ln.row for ln in links.unlinked] == [5, 6]
 
 
 def test_a_dpgf_that_repeats_the_numbers_links_no_line_by_words() -> None:

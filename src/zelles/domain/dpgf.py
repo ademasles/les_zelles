@@ -43,17 +43,24 @@ from zelles.domain.items import (
 from zelles.domain.sizes import base_size
 from zelles.retrieval.text import fold, stem, tokenize
 
-# parts of one to three digits: "1.0016" is no article number, nor a DPGF's own "3-01"
+# parts of one to three digits: "1.0016" is no article number
 _ARTICLE = re.compile(r"^\s*(\d{1,3}(?:\s?[.,]\s?\d{1,3})*)(?![.,]?\d|\s?[-–/]\s?\d)")
+# what a tender that numbers its articles with hyphens writes: "3-01", a variant's "3-08-1"
+_HYPHENED = re.compile(r"^\s*([1-9]\d?-\d{2}(?:-\d{1,2})?)(?!\d|[.,]\d|\s?[-–/]\s?\d)")
 
 
 def article_number(text: str) -> str | None:
-    """The article number a cell starts with, without leading zeros: '07.4,1 a' -> '7.4.1'."""
-    match = _ARTICLE.match(text)
-    if not match:
-        return None
-    parts = re.split(r"\s?[.,]\s?", match.group(1))
-    return ".".join(str(int(p)) for p in parts)
+    """The article number a cell starts with, without leading zeros: '07.4,1 a' -> '7.4.1',
+    '3-08-1' -> '3-8-1'. Hyphens are kept: a "3-1" is never a "3.1"."""
+    if match := _ARTICLE.match(text):
+        return ".".join(str(int(p)) for p in re.split(r"\s?[.,]\s?", match.group(1)))
+    if match := _HYPHENED.match(text):
+        return "-".join(str(int(p)) for p in match.group(1).split("-"))
+    return None
+
+
+def _separator(number: str) -> str:
+    return "-" if "-" in number else "."
 
 
 class DpgfLine(BaseModel, frozen=True):
@@ -126,7 +133,7 @@ def cctp_articles(chunks: Sequence[Chunk]) -> dict[str, str] | None:
     return dict(sorted(found.items())) or None
 
 
-_NUMBER_FIRST = re.compile(r"^\s*[\d.,]+\s*")
+_NUMBER_FIRST = re.compile(r"^\s*(?:[1-9]\d?-\d{2}(?:-\d{1,2})?(?!\d)|[\d.,]+)\s*")
 
 
 def link_lines(book: ItemBook, lines: list[DpgfLine]) -> DpgfLinks:
@@ -143,7 +150,13 @@ def link_lines(book: ItemBook, lines: list[DpgfLine]) -> DpgfLinks:
     by_number = [_by_number(numbers, line.number) for line in lines]
     # A DPGF that repeats the CCTP numbering leaves a line unlinked for a reason (an
     # article the book lacks); words only stand in for numbers the DPGF never repeats.
-    own_numbering = sum(i is not None for i in by_number) < _OWN_NUMBERING * len(lines)
+    # Hyphen numbers ("3-01") are not counted: a line that carries one is kept from the
+    # words on its own when its article is the CCTP's.
+    dotted = sum(
+        i is not None and "-" not in (line.number or "")
+        for i, line in zip(by_number, lines, strict=True)
+    )
+    own_numbering = dotted < _OWN_NUMBERING * len(lines)
     named = _named(book.items)
     known = frozenset(book.articles) if book.articles else None
     links = DpgfLinks(by_item=[[] for _ in book.items])
@@ -162,7 +175,7 @@ def link_lines(book: ItemBook, lines: list[DpgfLine]) -> DpgfLinks:
             index, how = _by_mark(codes, line), "mark"
         if index is None and not own_numbering and (titled := _by_title(book.items, line)):
             index, how, doubt = titled, "title", None
-        by_words = own_numbering and not doubt and not _cctp_numbered(line.number, numbers)
+        by_words = own_numbering and not doubt and not _cctp_numbered(line.number, numbers, known)
         if index is None and by_words:
             index, how = _by_words(book.items, named, line), "words"
             if index is not None:
@@ -380,8 +393,13 @@ def _numbered_otherwise(line: DpgfLine, articles: dict[str, str]) -> str | None:
     return f"the CCTP numbers it {found[0]}" if len(found) == 1 else None
 
 
-def _cctp_numbered(number: str | None, numbers: list[str | None]) -> bool:
-    """A line numbered like the CCTP's articles ("5.2.7" beside "5.2.1"): the book lacks it."""
+def _cctp_numbered(
+    number: str | None, numbers: list[str | None], known: frozenset[str] | None
+) -> bool:
+    """A line numbered like the CCTP's articles ("5.2.7" beside "5.2.1"), or with the
+    hyphen number of one of its articles ("3-6"): the book lacks it."""
+    if number is not None and "-" in number:
+        return known is not None and number in known
     if number is None or "." not in number:
         return False
     chapter = number.split(".")[:2]
@@ -506,16 +524,17 @@ def _doubt(items: list[JoineryItem], named: list[_Named], index: int, line: Dpgf
 def _by_number(numbers: list[str | None], number: str | None) -> int | None:
     if number is None:
         return None
-    parts = number.split(".")
+    separator = _separator(number)
+    parts = number.split(separator)
     best: tuple[int, int] | None = None  # (depth, index)
     for index, item_number in enumerate(numbers):
-        if item_number is None:
+        if item_number is None or _separator(item_number) != separator:
             continue
-        depth = item_number.count(".") + 1
+        depth = item_number.count(separator) + 1
         exact = depth == len(parts)
         if (
             (exact or depth > 1)
-            and parts[:depth] == item_number.split(".")
+            and parts[:depth] == item_number.split(separator)
             and (best is None or depth > best[0])
         ):
             best = (depth, index)

@@ -48,6 +48,7 @@ _JOINERY_SHEET = re.compile(
     r"facades?\s+(?:vitrees?|rideaux?)|murs?\s+rideaux?|\bmext\b"
 )
 _DOTTED = re.compile(r"^\s*\d{1,3}\s?[.,]\s?\d")
+_HYPHENED = re.compile(r"^\s*[1-9]\d?-\d{2}(?:-\d{1,2})?\s+[A-ZÀ-Ý]")
 
 
 class DpgfTooLargeError(ValueError):
@@ -203,8 +204,10 @@ def _at(row: list[str], index: int | None) -> str:
 def _number(number_cell: str, designation: str) -> str | None:
     if number_cell:
         return article_number(number_cell)
-    # a number written into the designation must be dotted: "2 fenêtres" is a count
-    return article_number(designation) if _DOTTED.match(designation) else None
+    # a number written into the designation must be dotted, or hyphened before a capital
+    # ("3-01 Fenêtre"): "2 fenêtres" is a count
+    written = _DOTTED.match(designation) or _HYPHENED.match(designation)
+    return article_number(designation) if written else None
 
 
 def _quantity(text: str) -> float | None:
