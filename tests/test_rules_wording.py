@@ -1261,3 +1261,12 @@ def test_no_bare_radio_and_no_size_as_a_heading_kind() -> None:
     assert "radio" not in _values(reqs, F.SHUTTERS)
     reqs = _extract("Fourniture et pose.", heading="4.6 Stores 1200 x 1500")
     assert _values(reqs, F.SHUTTERS) == set()
+
+
+def test_a_spacer_under_glued_glazing_bars_is_no_spacer() -> None:
+    reqs = _extract(
+        "Croisillons rapportés sur les deux faces avec intercalaire gris entre les vitres."
+    )
+    assert _values(reqs, F.SPACER) == set()
+    reqs = _extract("Double vitrage à petits bois incorporés, intercalaire en acier inoxydable.")
+    assert _values(reqs, F.SPACER) == {"intercalaire en acier inoxydable"}

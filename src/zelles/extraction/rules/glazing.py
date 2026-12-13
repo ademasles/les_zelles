@@ -116,8 +116,9 @@ RULES: list[Rule] = [
         re.compile(r"\bintercalaires?\s+[^.;,\n)]{2,40}|\bwarm[- ]edge\b|\bbord chaud\b", _I),
         0.7,
         excludes=re.compile(r"transport|emball|frottement", _I),
-        # glazing bars set between the panes ("petits bois intercalaires") are no spacer
-        before_excludes=re.compile(r"(?:petits?[- ]bois|croisillons?)\s+(?:\w+\s+)?$", _I),
+        # glazing bars set between the panes ("petits bois intercalaires", "petits bois collés
+        # … avec intercalaires") are no spacer; a spacer listed after them still is
+        before_excludes=re.compile(r"(?:petits?[- ]bois|croisillons?)[^.;:,\n]*$", _I),
     ),
     Rule(  # a laminated make-up on a door's glass or in a table of glazings: "44/2", "55.2"
         F.SAFETY_GLAZING,
