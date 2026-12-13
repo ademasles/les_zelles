@@ -23,8 +23,10 @@ from zelles.ingest.outline import Heading, detect_heading
 
 _PAGE_NUMBER = re.compile(r"\s+\d{1,3}$")
 # An article number the outline did not read as one ("1,05 Portail"): it still says
-# where the article sits.
-_NUMBER_LEAD = re.compile(r"^\s*\d{1,2}((?:[.,]\d{1,4})+)\.?\s")
+# where the article sits, when its chapter is open ("1.04 ..." before it), unlike a
+# measure in capitals ("0,90 PASSAGE LIBRE").
+_NUMBER_LEAD = re.compile(r"^\s*(\d{1,2})((?:[.,]\d{1,4})+)\.?\s")
+_CHAPTER = re.compile(r"^\s*(\d{1,2})(?:[.,\s]|$)")
 
 
 def _key(text: str) -> str:
@@ -53,14 +55,20 @@ def _same_lot(number: str | None, open_number: str | None) -> bool:
     )
 
 
+def _chapters(stack: list[tuple[int, str]]) -> set[int]:
+    """The chapter numbers of the open headings: 1 for "1.0019 Fenêtres"."""
+    return {int(m.group(1)) for _, label in stack if (m := _CHAPTER.match(label))}
+
+
 def _level(block: Block, heading: Heading | None, stack: list[tuple[int, str]]) -> int:
     """Where a heading opens in the outline, given the (level, label) headings open."""
     if heading is not None and heading.is_lot:
         return 0
     if heading is not None and heading.number is None:
-        if lead := _NUMBER_LEAD.match(block.text):
+        lead = _NUMBER_LEAD.match(block.text)
+        if lead and int(lead.group(1)) in _chapters(stack):
             # numbered all the same: as deep as its number, beside "1.04", not under it
-            return 2 * (lead.group(1).count(".") + lead.group(1).count(",") + 1)
+            return 2 * (lead.group(2).count(".") + lead.group(2).count(",") + 1)
         # "STORES" after "4.3 Protections solaires" belongs to that article and closes
         # with it: the next "4.4" does not nest under it.
         article_level = next((lv for lv, label in reversed(stack) if label[:1].isdigit()), None)

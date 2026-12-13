@@ -92,7 +92,9 @@ def test_articles_numbered_alike_sit_side_by_side() -> None:
             "2,04 PSE 2 PORTILLON\n\n"  # a number the outline does not read
             "Portillon battant.\n\n"
             "2,05 PSE 3 GRILLE\n\n"
-            "Grille fixe.\n"
+            "Grille fixe.\n\n"
+            "0,90 PASSAGE LIBRE MINIMAL\n\n"  # a measure in capitals, in no open chapter
+            "Largeur utile.\n"
         ).encode(),
         "cctp.txt",
     )
@@ -100,6 +102,7 @@ def test_articles_numbered_alike_sit_side_by_side() -> None:
     assert paths["Châssis vitré."] == ["2 MENUISERIES ALUMINIUM", "2.0032 CHASSIS FIXE"]
     assert paths["Portillon battant."] == ["2 MENUISERIES ALUMINIUM", "2,04 PSE 2 PORTILLON"]
     assert paths["Grille fixe."] == ["2 MENUISERIES ALUMINIUM", "2,05 PSE 3 GRILLE"]
+    assert paths["Largeur utile."][:2] == ["2 MENUISERIES ALUMINIUM", "2,05 PSE 3 GRILLE"]
 
 
 def test_pdf_parsing_keeps_pages_and_boxes(sample_pdf: bytes) -> None:
