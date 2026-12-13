@@ -1116,10 +1116,18 @@ def test_a_door_with_no_fire_rating_takes_the_class_said_for_every_door(clause: 
     assert not door.held
 
 
-@pytest.mark.parametrize("titles", [1, 2])
-def test_safety_glass_of_products_listed_by_title_is_offered_to_check(titles: int) -> None:
+@pytest.mark.parametrize(
+    ("titles", "between"),
+    [(1, "\n\n"), (2, "\n\n"), (2, " ")],  # a title on its own line, or run on to its text
+)
+def test_safety_glass_of_products_listed_by_title_is_offered_to_check(
+    titles: int, between: str
+) -> None:
     products = ["Vitrage isolant une face feuilletée", "Vitrage isolant deux faces feuilletées"]
-    listed = "".join(f"{p}\n\nFourniture et pose en feuillure.\n\n" for p in products[:titles])
+    listed = "".join(
+        f"{p}{between}Fourniture et pose en feuillure, calage selon le fabricant.\n\n"
+        for p in products[:titles]
+    )
     sheet, chunks = _read(
         f"# 5 Menuiseries extérieures\n\n## 5.1 Vitrages\n\n{listed}"
         "Les portes vitrées recevront un vitrage feuilleté 2 faces.\n\n"

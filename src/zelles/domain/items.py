@@ -1151,17 +1151,22 @@ _VERB = re.compile(
     _I,
 )
 _LIST_LINE = re.compile(r"^\s*(?:[-–—•*·▪●○►]|[a-z0-9]\))", _I)
+# Where a product's description starts when the text runs it on from its title, with no
+# stop between them: "Vitrage isolant 2 faces feuilletées Fourniture et pose …".
+_DESCRIPTION = re.compile(r"\s(?-i:Fourniture|Fourni|Mise\s+en\s+(?:œ|oe)uvre)\b")
 
 
 def _titled(req: Requirement) -> bool:
     """Whether a value comes from a product's bare title: a short line with no verb, no
-    bullet and no closing stop."""
+    bullet and no closing stop, or the start of a line that runs on to its description."""
     quote = req.citation.quote.strip() if req.citation else ""
+    title = _DESCRIPTION.split(quote, maxsplit=1)[0].strip()
     return (
-        0 < len(quote.split()) <= 8
-        and not quote.endswith((".", ";", ":"))
-        and not _LIST_LINE.match(quote)
-        and not _VERB.search(quote)
+        0 < len(title.split()) <= 8
+        and req.value.lower() in title.lower()
+        and not title.endswith((".", ";", ":"))
+        and not _LIST_LINE.match(title)
+        and not _VERB.search(title)
     )
 
 
