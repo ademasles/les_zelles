@@ -106,6 +106,8 @@ _NOT_THE_FRAME = re.compile(
 # What the contractor may choose to make, not what the tender asks for: "on pourra
 # réaliser des châssis composés", "les ouvrants pourront être réalisés …".
 _MAY = r"\bpourr(?:a|ont|ait|aient)\s+(?:réaliser|être\s+réalisée?s?|proposer|prévoir)\b"
+# Where an item goes is not what it is: "Localisation : ensemble des façades".
+_WHERE = r"\blocalisations?\s*:"
 # A door's leaf count: "un vantail", "2 vantaux", "double vantail".
 _LEAVES = (
     r"(?:un|1)\s+vantail\b|(?:deux|trois|quatre|[234])\s+vantaux\b"
@@ -202,7 +204,7 @@ RULES: list[Rule] = [
         # choose to make is not the new opening type
         excludes=re.compile(
             r"\b(?:NF\s+)?(?:DTU|EN)\s?\d|\bdépose|\banciens?\b|\banciennes?\b|anti-?\s?paniques?"
-            rf"|{_MAY}",
+            rf"|{_MAY}|{_WHERE}",
             _I,
         ),
     ),
@@ -220,7 +222,8 @@ RULES: list[Rule] = [
         ),
         0.6,
         excludes=re.compile(
-            rf"\b(?:NF\s+)?(?:DTU|EN)\s?\d|\bdépose|\banciens?\b|\banciennes?\b|existant|{_MAY}",
+            rf"\b(?:NF\s+)?(?:DTU|EN)\s?\d|\bdépose|\banciens?\b|\banciennes?\b|existant|{_MAY}"
+            rf"|{_WHERE}",
             _I,
         ),
         in_heading=True,  # a door item's title: "Bloc-porte du hall à double vantail"
