@@ -1032,9 +1032,7 @@ def _fits(
         if req.field == F.INSTALLATION:
             return bool(_SHUTTER_WORDS.search(req.value))
         return req.field in _SHUTTER_INHERITS
-    if solid and (
-        req.field in _GLAZING or (req.field == F.ACCESSIBILITY and _GLAZED.search(req.value))
-    ):
+    if solid and _glazed(req):
         return False  # no glass: no glazing, no marking of glazed leaves
     if req.field == F.SHUTTERS:
         return not shutters_apart  # the tender describes its shutters as items of their own
@@ -1129,6 +1127,8 @@ def _inherit(
             (r, depth, _UNLAMINATED if r.field == F.SAFETY_GLAZING else why)
             for r, depth, why in bound
         ]
+    if item.kind is ItemKind.DOOR and not gate and _glassless(item.name, text, material):
+        bound = [(r, depth, _GLASSLESS if _glazed(r) else why) for r, depth, why in bound]
     nearest: dict[SpecField, int] = {}
     for req, depth, _ in bound:
         if req.field in _CLASSES:
@@ -1167,6 +1167,24 @@ _NOT_LAMINATED = re.compile(
     r"\b(?:non|pas)[- ]\s*(?:de\s+(?:vitrages?|verres?)\s+)?(?:feuillet|tremp)", _I
 )
 _UNLAMINATED = "the item's own text says its glass is not laminated"
+# A steel door names its glass when it has any ("oculus", "imposte vitrée"): one whose own
+# text names none is offered the windows' glazing to check, not given it.
+_METAL = re.compile(r"\bm[ée]talliques?\b", _I)
+_GLASSLESS = "the steel door's own text names no glass"
+
+
+def _glassless(name: str, text: str, material: set[str]) -> bool:
+    """Whether a door is of steel and its heading and own text name no glass."""
+    said = f"{name}\n{text}"
+    steel = material == {"aci"} or (not material and bool(_METAL.search(said)))
+    return steel and not _GLAZED.search(said)
+
+
+def _glazed(req: Requirement) -> bool:
+    """Whether a clause is about glass: a glazing field, or the marking of glazed leaves."""
+    return req.field in _GLAZING or (
+        req.field == F.ACCESSIBILITY and bool(_GLAZED.search(req.value))
+    )
 
 
 def _products(

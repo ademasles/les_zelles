@@ -1172,3 +1172,26 @@ def test_an_item_whose_glass_is_not_laminated_is_offered_the_general_safety_glas
     (held,) = plain.held[F.SAFETY_GLAZING]
     assert held.held_for == "the item's own text says its glass is not laminated"
     assert _shown(laminated, F.SAFETY_GLAZING) == ["vitrage feuilleté 44.2"]
+
+
+def test_a_steel_door_naming_no_glass_is_offered_the_windows_glazing() -> None:
+    sheet, chunks = _read(
+        "# 4 Menuiseries extérieures\n\n"
+        "## 4.1 Généralités\n\n"
+        "Le vitrage sera un double vitrage 4/16/4 à remplissage argon.\n\n"
+        "## 4.2 Porte acier du local vélos\n\n"
+        "Serrure 3 points, ferme-porte.\n\n"
+        "## 4.3 Porte métallique de la chaufferie\n\n"
+        "Serrure 3 points.\n\n"
+        "## 4.4 Porte acier du hall\n\n"
+        "Porte avec oculus.\n\n"
+        "## 4.5 Porte aluminium du bureau\n\n"
+        "Serrure 3 points.\n"
+    )
+    bikes, boiler, hall, office = build_items(sheet, chunks).items
+    for door in (bikes, boiler):
+        assert F.GLAZING_COMPOSITION not in door.values, door.name
+        (held,) = door.held[F.GLAZING_COMPOSITION]
+        assert held.held_for == "the steel door's own text names no glass"
+    for door in (hall, office):
+        assert F.GLAZING_COMPOSITION in door.values, door.name
