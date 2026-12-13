@@ -394,12 +394,10 @@ def _below(
 
 
 def _shuttered(scope: str, under: set[str], stated: dict[str, set[SpecField]]) -> bool:
-    """Whether a window, door or facade that describes itself heads only its own sun
-    protection: "5.2.3 Fenêtre type C" over "5.2.3.1 Store" stays an item, beside it."""
-    kind = kind_of(scope)
+    """Whether an item heading that describes itself heads only its own sun protection:
+    "5.2.3 Fenêtre type C" over "5.2.3.1 Store" stays an item, beside it."""
     return (
-        kind is not None
-        and kind is not ItemKind.SHUTTER
+        kind_of(scope) is not ItemKind.SHUTTER
         and all(kind_of(s) is ItemKind.SHUTTER for s in under)
         and bool(stated.get(scope, set()) & _DESCRIBES)
     )
@@ -447,9 +445,10 @@ def _families(
     """Family headings that stand for an item: "2 Menuiseries PVC - Logements".
 
     A family heading is the item when its own text describes joinery (a material, an
-    opening, a glazing or a profile of its own), no heading under it names an item and
-    no heading beside it names one: "3.1 Menuiseries aluminium" before "3.2 Fenêtres"
-    and "3.3 Portes" holds the clauses its neighbours share.
+    opening, a glazing or a profile of its own), no heading under it names an item but
+    its sun protection and no heading after it, beside it, names one: "3.1 Menuiseries
+    aluminium" before "3.2 Fenêtres" and "3.3 Portes" holds the clauses its neighbours
+    share, while "3.4 Menuiseries type B" after them is one more item.
     """
     named_items = {s for s in named if not below[s] & named}
     heads: dict[str, set[str]] = {}  # every heading of the outline, by number
@@ -470,6 +469,12 @@ def _families(
             )
         return any(_GENERAL.search(h) or _MATERIALS.search(h) for h in above)
 
+    order = {scope: i for i, scope in enumerate(outline)}
+
+    def after(other: str, scope: str) -> bool:
+        """Whether a heading comes after another: shared clauses come before the items."""
+        return order.get(other, 0) > order.get(scope, 0)
+
     return {
         scope
         for scope in scopes
@@ -481,8 +486,10 @@ def _families(
             or _OTHER_TRADE.search(scope)
             or _not_new(scope)
         )
-        and not below[scope] & named
-        and not _siblings(scope, scopes, outline, lots) & named_items
+        and not {s for s in below[scope] & named if kind_of(s) is not ItemKind.SHUTTER}
+        and not {
+            s for s in _siblings(scope, scopes, outline, lots) & named_items if after(s, scope)
+        }
         and not under_general(scope)
     }
 
@@ -592,7 +599,8 @@ def build_items(
     parents = {
         scope
         for scope, under in below.items()
-        if under & candidates and not _shuttered(scope, under & candidates, stated)
+        if under & candidates
+        and not (scope in candidates and _shuttered(scope, under & candidates, stated))
     }
     items: dict[str, JoineryItem] = {}
     for scope, path in outline.items():

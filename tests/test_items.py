@@ -919,3 +919,26 @@ def test_a_window_over_its_own_blind_stays_an_item() -> None:
     ]
     assert _shown(items["6.2 Fenêtre type B"], F.FRAME_MATERIAL) == ["Aluminium"]
     assert F.COLOR not in items["6.2.1 Store extérieur"].values  # the window's colour
+
+
+def test_a_family_chapter_after_the_items_over_its_blind_is_one_more_item() -> None:
+    items = _items(
+        "# 5 Menuiseries extérieures\n\n"
+        "## 5.1 Menuiseries aluminium\n\n"
+        "Menuiseries en aluminium à rupture de pont thermique, double vitrage.\n\n"
+        "## 5.2 Mur-rideau du hall\n\n"
+        "Mur-rideau en aluminium, vitrage feuilleté.\n\n"
+        "## 5.3 Menuiseries extérieures type B\n\n"
+        "Menuiseries en aluminium à ouvrant oscillo-battant, teinte RAL au choix de "
+        "l'architecte.\n\n"
+        "### 5.3.1 Brise-soleil orientable\n\n"
+        "Lames orientables motorisées.\n"
+    )
+    # the chapter before the items holds their shared clauses; the one after them is an item
+    assert sorted(items) == [
+        "5.2 Mur-rideau du hall",
+        "5.3 Menuiseries extérieures type B",
+        "5.3.1 Brise-soleil orientable",
+    ]
+    assert F.COLOR not in items["5.3.1 Brise-soleil orientable"].values
+
