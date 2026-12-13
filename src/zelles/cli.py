@@ -22,7 +22,7 @@ from zelles.observability import configure_logging
 if TYPE_CHECKING:
     from zelles.agent.loop import ToolCalls
     from zelles.evaluation.harness import EvalReport, ItemCounts
-    from zelles.pipeline import Analysis
+    from zelles.pipeline import Analysis, RunPlan
 
 app = typer.Typer(
     help="Cited, verified analysis of joinery tender specifications (CCTP).", no_args_is_help=True
@@ -119,9 +119,20 @@ def analyze(
             help="The tender's DPGF (.xlsx): the recap lists each item's priced lines",
         ),
     ] = None,
+    estimate: Annotated[
+        bool,
+        typer.Option(
+            "--estimate",
+            help="Count the model's calls, tokens and cost for this CCTP, then stop: "
+            "nothing is sent and nothing is written",
+        ),
+    ] = False,
 ) -> None:
     """Analyse a CCTP and print its spec sheet."""
     settings = _settings(model, embeddings)
+    if estimate:
+        _estimate(file, settings)
+        return
     # Check where results go before the analysis runs, not after it.
     if output:
         _check_target(output, (".json", ".csv", ".xlsx"), "--output")
@@ -142,6 +153,8 @@ def analyze(
             with console.status("Analysing...") as status:
 
                 async def progress(stage: str, fraction: float, message: str) -> None:
+                    if stage == "llm":  # the model's calls and cost, before it runs
+                        console.print(message)
                     status.update(f"[{fraction:.0%}] {message}")
 
                 analysis = await run_pipeline(
@@ -179,14 +192,40 @@ def analyze(
         recap.write_bytes(recap_workbook(sheet, analysis.chunks, templates, lines, check))
         console.print(f"Wrote {recap}")
     if output:
-        suffix = output.suffix.lower()
-        if suffix == ".json":
-            output.write_text(sheet.model_dump_json(indent=2))
-        elif suffix == ".csv":
-            output.write_text(to_csv(sheet), encoding="utf-8-sig")
-        else:
-            output.write_bytes(to_xlsx(sheet))
-        console.print(f"Wrote {output}")
+        _write_sheet(output, sheet)
+
+
+def _write_sheet(path: Path, sheet: SpecSheet) -> None:
+    suffix = path.suffix.lower()
+    if suffix == ".json":
+        path.write_text(sheet.model_dump_json(indent=2))
+    elif suffix == ".csv":
+        path.write_text(to_csv(sheet), encoding="utf-8-sig")
+    else:
+        path.write_bytes(to_xlsx(sheet))
+    console.print(f"Wrote {path}")
+
+
+def _estimate(file: Path, settings: Settings) -> None:
+    from zelles.pipeline import estimate  # noqa: PLC0415
+
+    llm = create_llm(settings.llm_model, settings)
+    if llm is None:
+        console.print("No model is set: the rules read the CCTP, at no charge.")
+        return
+
+    data = file.read_bytes()
+
+    async def run() -> RunPlan:
+        try:
+            return await estimate(data, file.name, settings=settings, llm=llm)
+        finally:
+            await llm.aclose()
+
+    plan = asyncio.run(run())
+    console.print(f"{plan.model}: {plan.describe()}.")
+    if refused := plan.over(settings.llm_max_cost_usd):
+        console.print(f"[yellow]{refused}[/]")
 
 
 def _read_dpgf(path: Path, *, recap: Path | None) -> list[DpgfLine]:

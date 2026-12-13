@@ -166,6 +166,18 @@ def test_cache_writes_and_reads_are_priced_apart() -> None:
     assert cost is not None and abs(cost - expected) < 1e-12
 
 
+def test_planned_calls_are_priced_like_made_ones() -> None:
+    from zelles.llm.pricing import CallPlan, Price, cost_usd, planned_cost, price_for
+
+    assert price_for("openrouter", "vendor/model:free") == Price(0.0, 0.0, 0.0)
+    assert price_for("openrouter", "vendor/model") is None
+    plan = [CallPlan(5_000, 300, written=4_000), CallPlan(5_100, 400, cached=4_000)]
+    price = price_for("anthropic", "claude-sonnet-5-5")
+    made = cost_usd(price, 5_000, 300, written=4_000), cost_usd(price, 5_100, 400, 4_000)
+    assert planned_cost(price, plan) == sum(c or 0.0 for c in made)
+    assert planned_cost(None, plan) is None
+
+
 def test_cloud_models_declare_a_window_that_holds_a_whole_lot() -> None:
     pytest.importorskip("anthropic")
     claude = create_llm("anthropic:claude-opus-5-5", Settings(llm_model="none", llm_api_key="k"))

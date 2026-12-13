@@ -39,6 +39,7 @@ from zelles.extraction.rules import describes_existing, sentences
 from zelles.extraction.verify import mentions_field
 from zelles.ingest.cleaning import normalize_for_match
 from zelles.llm.base import Completion, LLMError
+from zelles.llm.pricing import CallPlan
 from zelles.retrieval.text import comparable
 
 log = logging.getLogger(__name__)
@@ -86,6 +87,8 @@ GENERAL_RULE = (
 STOP = ("<|im_end|>",)
 # French text runs to about 3.5 characters a token; 3 errs on the side of a shorter prompt.
 CHARS_PER_TOKEN = 3.0
+# An article's answer, to plan for: the silver answers run to about 70 tokens.
+ANSWER_TOKENS = 100
 _JSON = re.compile(r"\{.*\}", re.DOTALL)
 
 
@@ -336,9 +339,21 @@ class ArticleReader:
         document = normalize_for_match("\n".join(c.text for c in chunks))
         return [e for e in self.examples if normalize_for_match(e.text)[:300] not in document]
 
+    def chosen(self, chunks: Sequence[Chunk]) -> list[Chunk]:
+        """The articles worth a call: new work that may state one of the fields."""
+        return [c for c in chunks if not describes_existing(c) and worth_reading(c, self.fields)]
+
+    def plan(self, chunks: Sequence[Chunk]) -> list[CallPlan]:
+        """The calls ``read`` makes on these chunks, in tokens, before any is made."""
+        examples = self.examples_for(chunks)
+        return [
+            CallPlan(int(len(self.prompt_for(c, examples)) / CHARS_PER_TOKEN), ANSWER_TOKENS)
+            for c in self.chosen(chunks)
+        ]
+
     async def read(self, chunks: Sequence[Chunk]) -> ReaderOutcome:
         examples = self.examples_for(chunks)
-        chosen = [c for c in chunks if not describes_existing(c) and worth_reading(c, self.fields)]
+        chosen = self.chosen(chunks)
         outcome = ReaderOutcome(requirements=[], articles_read=len(chosen))
         results = await asyncio.gather(*(self._read_one(c, examples, outcome) for c in chosen))
         seen: set[tuple[str, str, str]] = set()

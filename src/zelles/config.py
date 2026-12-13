@@ -76,6 +76,12 @@ class Settings(BaseSettings):
         default=None, description="USD per million input tokens, to override the built-in table."
     )
     llm_price_output_per_mtok: float | None = None
+    llm_max_cost_usd: float | None = Field(
+        default=None,
+        ge=0,
+        description="Leave the model out of a tender whose estimated cost is above this "
+        "many dollars, or whose cost cannot be estimated. Unset: no limit.",
+    )
     llm_reader: Literal["groups", "articles"] = Field(
         default="groups",
         description="How the model reads: 'groups' asks a chat model for groups of fields "

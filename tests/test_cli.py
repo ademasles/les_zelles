@@ -46,6 +46,15 @@ def test_a_wrong_extension_fails_before_the_analysis(tmp_path: Path) -> None:
     assert "Frame material" not in out
 
 
+def test_the_estimate_counts_the_calls_and_sends_nothing(tmp_path: Path) -> None:
+    code, out = _run(tmp_path, "--estimate", "-m", "anthropic:claude-haiku-5-5")
+    assert code == 0
+    assert re.search(r"anthropic:claude-haiku-5-5: \d+ calls, about [\d,]+ tokens of prompt", out)
+    assert "Frame material" not in out  # nothing was read
+    code, out = _run(tmp_path, "--estimate")
+    assert code == 0 and "No model is set" in out
+
+
 def test_the_dpgf_lines_go_into_the_recap(tmp_path: Path) -> None:
     from .test_dpgf import DPGF
 
