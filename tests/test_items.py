@@ -58,6 +58,23 @@ def _read(text: str) -> tuple[SpecSheet, list[Chunk]]:
     return sheet, chunks
 
 
+def test_a_title_with_no_text_names_an_item_only_with_a_mark_or_a_size() -> None:
+    sheet, chunks = _read(
+        "# LOT 05 - MENUISERIES EXTÉRIEURES\n\n"
+        "## 1 Les fenêtres existantes sont déposées\n\n"
+        "## 2 Fenêtres PVC des logements\n\nOuvrants à la française, profilés PVC blanc.\n\n"
+        "### 2.1 Sans objet\n\n"
+        "## 3 Fenêtre F1 de la cuisine\n\n"
+        "## 4 Châssis fixe 1200x1350\n"
+    )
+    assert "1 Les fenêtres existantes sont déposées" in [c.text for c in chunks]
+    assert [item.name for item in build_items(sheet, chunks).items] == [
+        "2 Fenêtres PVC des logements",  # "2.1 Sans objet" does not make it a parent
+        "3 Fenêtre F1 de la cuisine",
+        "4 Châssis fixe 1200x1350",
+    ]
+
+
 def _sheet(text: str) -> SpecSheet:
     return _read(text)[0]
 

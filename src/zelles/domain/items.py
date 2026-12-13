@@ -305,15 +305,16 @@ def build_items(
     """
     place = _Place(chunks)
     reqs = sorted(sheet.requirements, key=place.position)
+    bare = _bare_titles(chunks or ())
     # every heading of the outline, with its path, in reading order
     outline: dict[str, list[str]] = {}
     lots: dict[str, str | None] = {}
     for chunk in sorted(chunks or (), key=lambda c: c.index):
-        if chunk.scope:
+        if chunk.scope and chunk.scope not in bare:
             outline.setdefault(chunk.scope, list(chunk.section_path))
             lots.setdefault(chunk.scope, _lot_key(chunk.lot))
     for req in reqs:
-        if req.scope:
+        if req.scope and req.scope not in bare:
             outline.setdefault(req.scope, place.path(req))
     scopes = set(outline)
     candidates = {s for s in scopes if kind_of(s) is not None and not _OTHER_TRADE.search(s)}
@@ -375,6 +376,21 @@ def build_items(
         outside=outside,
         held=_by_field(held),
     )
+
+
+_SIZED_TITLE = re.compile(r"\d\s*[x×]\s*\d", re.IGNORECASE)
+
+
+def _bare_titles(chunks: Sequence[Chunk]) -> set[str]:
+    """Titles with no text of their own, kept only so that no word is lost.
+
+    A numbered line of a list read as a title ("1 La reconnaissance des lieux") or a
+    cover line names no item and no part of the outline, unless it carries a mark or a
+    size ("3.1.4 M7", "Châssis 120x215").
+    """
+    bare = {c.scope for c in chunks if c.scope and c.text == c.heading}
+    bare -= {c.scope for c in chunks if c.scope and c.text != c.heading}
+    return {s for s in bare if s and not _CODE.search(s) and not _SIZED_TITLE.search(s)}
 
 
 def _read_texts(items: dict[str, JoineryItem], chunks: Sequence[Chunk]) -> None:
