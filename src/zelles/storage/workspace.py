@@ -115,7 +115,15 @@ class Workspace:
         return row.filename, files[0].read_bytes()
 
     # ------------------------------------------------------------------ write
-    def register(self, document_id: str, filename: str, media_type: str, data: bytes) -> None:
+    def register(
+        self,
+        document_id: str,
+        filename: str,
+        media_type: str,
+        data: bytes,
+        *,
+        added_by: str | None = None,
+    ) -> None:
         folder = self.path(document_id)
         folder.mkdir(parents=True, exist_ok=True)
         suffix = Path(filename).suffix.lower() or ".bin"
@@ -137,6 +145,7 @@ class Workspace:
                         media_type=media_type,
                         size_bytes=len(data),
                         status="pending",
+                        added_by=added_by,
                     )
                 )
             else:
@@ -239,6 +248,7 @@ class Workspace:
                     "model": r.model,
                     "requirements": r.requirement_count,
                     "cost_usd": r.cost_usd,
+                    "added_by": r.added_by,
                     "created_at": r.created_at.isoformat() if r.created_at else None,
                 }
                 for r in rows
@@ -294,11 +304,14 @@ class Workspace:
                 value=r.value,
                 new_value=r.new_value,
                 at=r.created_at,
+                by=r.user_name,
             )
             for r in rows
         ]
 
-    def add_review(self, document_id: str, change: ReviewAction) -> None:
+    def add_review(self, document_id: str, change: ReviewAction, *, by: str | None = None) -> None:
+        """Record a change to a recap line, made by ``by`` (the server knows who, not the
+        request body)."""
         with self.sessions.begin() as session:
             session.add(
                 ReviewRow(
@@ -309,6 +322,7 @@ class Workspace:
                     action=change.action,
                     value=change.value,
                     new_value=change.new_value,
+                    user_name=by,
                 )
             )
 
