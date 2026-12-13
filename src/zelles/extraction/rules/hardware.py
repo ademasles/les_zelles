@@ -175,7 +175,8 @@ RULES: list[Rule] = [
     Rule(  # a door's closing force, and the marking of glazed doors for the partially sighted
         F.ACCESSIBILITY,
         re.compile(
-            r"\b(?:efforts?|forces?)\s+(?:de\s+(?:fermeture|ouverture|poussée|tirage)|d['’]ouverture"
+            r"\b(?:efforts?|forces?)\s+(?:de\s+(?:fermeture|ouverture|poussée|tirage|manipulation)"
+            r"|d['’]ouverture"
             r"|limitée?s?|maximale?s?)\b[^.;:\n]{0,30}?\b\d{1,3}\s*N\b"
             r"|\b(?:bandes?|bandeaux?)\s+(?:de\s+)?(?:visualisation|repérage|signalisation|vigilance)\b"
             rf"{_RUN}{{0,80}}|\b(?:bandes?|bandeaux?|éléments?)\s+(?:visuels?\s+)?contrastée?s?\b"
