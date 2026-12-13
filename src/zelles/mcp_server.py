@@ -9,7 +9,7 @@ import asyncio
 from pathlib import Path
 from typing import Any
 
-from zelles.agent.tools import ToolContext, ToolRegistry
+from zelles.agent.tools import REQUIREMENTS_DESCRIPTION, ToolContext, ToolRegistry
 from zelles.config import Settings
 from zelles.domain.spec import Category, SpecField
 from zelles.graph.knowledge import EdgeType, NodeType
@@ -82,14 +82,13 @@ def build_server(settings: Settings) -> Any:
         """Full text of one passage by id."""
         return await call("read_passage", document_id=document_id, chunk_id=chunk_id)
 
-    @server.tool()
+    @server.tool(description=REQUIREMENTS_DESCRIPTION)
     async def get_requirements(
         document_id: str,
         field: SpecField | None = None,
         category: Category | None = None,
         verified_only: bool = False,
     ) -> Any:
-        """Extracted, cited requirements, optionally filtered by field or category."""
         return await call(
             "get_requirements",
             document_id=document_id,

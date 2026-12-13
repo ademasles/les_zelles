@@ -41,6 +41,8 @@ Exports: `GET /api/v1/documents/{id}/graph?fmt=json` (node-link, for D3 or netwo
 
 Tools: `list_documents`, `outline`, `search_passages`, `read_passage`, `get_requirements`, `graph_find`, `graph_neighbors`, `find_conflicts`, `check_product`, `clarification_questions`.
 
+`get_requirements` lists the fields in its description and says which ones hold more than their name: `shutters` also holds blinds, BSO and louvres, `certifications` also holds CE marking and technical approvals. A model answering a narrower question (roller shutters, labels) reads each value's quote and keeps only what was asked; the agent's rules say the same.
+
 Tools only read analysed documents; they never modify them. Inputs are validated before the function runs, and errors are returned to the model as observations so it can correct itself.
 
 ## Agent loop

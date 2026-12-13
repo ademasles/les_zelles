@@ -47,6 +47,10 @@ Rules:
 the passages that state the answer (a search hit's `chunk_id`, a requirement's \
 `passage`, like c0012), and cite them in `answer` as [c0012].
 - Prefer get_requirements and the graph for structured facts, search_passages for wording.
+- Answer exactly what is asked. A blind, a brise-soleil or a louvre is not a roller \
+shutter. A standard (NF EN, NF DTU), CE marking or a technical approval (Avis Technique) \
+is not a label. A general clause that covers a product where there is one (le cas \
+échéant) does not show that this lot includes it.
 - Stop as soon as you can answer. If the documents do not say, say so: when two \
 searches find nothing on the subject, answer that it is not stated.
 - With final_answer, `short` is the bare answer: yes or no (oui or non in French) for a \

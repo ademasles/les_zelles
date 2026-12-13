@@ -177,11 +177,13 @@ def test_bootstrap_interval_spans_the_case_spread() -> None:
 
 async def test_mcp_server_exposes_tools(settings: Settings) -> None:
     pytest.importorskip("mcp")
+    from zelles.agent.tools import REQUIREMENTS_DESCRIPTION
     from zelles.mcp_server import build_server
 
     server = build_server(settings)
-    tools = {t.name for t in await server.list_tools()}
-    assert {"analyze_file", "search_passages", "check_product", "graph_neighbors"} <= tools
+    tools = {t.name: t for t in await server.list_tools()}
+    assert {"analyze_file", "search_passages", "check_product", "graph_neighbors"} <= set(tools)
+    assert tools["get_requirements"].description == REQUIREMENTS_DESCRIPTION
 
 
 def test_cli_analyze(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
