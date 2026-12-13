@@ -16,7 +16,7 @@ import re
 import tomllib
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from pathlib import Path
-from typing import Literal
+from typing import Literal, NamedTuple
 
 from pydantic import BaseModel, Field, computed_field, model_validator
 
@@ -777,6 +777,129 @@ def _compete(field: SpecField, values: list[RecapValue]) -> bool:
     return True
 
 
+class _Need(NamedTuple):
+    """A cell an item cannot be priced without: the fields that fill it, on which items."""
+
+    named: str
+    fields: frozenset[SpecField]
+    kinds: frozenset[ItemKind]
+
+
+_GLAZED = frozenset({ItemKind.WINDOW, ItemKind.FACADE})
+_NEEDS = (
+    _Need(
+        "frame material",
+        frozenset({SpecField.FRAME_MATERIAL, SpecField.PROFILE_SYSTEM}),
+        frozenset(ItemKind),
+    ),
+    _Need(
+        "glazing",
+        frozenset({SpecField.GLAZING_TYPE, SpecField.GLAZING_COMPOSITION, SpecField.UG}),
+        _GLAZED,
+    ),
+    _Need("Uw", frozenset({SpecField.UW}), _GLAZED),
+    _Need("colour", frozenset({SpecField.COLOR}), frozenset(ItemKind)),
+)
+_SAID_AT_MOST = 3  # what other items say: a few values, not a chapter's every one
+_ITEM_NUMBER = re.compile(r"^\s*(\d+(?:[.-]\d+)+[a-z]?)(?=\s)")
+
+
+class RecapGap(BaseModel):
+    """A cell an item cannot be priced without that nothing read fills: read its article
+    again, then ask which value holds."""
+
+    row: str = Field(description="The form row that takes the value.")
+    needed: str = Field(description="What the cell needs: 'frame material', 'glazing'.")
+    items: list[str] = Field(description="The items whose cell is empty, in recap order.")
+    said: list[RecapValue] = Field(
+        default_factory=list,
+        description="What other items of their chapter say for it, each value once.",
+    )
+    said_by: list[str] = Field(
+        default_factory=list,
+        description="The item that says each of the values: its number, else its title.",
+    )
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def text(self) -> str:
+        """The question: "Which glazing? None was read for them; 5.2.1 has double vitrage"."""
+        them = "it" if len(self.items) == 1 else "them"
+        by_item: dict[str, list[str]] = {}
+        for who, v in zip(self.said_by, self.said, strict=True):
+            by_item.setdefault(who, []).append(v.value)
+        others = "; ".join(f"{who} has {' and '.join(said)}" for who, said in by_item.items())
+        return f"Which {self.needed}? None was read for {them}{f'; {others}' if others else ''}."
+
+
+def gaps(recap: Recap) -> list[RecapGap]:
+    """The cells an item cannot be priced without that nothing read fills, on the rows of
+    its form: its frame material, a window's glazing and Uw, its colour. One per row and
+    what the other items of the chapter say for it, with the items it is on. A line held
+    to check fills the cell, as does a line the estimator added; a line removed does not.
+    """
+    rows = recap.template.rows()
+    found: dict[tuple[str, str, tuple[str, ...]], RecapGap] = {}
+    for column in recap.columns:
+        if column.kind is None:
+            continue
+        for need in _NEEDS:
+            if column.kind not in need.kinds:
+                continue
+            at = [
+                i
+                for i, row in enumerate(rows)
+                if set(row.fields) & need.fields and (not row.kinds or column.kind in row.kinds)
+            ]
+            if not at or _lines_for(column, at, need):
+                continue
+            said = _said_by_others(recap, column, at, need)
+            key = (rows[at[0]].label, need.named, tuple(comparable(v.value) for v, _ in said))
+            gap = found.setdefault(
+                key,
+                RecapGap(
+                    row=rows[at[0]].label,
+                    needed=need.named,
+                    items=[],
+                    said=[v for v, _ in said],
+                    said_by=[who for _, who in said],
+                ),
+            )
+            gap.items.append(column.title)
+    return list(found.values())
+
+
+def _lines_for(column: RecapColumn, at: list[int], need: _Need) -> bool:
+    """Whether a column's cells on these rows, or its lines to check, give the need."""
+    held = column.to_check or [[] for _ in column.cells]
+    return any(v.field in need.fields for i in at for v in [*_shown(column.cells[i]), *held[i]])
+
+
+def _said_by_others(
+    recap: Recap, column: RecapColumn, at: list[int], need: _Need
+) -> list[tuple[RecapValue, str]]:
+    """The values other items of the same kind in the column's chapter state for a need,
+    in their own text: the sister article that gives its glazing for all of them."""
+    if column.group is None:
+        return []
+    said: dict[str, tuple[RecapValue, str]] = {}
+    for other in recap.columns:
+        if other is column or other.group != column.group or other.kind is not column.kind:
+            continue
+        for i in at:
+            for v in _shown(other.cells[i]):
+                if v.field in need.fields and not v.inherited:
+                    said.setdefault(comparable(v.value), (v, _item_ref(other.title)))
+    # one line per value: "4/16/4" is said by "double vitrage 4/16/4 argon"
+    return distinct(said.values(), lambda s: s[0].value, lambda s: False)[:_SAID_AT_MOST]
+
+
+def _item_ref(title: str) -> str:
+    """An item as a question names it: its article number, else its title."""
+    m = _ITEM_NUMBER.match(title)
+    return m.group(1) if m else title
+
+
 def offered_on(recap: Recap, column: int, line: RecapValue) -> list[str]:
     """The items whose copy of a line to check it stands for: none for an item's own line."""
     if recap.columns[column].title == GENERAL_COLUMN:
@@ -849,18 +972,8 @@ def recap_to_xlsx(recap: Recap) -> bytes:
     ws["A1"].font = Font(bold=True, size=13)
     offered = _offered(recap)
     asked = questions(recap)
-    ws.append(
-        [
-            "↑ read in a general clause of the item's chapter, not under the item itself"
-            + (" · lines of rules often wrong are on the To check sheet" if offered else "")
-            + (
-                " · classes or colours an item shows two of are on the Questions sheet"
-                if asked
-                else ""
-            )
-            + _unknown_note(recap.unknown_numbers)
-        ]
-    )
+    found = gaps(recap)
+    ws.append([_note(recap, offered=bool(offered), asked=bool(asked), found=bool(found))])
     ws["A2"].font = Font(italic=True, color="666666")
     for head in _head_rows(recap):
         ws.append(head)
@@ -899,6 +1012,9 @@ def recap_to_xlsx(recap: Recap) -> bytes:
     if asked:
         _questions(wb.create_sheet("Questions", 2 if offered else 1), asked)
         _header(wb["Questions"], head_font, head_fill, {"A": 28, "B": 50, "C": 12, "D": 70})
+    if found:
+        _empty_cells(wb.create_sheet("Empty cells", 1 + bool(offered) + bool(asked)), found)
+        _header(wb["Empty cells"], head_font, head_fill, {"A": 28, "B": 60, "C": 70, "D": 70})
     _not_on_an_item(wb.create_sheet("Not on an item"), recap)
     _header(wb["Not on an item"], head_font, head_fill, {"B": 36, "C": 24, "D": 40, "F": 90})
 
@@ -909,6 +1025,21 @@ def recap_to_xlsx(recap: Recap) -> bytes:
     buffer = io.BytesIO()
     wb.save(buffer)
     return buffer.getvalue()
+
+
+def _note(recap: Recap, *, offered: bool, asked: bool, found: bool) -> str:
+    """The line under the recap's title: what its marks mean and where the rest is."""
+    return (
+        "↑ read in a general clause of the item's chapter, not under the item itself"
+        + (" · lines of rules often wrong are on the To check sheet" if offered else "")
+        + (" · classes or colours an item shows two of are on the Questions sheet" if asked else "")
+        + (
+            " · cells an item needs that nothing read fills are on the Empty cells sheet"
+            if found
+            else ""
+        )
+        + _unknown_note(recap.unknown_numbers)
+    )
 
 
 def _unknown_note(lines: int) -> str:
@@ -999,6 +1130,22 @@ def _questions(ws: object, asked: list[RecapQuestion]) -> None:
             for v in q.values
         )
         ws.append([_safe(q.row), _safe(q.text), pages, _safe(on), _safe(sources)])
+
+
+def _empty_cells(ws: object, found: list[RecapGap]) -> None:
+    """The cells an item needs that nothing read fills, with what the other items of its
+    chapter say for them: read the article again, then ask."""
+    from openpyxl.worksheet.worksheet import Worksheet  # noqa: PLC0415
+
+    assert isinstance(ws, Worksheet)
+    ws.append(["Row", "Question", "Items", "Sources"])
+    for gap in found:
+        on = f"{len(gap.items)}: " + "; ".join(gap.items)
+        sources = "\n".join(
+            f"{who}: {v.value}{f' (p. {v.page})' if v.page is not None else ''}: {v.quote}"
+            for who, v in zip(gap.said_by, gap.said, strict=True)
+        )
+        ws.append([_safe(gap.row), _safe(gap.text), _safe(on), _safe(sources)])
 
 
 def _not_on_an_item(ws: object, recap: Recap) -> None:

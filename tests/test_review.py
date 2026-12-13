@@ -306,6 +306,28 @@ def test_a_clause_items_inherit_from_their_heading_is_taken_on_all_of_them() -> 
         assert _lines(back.recap, column, row) == []
 
 
+def test_an_empty_cell_is_asked_until_the_estimator_fills_it() -> None:
+    from .test_recap import _sisters_recap
+
+    recap = _sisters_recap()
+    office, toilets = "5.2.1 Fenêtres des bureaux", "5.2.2 Fenêtres des sanitaires"
+    workshop = "5.2.3 Fenêtres de l'atelier"
+    row = "Glazing composition"
+    glazing = _change(toilets, row, F.GLAZING_COMPOSITION, "add", new_value="4/16/4")
+    (gap,) = review_recap(recap, [glazing]).gaps
+    assert (gap.items, gap.text) == (
+        [workshop],
+        "Which glazing? None was read for it; 5.2.1 has double vitrage 4/16/4 argon.",
+    )
+    # a line removed leaves its cell empty: which value holds is asked
+    uw = _change(office, "Uw (window)", F.UW, "remove", "Uw ≤ 1,3 W/m2.K")
+    asked = {g.needed: g for g in review_recap(recap, [glazing, uw]).gaps}
+    assert (asked["Uw"].items, asked["Uw"].text) == (
+        [office],
+        "Which Uw? None was read for it; 5.2.2 has Uw ≤ 1,3 W/m2.K; 5.2.3 has Uw ≤ 1,4 W/m2.K.",
+    )
+
+
 def test_an_item_given_two_classes_shows_neither_and_asks_until_one_is_taken() -> None:
     cctp = (
         "# 5 Menuiseries extérieures\n\n## 5.1 Dispositions communes\n\n"

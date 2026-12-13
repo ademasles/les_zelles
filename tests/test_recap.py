@@ -23,6 +23,7 @@ from zelles.recap import (
     RecapTemplate,
     RecapValue,
     draft_recap,
+    gaps,
     offered_once,
     questions,
     recap_to_xlsx,
@@ -127,7 +128,7 @@ def test_the_workbook_shows_values_with_their_page() -> None:
     book, name = _book()
     data = recap_to_xlsx(draft_recap(book, filename=name))
     wb = load_workbook(io.BytesIO(data))
-    assert wb.sheetnames == ["Recap", "Sources", "Not on an item"]
+    assert wb.sheetnames == ["Recap", "Empty cells", "Sources", "Not on an item"]
     form = wb["Recap"]
     assert [form.cell(3, c).value for c in range(2, 5)] == [
         "General clauses",
@@ -339,7 +340,7 @@ def test_lines_of_rules_often_wrong_are_offered_to_check_not_shown() -> None:
     assert "serrure" in door.to_check[hardware][0].quote
 
     wb = load_workbook(io.BytesIO(recap_to_xlsx(recap)))
-    assert wb.sheetnames == ["Recap", "To check", "Sources", "Not on an item"]
+    assert wb.sheetnames == ["Recap", "To check", "Empty cells", "Sources", "Not on an item"]
     assert "To check sheet" in wb["Recap"]["A2"].value
     offered = list(wb["To check"].iter_rows(min_row=2, values_only=True))
     assert [(r[0], r[1], r[2], r[6]) for r in offered] == [
@@ -611,6 +612,44 @@ def test_only_values_that_compete_on_an_item_raise_a_question() -> None:
         ("Colour", "RAL 3004 or RAL 6005?", ["3 Porte"]),
         ("Colour", "RAL 8004 or RAL 8003 (occultants)?", ["5 Baies du séjour"]),
     ]
+
+
+SISTERS = (
+    "# 5 Menuiseries extérieures\n\n"
+    "## 5.1 Généralités\n\nLes menuiseries seront en aluminium laqué RAL 7016.\n\n"
+    "## 5.2 Fenêtres\n\n"
+    "### 5.2.1 Fenêtres des bureaux\n\n"
+    "Fenêtres oscillo-battantes, double vitrage 4/16/4 argon, Uw ≤ 1,3 W/m².K.\n\n"
+    "### 5.2.2 Fenêtres des sanitaires\n\nFenêtres à soufflet, Uw ≤ 1,3 W/m².K.\n\n"
+    "### 5.2.3 Fenêtres de l'atelier\n\nFenêtres fixes, Uw ≤ 1,4 W/m².K.\n\n"
+    "## 5.3 Porte de service\n\nPorte pleine.\n"
+)
+
+
+def _sisters_recap() -> Recap:
+    document, _ = parse_document(SISTERS.encode(), "cctp.md")
+    chunks = chunk_document(document)
+    sheet = SpecSheet(
+        document_id="d", filename="cctp.md", model="rules", requirements=extract_with_rules(chunks)
+    )
+    return draft_recap(build_items(sheet, chunks), filename=sheet.filename)
+
+
+def test_a_cell_an_item_needs_that_nothing_fills_is_asked_with_what_its_sisters_say() -> None:
+    recap = _sisters_recap()
+    # the windows need a glazing; the door takes the chapter's material and colour
+    (gap,) = gaps(recap)
+    assert (gap.row, gap.text, gap.items) == (
+        "Glazing composition",
+        "Which glazing? None was read for them; 5.2.1 has double vitrage 4/16/4 argon.",
+        ["5.2.2 Fenêtres des sanitaires", "5.2.3 Fenêtres de l'atelier"],
+    )
+    workbook = load_workbook(io.BytesIO(recap_to_xlsx(recap)))
+    assert "Empty cells sheet" in workbook["Recap"]["A2"].value
+    row, question, items, sources = (c.value for c in workbook["Empty cells"][2])
+    assert (row, question) == (gap.row, gap.text)
+    assert items == "2: 5.2.2 Fenêtres des sanitaires; 5.2.3 Fenêtres de l'atelier"
+    assert sources.startswith("5.2.1: double vitrage 4/16/4 argon: Fenêtres oscillo-battantes")
 
 
 def _blinds_recap(template: RecapTemplate = DEFAULT_TEMPLATE) -> object:

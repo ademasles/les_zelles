@@ -32,8 +32,10 @@ from zelles.recap import (
     GENERAL_COLUMN,
     Recap,
     RecapColumn,
+    RecapGap,
     RecapQuestion,
     RecapValue,
+    gaps,
     offered_once,
     questions,
     same_clause,
@@ -101,6 +103,10 @@ class ReviewedRecap(BaseModel):
     questions: list[RecapQuestion] = Field(
         default_factory=list,
         description="Classes an item still shows two of after the review: which holds?",
+    )
+    gaps: list[RecapGap] = Field(
+        default_factory=list,
+        description="Cells an item needs that are still empty after the review: which value?",
     )
 
 
@@ -340,6 +346,7 @@ def review_recap(recap: Recap, changes: Sequence[ReviewAction]) -> ReviewedRecap
         minutes=minutes,
         unmatched=unmatched,
         questions=questions(reviewed),
+        gaps=gaps(reviewed),
     )
 
 
