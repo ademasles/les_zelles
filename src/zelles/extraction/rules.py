@@ -68,6 +68,24 @@ def _material(match: re.Match[str]) -> str:
     )
 
 
+# The head of a list of European numbers, up to a bare number that continues it.
+_EN_LIST_HEAD = re.compile(
+    r"\b((?:NF\s?)?EN)\s?\d{3,5}(?:-\d+)*(?:\s*(?:,|/|et|&)\s*(?:EN\s?)?\d{3,5}(?:-\d+)*)*"
+    r"\s*(?:,|/|et|&)\s*$"
+)
+
+
+def _continued_code(match: re.Match[str]) -> str:
+    """A bare number in a list of standards takes the prefix the list's first code has.
+
+    "NF EN 12207, 12208" gives "NF EN 12208", as the annotation guide repeats a
+    list's prefix; "EN 12207, 12208" gives "EN 12208".
+    """
+    head = _EN_LIST_HEAD.search(match.string, max(0, match.start() - _BEFORE), match.start())
+    prefix = "NF EN" if head and head.group(1).startswith("NF") else "EN"
+    return f"{prefix} {match.group(0)}"
+
+
 NUM = r"(\d+(?:[.,]\d+)?)"
 CMP = r"(?:\s*(?:[:=]|≤|≥|<\s*/?\s*=|>\s*/?\s*=|<|>|inférieur(?:e)?\s+(?:ou\s+égal\s+)?à|supérieur(?:e)?\s+(?:ou\s+égal\s+)?à|de|d'au plus|d'au moins|maxi(?:mum)?|mini(?:mum)?)\s*)*"
 U_UNIT = r"(?:\s*W\s*/\s*\(?\s*m\s*2\s*[.·]?\s*K\s*\)?)?"
@@ -868,7 +886,7 @@ RULES: list[Rule] = [
             r"\bEN\s?\d{3,5}(?:-\d+)*(?:\s*(?:,|/|et|&)\s*(?:EN\s?)?\d{3,5}(?:-\d+)*)*"
             r"\s*(?:,|/|et|&)\s*$"
         ),
-        normalize=lambda m: f"EN {m.group(0)}",
+        normalize=_continued_code,
         in_heading=True,
     ),
     Rule(  # AFNOR without the NF prefix: "XP P 20-650", "FD P 20-201", "D.T.U. P 06.011"
