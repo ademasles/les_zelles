@@ -1061,3 +1061,29 @@ def test_no_opening_type_from_a_tilting_handle_or_a_sliding_bracket() -> None:
         "Poignée basculante sur les ouvrants.\n\nAttaches coulissantes pour la dilatation."
     )
     assert not _values(reqs, F.OPENING_TYPE), _values(reqs, F.OPENING_TYPE)
+
+
+@pytest.mark.parametrize(
+    ("sentence", "heading", "want"),
+    [
+        (
+            "Vitrage feuilleté sur les 2 faces en rez-de-chaussée.",
+            None,
+            "feuilleté sur les 2 faces",
+        ),
+        ("Vitrage feuilleté aux deux faces pour les portes.", None, "feuilleté aux deux faces"),
+        ("Double vitrage avec 1 face feuilletée côté rue.", None, "1 face feuilletée"),
+        ("Double vitrage 2 faces feuilletées.", None, "2 faces feuilletées"),
+        ("VITRAGE FEUILLETE DE SECURITE EN ALLEGE.", None, "VITRAGE FEUILLETE DE SECURITE"),
+        ("Porte vitrée avec vitrage STADIP 44.2 en partie basse.", None, "STADIP 44.2"),
+        ("Vitrage feuilleté 44/2 en allège.", None, "44/2"),
+        ("Allèges : 66.2 ; portes : 44.2.", "4.2 Vitrages de sécurité", "66.2"),
+        ("Classement 1(B)1 selon la norme NF EN 12600.", None, "1B1"),
+    ],
+)
+def test_laminated_glass_by_faces_make_up_and_class(
+    sentence: str, heading: str | None, want: str
+) -> None:
+    reqs = _extract(sentence, heading=heading) if heading else _extract(sentence)
+    found = _values(reqs, F.SAFETY_GLAZING)
+    assert any(want in v for v in found), found
