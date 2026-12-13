@@ -1327,6 +1327,12 @@ def test_the_colour_of_the_hardware_is_not_the_frame_s(text: str) -> None:
     assert _values(_extract("Les menuiseries seront de teinte blanche."), F.COLOR)
 
 
+def test_a_paint_s_colour_is_the_frame_s() -> None:
+    painted = _extract("Les châssis recevront deux couches de peinture blanche satinée.")
+    assert _values(painted, F.COLOR) == {"peinture blanche"}
+    assert not _values(_extract("Peinture noire des paumelles."), F.COLOR)
+
+
 def test_a_parts_material_is_not_the_frames_nor_the_finish() -> None:
     text = "Porte du bureau : ferme-porte à bras en aluminium, seuil en aluminium anodisé."
     assert not _values(_extract(text), F.FRAME_MATERIAL)
