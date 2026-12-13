@@ -520,3 +520,30 @@ def test_a_door_with_no_rating_of_its_own_is_offered_the_classes_to_check() -> N
     ]
     rated = next(c for c in recap.columns if c.title == "6.3 Porte P8 du local technique")
     assert [v.value for cell in rated.cells for v in cell if v.field == F.FIRE_RATING] == ["EI 120"]
+
+
+@pytest.mark.parametrize(
+    ("short", "long", "kept"),
+    [
+        (  # the same rails, the long line naming what they are for
+            "coulisses en aluminium laqué 45 microns",
+            "coulisses pour volets roulants en aluminium laqué 45 microns, profondeur 30 mm",
+            1,
+        ),
+        ("tablier à lames double paroi", "tablier à lames double paroi, en aluminium", 1),
+        # a few words put in may change the product, unless the bulk is said in one run
+        (
+            "volet roulant en aluminium motorisé",
+            "volet roulant en PVC, coulisses aluminium motorisé",
+            2,
+        ),
+        ("Uw ≤ 1,3 W/m².K", "Uw ≤ 1,4 W/m².K et Ug ≤ 1,3 W/m².K", 2),
+    ],
+)
+def test_a_long_value_said_with_a_few_words_put_in_is_left_out(
+    short: str, long: str, kept: int
+) -> None:
+    from zelles.recap import _distinct
+
+    lines = _distinct([RecapValue(value=short, page=2), RecapValue(value=long, page=3)])
+    assert len(lines) == kept and lines[0].value == long

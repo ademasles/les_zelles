@@ -269,8 +269,36 @@ def _value(
 
 
 def _says(line: str, key: str) -> bool:
-    """Whether a line, folded, already says a folded value word for word."""
-    return re.search(rf"(?<!\S){re.escape(key)}(?!\S)", line) is not None
+    """Whether a line, folded, already says a folded value word for word, or nearly: a
+    long value with a few words put in, the bulk of it said in one run ("coulisses en
+    aluminium laqué 45 microns" in "coulisses pour volets roulants en aluminium laqué 45
+    microns, profondeur 30 mm")."""
+    return re.search(rf"(?<!\S){re.escape(key)}(?!\S)", line) is not None or _nearly(line, key)
+
+
+def _nearly(line: str, key: str) -> bool:
+    want, said = _words(key), _words(line)
+    if len(want) < _LONG_VALUE:
+        return False
+    run = max(4, -(-2 * len(want) // 3))  # the run said as one: two thirds of the words
+    for cut in range(1, len(want)):
+        head, tail = want[:cut], want[cut:]
+        if max(len(head), len(tail)) < run:
+            continue
+        for at in range(len(said) - len(head) + 1):
+            if said[at : at + len(head)] != head:
+                continue
+            end = at + len(head)
+            if any(said[end + gap : end + gap + len(tail)] == tail for gap in range(5)):
+                return True
+    return False
+
+
+_LONG_VALUE = 5  # words; a shorter value ("Uw ≤ 1,3 W/m².K") must be said word for word
+
+
+def _words(text: str) -> list[str]:
+    return [w for w in (w.strip(",;:()") for w in text.split()) if w]
 
 
 def distinct[T](
