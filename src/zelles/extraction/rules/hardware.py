@@ -19,14 +19,20 @@ from zelles.extraction.rules.base import (
 # ends where a second part or another clause starts ("… avec poignée", "… et permettant",
 # "… ou équivalent", "… suivant tableau"). A component of the part itself ("… avec bras
 # à compas", "… avec son coffre de serrure") or another material ("en inox ou laiton")
-# goes on.
+# goes on. A note in brackets is read whole; a closing bracket alone ends the part.
 _COMPONENT = r"(?:bras|barres?|coffres?\s+de\s+serrure|renvois?\s+d['’]angles?)"
 _OTHER_MATERIAL = (
     r"(?:en\s+)?(?:acier|alu(?:minium)?|inox(?:ydable)?|laiton|zamak|bronze|fonte|polyamide)"
 )
 _HW = (
     rf"(?:(?!\s+(?:avec(?!\s+{_COMPONENT}\b)|ou(?!\s+{_OTHER_MATERIAL}\b)|et|pour|suivant|selon|"
-    r"compris)\b)[^.;,\n])"
+    r"compris)\b)(?:[^.;,\n()]|\([^.;,\n()]{0,30}\)))"
+)
+# A part named as missing is no requirement: "vantail non muni de poignée", "sans serrure".
+_ABSENT = re.compile(
+    r"(?:\bnon\s+munie?s?|\bdépourvue?s?|\bdémunie?s?)\s+(?:de|d['’])\s*(?:une?\s+|la\s+|les\s+)?$"
+    r"|\bsans\s+(?:une?\s+|la\s+|les\s+)?$",
+    _I,
 )
 # A part name that starts a word, also as a list item ("-serrure"), but not the end of a
 # compound ("demi-cylindre").
@@ -98,6 +104,7 @@ RULES: list[Rule] = [
             _I,
         ),
         0.6,
+        before_excludes=_ABSENT,
     ),
     Rule(  # further hardware named in a fitting list
         F.HARDWARE,
@@ -105,12 +112,14 @@ RULES: list[Rule] = [
         0.6,
         # a part the contractor must not supply is no requirement ("pas d'option serrures");
         # a stop on a shutter's slat is a shutter part ("lame finale … butée d'arrêt");
-        # the locks of toilet doors belong to interior doors
+        # the locks of toilet doors belong to interior doors, and a blind's arms to the blind
         excludes=re.compile(
             r"\bvolets?\s+roulants?\b|\bpas\s+d'option|\bhors\s+lot\b|options?\s+(?:sont\s+)?disponibles"
-            r"|\btabliers?\b|\blames?\s+finales?\b|\bWC\b|water-?\s?closets?|bec[- ]de[- ]cane",
+            r"|\btabliers?\b|\blames?\s+finales?\b|\bWC\b|water-?\s?closets?|bec[- ]de[- ]cane"
+            r"|\bstores?\b|\bbannes?\b",
             _I,
         ),
+        before_excludes=_ABSENT,
     ),
     Rule(
         F.HARDWARE,
@@ -127,6 +136,8 @@ RULES: list[Rule] = [
             _I,
         ),
         0.6,
+        # the screws of a roof or of cladding are not the joinery's
+        excludes=re.compile(r"charpente|couverture|toiture|bardage|crochets?", _I),
     ),
     Rule(
         F.ACCESSIBILITY,

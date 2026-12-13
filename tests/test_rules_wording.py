@@ -1094,3 +1094,31 @@ def test_glazing_bars_between_the_panes_are_no_spacer() -> None:
     assert not _values(reqs, F.SPACER), _values(reqs, F.SPACER)
     reqs = _extract("Double vitrage à intercalaire warm-edge noir.")
     assert _values(reqs, F.SPACER)
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "Porte de service sans serrure, fermée par l'intérieur.",
+        "Toile tendue sur bras articulés pour les stores bannes.",
+        "Crochets de sécurité fixés à la charpente par vis inox.",
+    ],
+)
+def test_no_hardware_named_as_missing_or_on_a_blind_or_a_roof(sentence: str) -> None:
+    reqs = _extract(sentence)
+    assert not _values(reqs, F.HARDWARE), _values(reqs, F.HARDWARE)
+
+
+def test_a_handle_named_as_missing_is_no_handle() -> None:
+    reqs = _extract("Verrou haut. Vantail de service non muni de poignée côté couloir.")
+    assert not any(v.lower().startswith("poign") for v in _values(reqs, F.HARDWARE))
+
+
+def test_a_part_ends_at_a_closing_bracket_and_keeps_a_note_in_brackets() -> None:
+    reqs = _extract(
+        "Fermeture par crémone (2 points) et serrure à larder.\n\n"
+        "Équipement des portes (poignées longues) et tirants."
+    )
+    found = _values(reqs, F.HARDWARE)
+    assert "crémone (2 points)" in found, found
+    assert "poignées longues" in found, found
