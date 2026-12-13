@@ -304,3 +304,38 @@ def test_a_clause_items_inherit_from_their_heading_is_taken_on_all_of_them() -> 
     assert (back.counts.taken, back.counts.to_check) == (0, 1)
     for column in (f1, f2):
         assert _lines(back.recap, column, row) == []
+
+
+def test_an_item_showing_two_classes_raises_a_question_until_one_is_removed() -> None:
+    cctp = (
+        "# 5 Menuiseries extérieures\n\n## 5.1 Dispositions communes\n\n"
+        "Ensemble léger\n\nLes châssis qui suivent ont une ossature en profilés aluminium.\n\n"
+        "Ensemble lourd\n\nLes châssis qui suivent ont une ossature en profilés acier.\n\n"
+        "## 5.2 Châssis type 1\n\nChâssis fixe vitré.\n\n"
+        "## 5.3 Châssis type 2\n\nChâssis ouvrant à la française.\n\n"
+        "## 5.4 Porte d'accès\n\nPorte vitrée en acier.\n"
+    )
+    document, _ = parse_document(cctp.encode(), "cctp.md")
+    chunks = chunk_document(document)
+    sheet = SpecSheet(
+        document_id="d", filename="cctp.md", model="rules", requirements=extract_with_rules(chunks)
+    )
+    recap = draft_recap(build_items(sheet, chunks), filename=sheet.filename)
+    one, two = "5.2 Châssis type 1", "5.3 Châssis type 2"
+    # one question for the items that show the same two, none for the door's own steel
+    (asked,) = review_recap(recap, []).questions
+    assert (asked.row, asked.text, asked.items) == (
+        "Frame material",
+        "Aluminium or Acier?",
+        [one, two],
+    )
+    workbook = load_workbook(io.BytesIO(recap_to_xlsx(recap)))
+    assert [c.value for c in workbook["Questions"][2]] == [
+        "Frame material", "Aluminium or Acier?", None, f"2: {one}; {two}"
+    ]  # fmt: skip
+    # the estimator settles it on one item: the other is still asked about
+    settled = review_recap(
+        recap, [_change(one, "Frame material", F.FRAME_MATERIAL, "remove", "Acier")]
+    )
+    assert [q.items for q in settled.questions] == [[two]]
+    assert "Questions" in load_workbook(io.BytesIO(recap_to_xlsx(settled.recap))).sheetnames

@@ -32,8 +32,10 @@ from zelles.recap import (
     GENERAL_COLUMN,
     Recap,
     RecapColumn,
+    RecapQuestion,
     RecapValue,
     offered_once,
+    questions,
     same_clause,
 )
 from zelles.retrieval.text import comparable
@@ -95,6 +97,10 @@ class ReviewedRecap(BaseModel):
     )
     unmatched: int = Field(
         default=0, description="Changes to lines the current draft no longer shows."
+    )
+    questions: list[RecapQuestion] = Field(
+        default_factory=list,
+        description="Classes an item still shows two of after the review: which holds?",
     )
 
 
@@ -333,6 +339,7 @@ def review_recap(recap: Recap, changes: Sequence[ReviewAction]) -> ReviewedRecap
         counts=counts,
         minutes=minutes,
         unmatched=unmatched,
+        questions=questions(reviewed),
     )
 
 

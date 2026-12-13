@@ -225,6 +225,7 @@ function renderRecap() {
   $("recap-counts").innerHTML = `<b>${pct(counts.pasteable)}</b> of the ${counts.drafted} drafted lines kept as they are`
     + ` · ${counts.edited} corrected · ${counts.removed} removed · ${counts.added} added${check}${time}`
     + (unmatched ? ` · ${unmatched} earlier changes name lines the draft no longer shows` : "");
+  $("recap-questions").innerHTML = questionList(reviewed.questions || []);
   const cols = recap.columns;
   const offered = checkLines(cols);
   let r = 0;
@@ -251,6 +252,15 @@ function renderRecap() {
 }
 
 function recapRows() { return reviewed.recap.template.sections.flatMap((s) => s.rows); }
+
+// the classes an item still shows two of, each a question to ask before pricing
+function questionList(asked) {
+  if (!asked.length) return "";
+  const items = (q) => `${q.items.length} item${q.items.length > 1 ? "s" : ""}: ${q.items.join("; ")}`;
+  return `<details class="questions" open><summary><b>${asked.length} question${asked.length > 1 ? "s" : ""} to ask</b>
+    <span class="muted">· an item shows two classes where it takes one</span></summary><ul>${asked.map((q) => `
+    <li>${esc(q.row)}: ${esc(q.text)} <span class="muted">· ${esc(items(q))}</span></li>`).join("")}</ul></details>`;
+}
 
 // the sizes the CCTP gives an item, in mm, each checked against the item's DPGF lines
 function sizeLines(col, c) {

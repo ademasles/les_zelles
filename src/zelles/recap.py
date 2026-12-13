@@ -18,7 +18,7 @@ from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, computed_field, model_validator
 
 from zelles.domain.documents import Chunk
 from zelles.domain.dpgf import DpgfLine, check_sizes, link_lines
@@ -582,6 +582,58 @@ def offered_once(recap: Recap) -> list[tuple[int, int, RecapValue]]:
     return once
 
 
+# The classes an item takes one of: two shown on one item leave a choice the tender should
+# have made, a question to ask before pricing.
+_ONE_VALUE = (
+    SpecField.FRAME_MATERIAL,
+    SpecField.AEV,
+    SpecField.FIRE_RATING,
+    SpecField.SECURITY_CLASS,
+)
+
+
+class RecapQuestion(BaseModel):
+    """Classes the tender gives the same items where each item takes one: which holds?"""
+
+    row: str = Field(description="The recap row the values are in.")
+    field: SpecField
+    values: list[RecapValue] = Field(description="The values, as the first item shows them.")
+    items: list[str] = Field(description="The items that show these values, in recap order.")
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def text(self) -> str:
+        """The question: "Aluminium or Acier?", each value with what its line says it is for."""
+        said = [f"{v.value} ({v.label})" if v.label else v.value for v in self.values]
+        return f"{', '.join(said[:-1])} or {said[-1]}?"
+
+
+def questions(recap: Recap) -> list[RecapQuestion]:
+    """The classes an item shows two or more of, one question per row and set of values,
+    with the items that show them: "Aluminium or Acier?" for ten window types that two
+    general articles each claim. Lines the estimator removed are not asked about."""
+    rows = recap.template.rows()
+    asked: dict[tuple[str, SpecField, tuple[str, ...]], RecapQuestion] = {}
+    for column in recap.columns:
+        if column.kind is None:
+            continue
+        for row, cell in zip(rows, column.cells, strict=True):
+            for field in _ONE_VALUE:
+                firsts: dict[str, RecapValue] = {}
+                for v in _shown(cell):
+                    if v.field == field:
+                        firsts.setdefault(comparable(v.value), v)
+                if len(firsts) < 2:
+                    continue
+                key = (row.label, field, tuple(sorted(firsts)))
+                question = asked.setdefault(
+                    key,
+                    RecapQuestion(row=row.label, field=field, values=[*firsts.values()], items=[]),
+                )
+                question.items.append(column.title)
+    return list(asked.values())
+
+
 def offered_on(recap: Recap, column: int, line: RecapValue) -> list[str]:
     """The items whose copy of a line to check it stands for: none for an item's own line."""
     if recap.columns[column].title == GENERAL_COLUMN:
@@ -632,10 +684,12 @@ def recap_to_xlsx(recap: Recap) -> bytes:
     ws.append([_safe(f"Technical recap (draft) - {recap.filename}")])
     ws["A1"].font = Font(bold=True, size=13)
     offered = _offered(recap)
+    asked = questions(recap)
     ws.append(
         [
             "↑ read in a general clause of the item's chapter, not under the item itself"
             + (" · lines of rules often wrong are on the To check sheet" if offered else "")
+            + (" · classes an item shows two of are on the Questions sheet" if asked else "")
         ]
     )
     ws["A2"].font = Font(italic=True, color="666666")
@@ -683,29 +737,39 @@ def recap_to_xlsx(recap: Recap) -> bytes:
             head_fill,
             {"A": 30, "B": 28, "C": 40, "F": 90, "G": 40, "H": 50},
         )
+    if asked:
+        _questions(wb.create_sheet("Questions", 2 if offered else 1), asked)
+        _header(wb["Questions"], head_font, head_fill, {"A": 28, "B": 50, "C": 12, "D": 70})
     _not_on_an_item(wb.create_sheet("Not on an item"), recap)
     _header(wb["Not on an item"], head_font, head_fill, {"B": 36, "C": 24, "D": 40, "F": 90})
 
     if recap.has_dpgf:
-        priced = wb.create_sheet("DPGF")
-        priced.append(
-            ["Item", "Linked by", "Check", "Sheet", "Row", "Article", "Designation", "Unit",
-             "Quantity", "Marks", "Sizes"]
-        )  # fmt: skip
-        placed = [(c.title, ln) for c in recap.columns for ln in c.lines]
-        for title, ln in [*placed, *(("Not on an item", ln) for ln in recap.unlinked)]:
-            priced.append(
-                [_safe(title), ln.linked_by or "", _safe(ln.doubt or ""), _safe(ln.sheet), ln.row,
-                 ln.number,
-                 _safe(ln.designation),
-                 "PM" if ln.for_memory else _safe(ln.unit or ""), ln.quantity,
-                 ", ".join(ln.marks), ", ".join(ln.dimensions)]
-            )  # fmt: skip
-        _header(priced, head_font, head_fill, {"A": 30, "C": 36, "G": 70})
+        _dpgf(wb.create_sheet("DPGF"), recap)
+        _header(wb["DPGF"], head_font, head_fill, {"A": 30, "C": 36, "G": 70})
 
     buffer = io.BytesIO()
     wb.save(buffer)
     return buffer.getvalue()
+
+
+def _dpgf(ws: object, recap: Recap) -> None:
+    """Every DPGF line, with the item it prices and how it was linked to it."""
+    from openpyxl.worksheet.worksheet import Worksheet  # noqa: PLC0415
+
+    assert isinstance(ws, Worksheet)
+    ws.append(
+        ["Item", "Linked by", "Check", "Sheet", "Row", "Article", "Designation", "Unit",
+         "Quantity", "Marks", "Sizes"]
+    )  # fmt: skip
+    placed = [(c.title, ln) for c in recap.columns for ln in c.lines]
+    for title, ln in [*placed, *(("Not on an item", ln) for ln in recap.unlinked)]:
+        ws.append(
+            [_safe(title), ln.linked_by or "", _safe(ln.doubt or ""), _safe(ln.sheet), ln.row,
+             ln.number,
+             _safe(ln.designation),
+             "PM" if ln.for_memory else _safe(ln.unit or ""), ln.quantity,
+             ", ".join(ln.marks), ", ".join(ln.dimensions)]
+        )  # fmt: skip
 
 
 def _to_check(ws: object, offered: list[tuple[str, str, RecapValue, list[str]]]) -> None:
@@ -752,6 +816,18 @@ def _sources(ws: object, recap: Recap) -> None:
                     [_safe(column.title), _safe(row.label), _safe(v.value), v.page,
                      "yes" if v.inherited else "", _safe(v.quote), _safe(_review_note(v))]
                 )  # fmt: skip
+
+
+def _questions(ws: object, asked: list[RecapQuestion]) -> None:
+    """The questions to ask before pricing: which of the classes shown holds, and where."""
+    from openpyxl.worksheet.worksheet import Worksheet  # noqa: PLC0415
+
+    assert isinstance(ws, Worksheet)
+    ws.append(["Row", "Question", "Pages", "Items"])
+    for q in asked:
+        pages = ", ".join(dict.fromkeys(f"p. {v.page}" for v in q.values if v.page is not None))
+        on = f"{len(q.items)}: " + "; ".join(q.items)
+        ws.append([_safe(q.row), _safe(q.text), pages, _safe(on)])
 
 
 def _not_on_an_item(ws: object, recap: Recap) -> None:
