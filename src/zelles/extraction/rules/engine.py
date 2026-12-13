@@ -370,7 +370,10 @@ def extract_with_rules(chunks: list[Chunk]) -> list[Requirement]:
                         continue
                 _drop_nested(spans, found, (rule.field, start, end), chunk.id)
                 spans.append((rule.field, start, end, key, once))
-                found.setdefault(key, req)
+                first = found.setdefault(key, req)
+                quoted = [first.citation.quote if first.citation else "", *first.also_quoted]
+                if sentence not in quoted:  # "- Portes : A*3 E*7B V*A3" said again
+                    first.also_quoted.append(sentence)
     return _drop_repeated_standards(_drop_bare_parts(list(found.values())))
 
 

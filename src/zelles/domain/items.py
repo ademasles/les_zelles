@@ -22,7 +22,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from zelles.domain.documents import Chunk, is_price_head
-from zelles.domain.qualifiers import kinds_named, label_kinds
+from zelles.domain.qualifiers import kinds_named, line_kinds, names_fire
 from zelles.domain.sizes import size_matches
 from zelles.domain.spec import FIELD_CATALOG, Requirement, SpecField, SpecSheet
 from zelles.retrieval.text import comparable
@@ -1037,11 +1037,11 @@ def _inherit(
         material = _heading_material(path) or _frame_materials(text)
     gate = item.kind is ItemKind.DOOR and names_gate(item.name)
     openings = set() if item.kind is ItemKind.SHUTTER else _openings(f"{item.name}\n{text}")
-    kinds = set() if gate else _joinery_kinds(item, openings)
-    # fields whose lines name the French windows apart: there "Fenêtres" says no French window
-    french_apart = {r.field for r in general if "french_window" in label_kinds(r)[0]}
     sun = _sun_kinds(f"{item.name}\n{text}") - {"grille"}  # its own sun protection, if named
     own = item.own_fields()
+    fire = F.FIRE_RATING in own or names_fire(f"{item.name}\n{text}")
+    kinds = set() if gate else _joinery_kinds(item, openings, fire=fire)
+    named_apart = _apart(general)
     bound: list[tuple[Requirement, int]] = []
     for req in general:
         field = req.field
@@ -1061,7 +1061,7 @@ def _inherit(
             door_leaf="door" in openings,
         ):
             continue
-        if not _label_fits(req, kinds, french_apart):
+        if not _label_fits(req, kinds, named_apart.get(field, set())):
             continue  # its list line is for another kind of joinery: "- portes : Uw ≤ 1,9"
         described = _clause_openings(req, place)
         if described and openings and not described & openings:
@@ -1091,33 +1091,54 @@ def _inherit(
         into.setdefault(req.field, []).append(ItemValue(requirement=req, inherited=True))
 
 
-def _joinery_kinds(item: JoineryItem, openings: set[str]) -> set[str]:
+def _joinery_kinds(item: JoineryItem, openings: set[str], *, fire: bool) -> set[str]:
     """The kinds of joinery a list line's label can name that an item is: those its
-    heading names, else a door's, else any glazed opening's (and a door's if its text
-    has a door leaf). None for a facade or a shutter: a label binds neither."""
+    heading names, else a door's (a fire-rated one's if it has a fire rating), else any
+    glazed opening's (and a door's if its text has a door leaf). None for a facade or a
+    shutter: a label binds neither."""
     if item.kind in (ItemKind.SHUTTER, ItemKind.FACADE):
         return set()
-    if named := kinds_named(item.name):
+    named = kinds_named(item.name)
+    if item.kind is ItemKind.DOOR and fire and (not named or "door" in named):
+        return (named - {"door"}) | {"fire_door"}
+    if named:
         return named
     if item.kind is ItemKind.DOOR:
         return {"door"}
     return {"window", "french_window"} | ({"door"} if "door" in openings else set())
 
 
-def _label_fits(req: Requirement, kinds: set[str], french_apart: set[SpecField]) -> bool:
-    """Whether a value's list line can be for an item of these kinds: "- portes : …" is
-    no window's, "- hors portes : …" no door's, and "- Fenêtres : …" no French window's
-    when another line of the same field names them."""
-    named, left_out = label_kinds(req)
-    if not kinds or not (named or left_out):
-        return True
-    if left_out and kinds <= left_out:
+def _apart(general: list[Requirement]) -> dict[SpecField, set[str]]:
+    """Per field, the kinds a line names apart from their family: the French windows
+    beside the windows, the fire-rated doors beside the doors."""
+    apart: dict[SpecField, set[str]] = {}
+    for req in general:
+        for named, _ in line_kinds(req):
+            apart.setdefault(req.field, set()).update(named & {"french_window", "fire_door"})
+    return apart
+
+
+def _label_fits(req: Requirement, kinds: set[str], apart: set[str]) -> bool:
+    """Whether one of the lines that state a value can be for an item of these kinds:
+    "- portes : …" is no window's, "- hors portes : …" no door's, "- Fenêtres : …" no
+    French window's and "- Portes : …" no fire-rated door's when another line of the
+    field names them apart."""
+    lines = line_kinds(req)
+    return not kinds or not lines or any(_fits_line(n, o, kinds, apart) for n, o in lines)
+
+
+def _fits_line(named: set[str], left: set[str], kinds: set[str], apart: set[str]) -> bool:
+    out = left | ({"fire_door"} if "door" in left else set())
+    if out and kinds <= out:
         return False
     if not named:
         return True
-    if "window" in named and "french_window" not in left_out and req.field not in french_apart:
-        named |= {"french_window"}
-    return bool(named & kinds)
+    covered = set(named)
+    if "window" in named and "french_window" not in apart | left:
+        covered.add("french_window")
+    if "door" in named and "fire_door" not in apart:
+        covered.add("fire_door")
+    return bool(covered & kinds)
 
 
 def _shelters(req: Requirement, place: _Place, sun: set[str], text: str) -> bool:

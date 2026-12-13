@@ -23,7 +23,7 @@ from pydantic import BaseModel, Field, model_validator
 from zelles.domain.documents import Chunk
 from zelles.domain.dpgf import DpgfLine, check_sizes, link_lines
 from zelles.domain.items import ItemBook, ItemKind, ItemSize, JoineryItem, build_items
-from zelles.domain.qualifiers import qualifier
+from zelles.domain.qualifiers import label as label_of
 from zelles.domain.spec import FIELD_CATALOG, Category, Requirement, SpecField, SpecSheet
 from zelles.domain.topics import known_topics, topic_of
 from zelles.extraction.confidence import RuleRecord
@@ -255,7 +255,7 @@ def _value(
         page=citation.page if citation else None,
         inherited=inherited,
         quote=citation.quote if citation else "",
-        label=said.label if (said := qualifier(req)) else None,
+        label=label_of(req),
         chunk_id=citation.chunk_id if citation else None,
         check="; ".join(w for w in why if w) or None,
     )

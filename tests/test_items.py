@@ -1064,3 +1064,26 @@ def test_a_window_line_binds_the_french_windows_no_other_line_names() -> None:
         "## 7.2 Portes-fenêtres PF4\n\nPortes-fenêtres en bois.\n"
     )
     assert _shown(items["7.2 Portes-fenêtres PF4"], F.UW) == ["Uw ≤ 1,6 W/m2.K"]
+
+
+def test_a_class_several_lines_give_binds_each_kind_and_fire_doors_apart() -> None:
+    items = _items(
+        "# Lot 7 - Menuiseries\n\n"
+        "## 7.1 Dispositions communes\n\n"
+        "- Fenêtres Uw ≤ 1,5 W/m².K, classement A*4 - E*9A - V*A2\n\n"
+        "- Portes-fenêtres Uw ≤ 1,5 W/m².K, classement A*4 - E*7A - V*A2\n\n"
+        "- Portes Uw ≤ 1,5 W/m².K, classement A*4 - E*9A - V*A2\n\n"
+        "- Portes pare-flamme ou coupe-feu Uw ≤ 1,9 W/m².K, classement A*4 - E*9A - V*A2\n\n"
+        "## 7.2 Fenêtres F5\n\nFenêtres en aluminium.\n\n"
+        "## 7.3 Porte d'accès P5\n\nPorte d'accès en aluminium.\n\n"
+        "## 7.4 Porte du local technique P6\n\nPorte EI 30 en acier.\n"
+    )
+    window, door, fire_door = (
+        items["7.2 Fenêtres F5"],
+        items["7.3 Porte d'accès P5"],
+        items["7.4 Porte du local technique P6"],
+    )
+    assert _shown(window, F.UW) == _shown(door, F.UW) == ["Uw ≤ 1,5 W/m2.K"]
+    assert _shown(fire_door, F.UW) == ["Uw ≤ 1,9 W/m2.K"]
+    for item in (window, door, fire_door):
+        assert _shown(item, F.AEV) == ["A*4 E*9A V*A2"]
