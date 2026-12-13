@@ -8,7 +8,8 @@ DPGF numbers its own way, a mark the item also has ("ME02") links them, or faili
 that the words of the item's heading ("Châssis fixes" for "Châssis fixe 1200 x 2000",
 "OF 2 vtx" for "Ouvrants à la française deux vantaux") or a model its text names. A
 word fewer items name weighs more, and a composed frame takes a window's line or a
-door's.
+door's. Where the CCTP's own numbering slips, a line takes the item of its parent
+article that has its title.
 
 A number is not taken on trust: a DPGF may number its own way with figures that look
 like the CCTP's, or skip one and shift the lines after it. A line whose words say it is
@@ -38,7 +39,7 @@ from zelles.domain.items import (
     same_material,
 )
 from zelles.domain.sizes import base_size
-from zelles.retrieval.text import stem, tokenize
+from zelles.retrieval.text import fold, stem, tokenize
 
 # parts of one to three digits: "1.0016" is no article number, nor a DPGF's own "3-01"
 _ARTICLE = re.compile(r"^\s*(\d{1,3}(?:\s?[.,]\s?\d{1,3})*)(?![.,]?\d|\s?[-–/]\s?\d)")
@@ -69,7 +70,8 @@ class DpgfLine(BaseModel, frozen=True):
     marks: tuple[str, ...] = ()
     dimensions: tuple[str, ...] = Field(default=(), description="Sizes as written: '1200 x 1350'.")
     linked_by: str | None = Field(
-        default=None, description="How it was given to its item: 'number', 'mark' or 'words'."
+        default=None,
+        description="How it was given to its item: 'number', 'mark', 'title' or 'words'.",
     )
     doubt: str | None = Field(
         default=None,
@@ -123,6 +125,8 @@ def link_lines(book: ItemBook, lines: list[DpgfLine]) -> DpgfLinks:
             index = None
         if index is None:
             index, how = _by_mark(codes, line), "mark"
+        if index is None and not own_numbering and (titled := _by_title(book.items, line)):
+            index, how, doubt = titled, "title", None
         by_words = own_numbering and not doubt and not _cctp_numbered(line.number, numbers)
         if index is None and by_words:
             index, how = _by_words(book.items, named, line), "words"
@@ -457,6 +461,31 @@ def _by_number(numbers: list[str | None], number: str | None) -> int | None:
         ):
             best = (depth, index)
     return best[1] if best else None
+
+
+def _by_title(items: list[JoineryItem], line: DpgfLine) -> int | None:
+    """The one item of the line's parent article whose title the line repeats, when the
+    CCTP numbers it otherwise: "5.1.1.9 Ensemble type 9" printed as a second 5.1.1.7, or
+    numbers shifted by two. None for a line with no parent number."""
+    if line.number is None or "." not in line.number:
+        return None
+    parent = line.number.rsplit(".", 1)[0]
+    said = _title(line.designation)
+    found = [
+        index
+        for index, item in enumerate(items)
+        if (number := article_number(item.name)) is not None
+        and number.rsplit(".", 1)[0] == parent
+        and _title(re.sub(r"^\s*[\d.,]+\s*", "", item.name)) == said
+    ]
+    return found[0] if said and len(found) == 1 else None
+
+
+_SIZE = re.compile(r"\b\d{2,4}\s*[x×*]\s*\d{2,4}\b")
+
+
+def _title(text: str) -> list[str]:
+    return re.findall(r"[a-z0-9*]+", fold(_SIZE.sub(" ", text)))
 
 
 def _by_mark(codes: list[set[str]], line: DpgfLine) -> int | None:

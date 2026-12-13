@@ -660,3 +660,34 @@ def test_a_word_link_weighs_rare_words_and_reads_a_composed_frame() -> None:
         None,
         "it names one part of a composed frame",
     ]
+
+
+def test_a_line_numbered_off_by_a_slip_takes_the_item_with_its_title() -> None:
+    from zelles.domain.items import ItemBook, ItemKind, JoineryItem
+
+    book = ItemBook(
+        items=[
+            JoineryItem(name="5.1.1.7 Ensemble type 7", kind=ItemKind.WINDOW),
+            JoineryItem(name="5.1.1.8 Ensemble type 8", kind=ItemKind.WINDOW),
+            JoineryItem(name="5.1.1.7 Ensemble type 9", kind=ItemKind.WINDOW),  # a slip
+            JoineryItem(name="5.2.5 Porte provisoire", kind=ItemKind.DOOR),
+            JoineryItem(name="5.2.6 Châssis fixe", kind=ItemKind.WINDOW),
+            JoineryItem(name="5.3.1 Châssis fixe", kind=ItemKind.WINDOW),
+        ]
+    )
+
+    def line(row: int, number: str, text: str) -> DpgfLine:
+        return DpgfLine(sheet="s", row=row, number=number, designation=text)
+
+    lines = [
+        line(2, "5.1.1.7", "Ensemble type 7"),
+        line(3, "5.1.1.8", "Ensemble type 8"),
+        line(4, "5.1.1.9", "Ensemble type 9 - 1400 x 2250"),
+        line(5, "5.2.3", "PORTE PROVISOIRE"),  # the CCTP numbers it two further on
+        line(6, "5.2.1", "Vitrophanie"),  # no item has its title
+        line(7, "5.4.1", "Châssis fixe"),  # no item under 5.4 has it
+    ]
+    links = link_lines(book, lines)
+    assert [[ln.row for ln in item] for item in links.by_item] == [[2], [3], [4], [5], [], []]
+    assert [ln.linked_by for ln in links.by_item[2]] == ["title"]
+    assert [ln.row for ln in links.unlinked] == [6, 7]
