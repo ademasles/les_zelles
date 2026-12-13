@@ -37,7 +37,7 @@ from zelles.evaluation.harness import (
 )
 from zelles.extraction.confidence import rules_to_check
 from zelles.pipeline import read_chunks
-from zelles.recap import draft_recap, item_book, offered_once
+from zelles.recap import distinct, draft_recap, item_book, offered_once
 from zelles.retrieval.text import comparable
 
 ITEMS_FILE = "items.json"
@@ -141,8 +141,14 @@ def _extra_cause(group: list[Requirement], missed: list[Expected], others: list[
 
 
 def _shown(item: JoineryItem) -> Groups:
+    """The values the item's recap column shows: one a longer one says is left out there."""
     return group_predictions(
-        [v.requirement for f, vs in item.values.items() if f not in TENDER_WIDE for v in vs]
+        [
+            v.requirement
+            for f, vs in item.values.items()
+            if f not in TENDER_WIDE
+            for v in distinct(vs, lambda v: v.requirement.value, lambda v: v.inherited)
+        ]
     )
 
 
@@ -171,6 +177,8 @@ def score_items(
 
     for k, wanted in enumerate(wanted_of):
         counts.values_expected += len(wanted)
+        for exp in wanted:
+            tally(counts.expected_by_field, exp.field.value)
         if k not in pairs:
             for _ in wanted:
                 tally(counts.missed, "no_item")
@@ -179,6 +187,10 @@ def score_items(
         found = match_pairs(shown, wanted, strict=True)
         counts.values_shown += len(shown)
         counts.values_found += len(found)
+        for group in shown:
+            tally(counts.shown_by_field, group[0].field.value)
+        for e in found:
+            tally(counts.found_by_field, wanted[e].field.value)
         used = set(found.values())
         left = [group for g, group in enumerate(shown) if g not in used]
         elsewhere = [grp for i, groups in enumerate(shown_on) if i != pairs[k] for grp in groups]
