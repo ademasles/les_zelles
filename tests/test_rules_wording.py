@@ -1283,3 +1283,10 @@ def test_a_colour_left_to_the_architect_is_a_colour(text: str, colour: str) -> N
 
 def test_a_colour_left_to_the_architect_is_not_a_part_colour() -> None:
     assert not _values(_extract("Teinte des poignées au choix de l'architecte."), F.COLOR)
+
+
+def test_a_parts_material_is_not_the_frames_nor_the_finish() -> None:
+    text = "Porte du bureau : ferme-porte à bras en aluminium, seuil en aluminium anodisé."
+    assert not _values(_extract(text), F.FRAME_MATERIAL)
+    assert not _values(_extract(text), F.FINISH)
+    assert _values(_extract("Porte du bureau en aluminium anodisé."), F.FINISH)

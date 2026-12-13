@@ -35,7 +35,9 @@ _STANDARD_TITLE = re.compile(
 # that something is put on ("thermolaquage sur aluminium").
 _PART_BEFORE = re.compile(
     r"\b(?:joints?|garnitures?|cales?|mastics?|bavettes?|habillages?|tapées?|pré-?cadres?|"
-    r"fourrures?|seuils?|tablettes?|appuis?|parcloses?|capots?|quincailleries?)"
+    r"fourrures?|seuils?|tablettes?|appuis?|parcloses?|capots?|quincailleries?|"
+    r"ferme[\s-]?portes?|b[ée]quilles?|butoirs?|pivots?|cr[ée]mones?|g[âa]ches?|serrures?|"
+    r"cylindres?)"
     r"(?:\s+(?!(?:seront|sera|sont|est|réalisée?s?|exécutée?s?)\b)[\w'’-]+){0,2}?\s+(?:en\s+)?$"
     r"|\bsur\s+(?:l['’]\s*|les?\s+|la\s+|du\s+|des\s+)?$",
     _I,
@@ -269,6 +271,7 @@ RULES: list[Rule] = [
             r"|charpente|parquet|bardage",
             _I,
         ),
+        before_excludes=_PART_BEFORE,  # "seuil en aluminium anodisé" is the threshold's
     ),
     Rule(  # a varnish is a finish only when it is applied to the joinery, not a site protection
         F.FINISH,
