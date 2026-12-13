@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field, model_validator
 from zelles.domain.documents import Chunk
 from zelles.domain.dpgf import DpgfLine, link_lines
 from zelles.domain.items import ItemBook, ItemKind, ItemSize, JoineryItem, build_items
+from zelles.domain.sizes import base_size
 from zelles.domain.spec import FIELD_CATALOG, Category, Requirement, SpecField, SpecSheet
 from zelles.domain.topics import known_topics, topic_of
 from zelles.extraction.confidence import RuleRecord
@@ -177,8 +178,8 @@ class RecapSize(ItemSize):
 
     dpgf: bool | None = Field(
         default=None,
-        description="Whether a DPGF line of the item gives the same size: None when its"
-        " lines give no size, or there is no DPGF.",
+        description="Whether a DPGF line of the item gives the same size (a sloped bay's"
+        " width and first height): None when its lines give no size, or there is no DPGF.",
     )
 
     def line(self) -> str:
@@ -366,9 +367,9 @@ def draft_recap(
         column = _column(item.name, values, template, item.kind, held)
         column.group, column.kind, column.lines = item.group, item.kind, lines
         column.codes = list(dict.fromkeys([*item.codes, *(m for ln in lines for m in ln.marks)]))
-        given = {size for ln in lines for size in ln.dimensions}
+        given = {base_size(size) for ln in lines for size in ln.dimensions}
         column.sizes = [
-            RecapSize(**size.model_dump(), dpgf=size.size in given if given else None)
+            RecapSize(**size.model_dump(), dpgf=base_size(size.size) in given if given else None)
             for size in item.sizes
         ]
         columns.append(column)

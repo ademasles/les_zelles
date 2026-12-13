@@ -185,7 +185,10 @@ class ItemValue(BaseModel):
 class ItemSize(BaseModel, frozen=True):
     """A size the CCTP gives an item, width by height in mm, and where it says so."""
 
-    size: str = Field(description="Width x height in mm: '1200 x 1350'.")
+    size: str = Field(
+        description="Width x height in mm: '1200 x 1350'; a sloped bay's two heights:"
+        " '1100 x 2200/2550'."
+    )
     quote: str = Field(default="", description="The heading or sentence that gives it.")
     page: int | None = None
     chunk_id: str | None = None
@@ -428,7 +431,7 @@ def _sizes(heading: str, chunks: Sequence[Chunk]) -> list[ItemSize]:
             page=first.page_start if first else None,
             chunk_id=first.id if first else None,
         )
-        for size, _ in size_matches(heading)
+        for size, _, _ in size_matches(heading)
     ]
     found = named or [size for chunk in chunks for size in _text_sizes(chunk)]
     once: dict[str, ItemSize] = {}
@@ -439,7 +442,7 @@ def _sizes(heading: str, chunks: Sequence[Chunk]) -> list[ItemSize]:
 
 def _text_sizes(chunk: Chunk) -> Iterator[ItemSize]:
     """The sizes a chunk gives, each quoted by its sentence; not a profile's section."""
-    for size, match in size_matches(chunk.text):
+    for size, match, _ in size_matches(chunk.text):
         start, end = _sentence_at(chunk.text, match.start())
         if not _SECTION.search(chunk.text[start : match.start()]):
             yield ItemSize(

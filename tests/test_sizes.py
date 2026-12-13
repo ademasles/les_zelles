@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from zelles.domain.sizes import size_matches, sizes_in
+from zelles.domain.sizes import base_size, size_matches, sizes_in
 
 
 @pytest.mark.parametrize(
@@ -35,6 +35,16 @@ from zelles.domain.sizes import size_matches, sizes_in
         ("Porte (93 + 73) x 206", ["1660 x 2060"]),
         # three sides make a section or a volume
         ("Cornière 100 x 100 x 10, tube 40x40x2", []),
+        # no joinery side is 30 m long: "m" typed for "mm"
+        ("Porte 1100 x 2300 m", ["1100 x 2300"]),
+        ("Tube 40 x 40 m", []),
+        # a sloped bay's second height, not a list of heights or a second size
+        ("Châssis rampant 1,10 x 2,20/2,55 m", ["1100 x 2200/2550"]),
+        ("Fenêtre L 900 x H 1800/2100", ["900 x 1800/2100"]),
+        ("Fenêtre 1200 x 1350/1500/1800", ["1200 x 1350"]),
+        ("Fenêtres 1200 x 1350 / 800 x 1000", ["1200 x 1350", "800 x 1000"]),
+        ("Fenêtre 1200 x 1350 / 2 vantaux", ["1200 x 1350"]),
+        ("Baie 1200 x 1350/3000", ["1200 x 1350"]),  # more than twice the first height
     ],
 )
 def test_sizes_are_read_in_millimetres(text: str, sizes: list[str]) -> None:
@@ -43,6 +53,20 @@ def test_sizes_are_read_in_millimetres(text: str, sizes: list[str]) -> None:
 
 def test_a_size_keeps_the_words_that_give_it() -> None:
     text = "Ensemble vitré, dimensions 2,40 x 2,15 m environ."
-    [(size, match)] = list(size_matches(text))
+    [(size, match, unit_stated)] = list(size_matches(text))
     assert size == "2400 x 2150"
     assert text[match.start() : match.end()] == "2,40 x 2,15 m"
+    assert unit_stated
+
+
+def test_a_size_says_whether_its_words_state_a_unit() -> None:
+    text = "Portail 3000 x 1800 mm, imposte 120 x 40, porte 93 x 204 cm"
+    assert [(f.size, f.unit_stated) for f in size_matches(text)] == [
+        ("3000 x 1800", True),
+        ("1200 x 400", False),
+        ("930 x 2040", True),
+    ]
+
+
+def test_a_sloped_bay_is_compared_by_its_width_and_first_height() -> None:
+    assert base_size("1100 x 2200/2550") == base_size("1100 x 2200") == "1100 x 2200"

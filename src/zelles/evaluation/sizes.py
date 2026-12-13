@@ -2,7 +2,8 @@
 
 A case whose folder holds the tender's DPGF (``dpgf.xlsx``) is scored on sizes too:
 the DPGF lines are linked to the item book as the recap links them, and each size the
-CCTP gives an item counts as agreed when a DPGF line of that item gives the same.
+CCTP gives an item counts as agreed when a DPGF line of that item gives the same (a
+sloped bay's width and first height).
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ from pathlib import Path
 
 from zelles.domain.documents import Chunk
 from zelles.domain.dpgf import link_lines
+from zelles.domain.sizes import base_size
 from zelles.domain.spec import SpecSheet
 from zelles.evaluation.harness import SizeCounts
 from zelles.ingest.dpgf import read_dpgf
@@ -31,8 +33,8 @@ def case_sizes(dpgf: Path, sheet: SpecSheet, chunks: Sequence[Chunk]) -> SizeCou
     links = link_lines(book, read_dpgf(dpgf.read_bytes(), dpgf.name))
     counts = SizeCounts(items=len(book.items))
     for item, lines in zip(book.items, links.by_item, strict=True):
-        sizes = [s.size for s in item.sizes]
-        given = {size for line in lines for size in line.dimensions}
+        sizes = [base_size(s.size) for s in item.sizes]
+        given = {base_size(size) for line in lines for size in line.dimensions}
         counts.sized += bool(sizes)
         counts.priced += bool(given)
         if sizes and given:
