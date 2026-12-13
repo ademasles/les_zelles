@@ -160,6 +160,8 @@ _EVERYWHERE = re.compile(r"\b(?:ensemble|tou(?:te)?s|chaque|g[ée]n[ée]rale?s?)
 TENDER_WIDE = frozenset({F.STANDARDS, F.CERTIFICATIONS, F.REGULATION})
 # Classes and materials: an item's own replaces its parent's, like a measured value.
 _CLASSES = frozenset({F.FRAME_MATERIAL, F.AEV, F.ACOUSTIC, F.SECURITY_CLASS, F.FIRE_RATING})
+# Fields an item's own value replaces in full, even a parent item's.
+_OWN_ONLY = frozenset({F.OPENING_TYPE, F.FINISH})
 # What a shutter, blind or roller grille takes from the windows' general clauses: its
 # own clauses, colours and finish, and the fitting clauses that name it. Glazing, Uw,
 # acoustics or PMR clauses, and the frames' trims, sills and pre-frames, describe the
@@ -1098,14 +1100,15 @@ def _inherit(
         field = req.field
         # A parent item's description adds to its children's ("Brise-soleil orientable"
         # above "Brise-soleil des bureaux"); a measured value of the child replaces the
-        # parent's, and so does how the child says it opens: the parent's "châssis
-        # composés" names the whole set, not the door that opens "à la française".
+        # parent's, and so do how the child says it opens and how it is finished: the
+        # parent's "châssis composés" names the whole set, not the door that opens "à la
+        # française", and its stain is not the child's paint.
         from_parent = req.scope is not None and req.scope in path
         adds = (
             from_parent
             and not FIELD_CATALOG[field].numeric
             and field not in _CLASSES
-            and field is not F.OPENING_TYPE
+            and field not in _OWN_ONLY
         )
         if field in TENDER_WIDE or (field in own and not adds):
             continue

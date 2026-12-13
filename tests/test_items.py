@@ -606,6 +606,25 @@ def test_a_parent_s_opening_type_adds_nothing_to_a_child_that_says_how_it_opens(
     assert [(v.requirement.value, v.inherited) for v in frame] == [("châssis composés", True)]
 
 
+def test_a_child_s_own_finish_replaces_its_parent_s() -> None:
+    items = _items(
+        "# 4 Menuiseries extérieures\n\n"
+        "## 4.1 Façade vitrée du hall\n\n"
+        "Menuiseries en bois, finition lasurée claire.\n\n"
+        "### 4.1.1 Porte du hall\n\n"
+        "Porte vitrée en bois : application d'une couche de finition de peinture blanche.\n\n"
+        "### 4.1.2 Châssis du hall\n\n"
+        "Châssis fixes en bois.\n"
+    )
+    assert _shown(items["4.1.1 Porte du hall"], F.FINISH) == [
+        "couche de finition de peinture blanche"
+    ]
+    frame = items["4.1.2 Châssis du hall"].values[F.FINISH]
+    assert [(v.requirement.value, v.inherited) for v in frame] == [
+        ("finition lasurée claire", True)
+    ]
+
+
 def test_a_family_chapter_is_the_item_when_nothing_under_or_beside_it_names_one() -> None:
     items = _items(
         "# 2 Menuiseries PVC - Logements\n\n"
