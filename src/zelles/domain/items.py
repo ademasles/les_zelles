@@ -963,7 +963,8 @@ _PRODUCTS = {
     ),
     "sun": re.compile(
         r"\bvolets?\b|\bstores?\b|\bcoffres?\b|\btabliers?\b|brise[- ]?soleil|\bBSO\b|"
-        r"persiennes?|(?<!mur[- ])(?<!murs[- ])\brideaux?\b",
+        r"persiennes?|(?<!mur[- ])(?<!murs[- ])\brideaux?\b|\boccult(?:ants?|ations?)\b|"
+        r"protections?\s+solaires?",
         _I,
     ),
     "gate": _GATE,
