@@ -170,6 +170,8 @@ _SHORT_FORMS = (
 # "OF" and "OB" open windows: a line that names them and no door prices a window.
 _WINDOW_FORM = re.compile(r"\b(?:OF|OB)\b")
 _DOOR = re.compile(r"\bportes?\b(?![- ]fen)", re.IGNORECASE)
+# A name run on to the figures after it: "VENTALIS1000 x 1500".
+_GLUED = re.compile(r"([^\W\d_]{4,})(?=\d)")
 _LEAF_COUNT = re.compile(
     r"\b([1-4]|une?|deux|trois|quatre)\s+(?:vantaux|vantail|ventaux)\b", re.IGNORECASE
 )
@@ -271,7 +273,9 @@ def _models(item: JoineryItem) -> set[str]:
 
 
 def _spelt(text: str) -> str:
-    """A line's short forms written out and its leaves counted in words, as headings do."""
+    """A line's short forms written out, its leaves counted in words, as headings do, and
+    a name parted from the figures run on to it."""
+    text = _GLUED.sub(r"\1 ", text)
     for short, full in _SHORT_FORMS:
         text = short.sub(full, text)
     return re.sub(

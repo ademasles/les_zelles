@@ -601,3 +601,26 @@ def test_a_word_link_reads_of_as_a_window_and_takes_the_item_matching_best() -> 
     ]
     links = link_lines(book, lines)
     assert [[ln.row for ln in item] for item in links.by_item] == [[2], [], [3], [4]]
+
+
+def test_a_word_link_reads_a_model_run_on_to_its_size() -> None:
+    from zelles.domain.items import ItemBook, ItemKind, ItemValue, JoineryItem
+    from zelles.domain.spec import Citation, Requirement, SpecField
+
+    said = "Stores de chez Martin modèle VENTALIS."
+    model = Requirement(
+        field=SpecField.SHUTTERS, value="Martin", citation=Citation(chunk_id="c", quote=said)
+    )
+    book = ItemBook(
+        items=[
+            JoineryItem(name="1.0061 Fenêtres à soufflet", kind=ItemKind.WINDOW),
+            JoineryItem(
+                name="1.0062 Stores à lames orientables",
+                kind=ItemKind.SHUTTER,
+                values={SpecField.SHUTTERS: [ItemValue(requirement=model)]},
+            ),
+        ]
+    )
+    lines = [DpgfLine(sheet="s", row=2, number=None, designation="Stores VENTALIS1000 x 1500")]
+    links = link_lines(book, lines)
+    assert [[ln.row for ln in item] for item in links.by_item] == [[], [2]]
