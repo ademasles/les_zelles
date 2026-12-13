@@ -728,3 +728,38 @@ def test_a_clause_under_a_title_of_its_article_binds_that_kind_of_opening() -> N
     # an item that names no kind of opening takes every clause, as before
     assert len(_shown(unknown, F.HARDWARE)) == 4
     assert all(_shown(i, F.FRAME_MATERIAL) == ["Aluminium"] for i in items.values())
+
+
+def test_a_family_heading_is_an_item_only_when_it_leads_and_describes_joinery() -> None:
+    items = _items(
+        "# 1 Plan des menuiseries extérieures\n\n"
+        "Les menuiseries seront en aluminium.\n\n"
+        "# 2 Menuiseries bois\n\n"
+        "Les ouvrages seront conformes au NF DTU 36.5.\n\n"
+        "# 3 Chapitre B : menuiseries aluminium\n\n"
+        "Fenêtres en aluminium, ouvrant à la française.\n\n"
+        "## 3.4 Pose dans les menuiseries existantes\n\n"
+        "Double vitrage 4/16/4.\n\n"
+        "# 4 Occultations\n\n"
+        "## 4.1 Volets roulants\n\n"
+        "Volets roulants électriques.\n"
+    )
+    # a drawing's title, a chapter of clauses only and a work done in other joinery are
+    # no items
+    assert list(items) == ["3 Chapitre B : menuiseries aluminium", "4.1 Volets roulants"]
+
+
+def test_a_sun_protection_clause_naming_no_kind_takes_the_kind_named_before_it() -> None:
+    items = _items(
+        "# 5 Menuiseries extérieures\n\n"
+        "## 5.1 Façades vitrées\n\n"
+        "Les brise-soleil orientables seront motorisés, commande individuelle par inverseur.\n\n"
+        "Les fenêtres recevront des volets roulants en aluminium, manœuvre par treuil.\n\n"
+        "### 5.1.1 Ensemble type 1\n\n"
+        "Châssis oscillo-battant.\n\n"
+        "## 5.2 Brise-soleil orientables\n\n"
+        "BSO à lames de 80 mm.\n"
+    )
+    shown = _shown(items["5.1.1 Ensemble type 1"], F.SHUTTERS)
+    assert any("volets roulants" in v for v in shown)
+    assert not any("motoris" in v or "commande" in v for v in shown), shown

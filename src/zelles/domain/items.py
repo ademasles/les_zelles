@@ -74,8 +74,24 @@ _KINDS: tuple[tuple[ItemKind, re.Pattern[str]], ...] = (
     ),
 )
 # "Menuiseries aluminium" names a family, not an item: an item only when nothing under
-# it or beside it describes an item more precisely.
-_FAMILY = re.compile(r"\bmenuiseries?\b", _I)
+# it or beside it describes an item more precisely. The family word leads the heading:
+# "7.6 Intégration dans les menuiseries" or a drawing's title is about something else.
+_FAMILY = re.compile(
+    r"^\W*(?:[\d.,]+\s*[-–.)]?\s*)?(?:chapitre\s+\w{1,3}\s*[-–:.]?\s*|[A-Z]\s*[-–:.)]\s+)?"
+    r"menuiseries?\b",
+    _I,
+)
+# what a family heading's own text states when it describes joinery, not just clauses
+_DESCRIBES = frozenset(
+    {
+        F.FRAME_MATERIAL,
+        F.OPENING_TYPE,
+        F.PROFILE_SYSTEM,
+        F.GLAZING_COMPOSITION,
+        F.GLAZING_TYPE,
+        F.UW,
+    }
+)
 # Joinery the lot removes, keeps or fits inside, not new joinery of the envelope: its
 # heading names no item and its clauses bind none ("4.4 Dépose des menuiseries
 # existantes", "4.5.6 Menuiserie intérieure"), unless it replaces the old joinery.
@@ -133,7 +149,7 @@ _SHUTTER_WORDS = re.compile(
 # describes that kind as items of their own: "BSO" apart, the windows keep their
 # roller shutters.
 _SUN_KINDS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("roller", re.compile(r"volets?\s+roulants?|\benroulement\b", _I)),
+    ("roller", re.compile(r"volets?\s+roulants?", _I)),
     ("bso", re.compile(r"\bBSO\b|brise[- ]?soleil|lames?\s+orientables?|v[ée]nitiens?", _I)),
     ("blind", re.compile(r"\bstores?\b(?!\s+v[ée]nitiens?)|\btoiles?\b|\bscreens?\b", _I)),
     ("swing", re.compile(r"volets?\s+(?:battants?|pliants?|coulissants?)|persiennes?", _I)),
@@ -371,12 +387,15 @@ def _families(
     named: set[str],
     below: dict[str, set[str]],
     outline: dict[str, list[str]],
+    *,
     lots: dict[str, str | None],
+    stated: dict[str, set[SpecField]],
 ) -> set[str]:
     """Family headings that stand for an item: "2 Menuiseries PVC - Logements".
 
-    A family heading is the item when no heading under it names an item and no
-    heading beside it names one: "3.1 Menuiseries aluminium" before "3.2 Fenêtres"
+    A family heading is the item when its own text describes joinery (a material, an
+    opening, a glazing or a profile of its own), no heading under it names an item and
+    no heading beside it names one: "3.1 Menuiseries aluminium" before "3.2 Fenêtres"
     and "3.3 Portes" holds the clauses its neighbours share.
     """
     named_items = {s for s in named if not below[s] & named}
@@ -402,6 +421,7 @@ def _families(
         scope
         for scope in scopes
         if _FAMILY.search(scope)
+        and stated.get(scope, set()) & _DESCRIBES
         and not (
             _GENERAL.search(scope)
             or _ACCESSORY.search(scope)
@@ -489,7 +509,10 @@ def build_items(
     scopes = set(outline)
     named = {s for s in scopes if kind_of(s) is not None and not _OTHER_TRADE.search(s)}
     below = _below(scopes, outline, lots)
-    candidates = named | _families(scopes, named, below, outline, lots)
+    stated: dict[str, set[SpecField]] = {}  # the fields each heading's own text states
+    for req in reqs:
+        stated.setdefault(req.scope or "", set()).add(req.field)
+    candidates = named | _families(scopes, named, below, outline, lots=lots, stated=stated)
     parents = {scope for scope, under in below.items() if under & candidates}
     items: dict[str, JoineryItem] = {}
     for scope, path in outline.items():
@@ -505,7 +528,7 @@ def build_items(
     above_items = {h for scope in items for h in outline.get(scope, [])}
     bind = [*sorted_.shared, *sorted_.general]
     offer_ = [*sorted_.held_shared, *sorted_.held]
-    apart = _shutters_apart(items, texts, [*bind, *offer_])
+    apart = _shutters_apart(items, texts, [*bind, *offer_], place)
     for scope, item in items.items():
         for bound, offer in ((bind, False), (offer_, True)):
             _inherit(
@@ -892,15 +915,35 @@ def _sun_kinds(text: str) -> set[str]:
     return {kind for kind, pattern in _SUN_KINDS if pattern.search(text)}
 
 
+def _sun_kinds_of(req: Requirement, place: _Place) -> set[str]:
+    """The kinds of sun protection a clause is about: named in its value or its sentence,
+    else the kind its article names last before it ("BSO ... commande individuelle")."""
+    quote = req.citation.quote if req.citation else ""
+    if found := _sun_kinds(req.value) or _sun_kinds(quote):
+        return found
+    chunk = place.chunk(req)
+    at = chunk.text.find(quote[:60]) if chunk and quote else -1
+    if chunk is None or at < 0:
+        return set()
+    last = {
+        kind: max((m.start() for m in pattern.finditer(chunk.text, 0, at)), default=-1)
+        for kind, pattern in _SUN_KINDS
+    }
+    nearest = max(last, key=last.__getitem__)
+    return {nearest} if last[nearest] >= 0 else set()
+
+
 def _shutters_apart(
-    items: dict[str, JoineryItem], texts: dict[str, str], clauses: Sequence[Requirement]
+    items: dict[str, JoineryItem],
+    texts: dict[str, str],
+    clauses: Sequence[Requirement],
+    place: _Place,
 ) -> set[int]:
     """The sun-protection clauses that describe items of their own, by ``id``.
 
-    A clause naming a kind the shutter items cover is theirs. A clause naming no kind
-    ("commande individuelle") goes with the clauses of its article that name one, and is
-    theirs when its article names no kind the shutter items leave out. A shutter item
-    whose heading and text name no kind covers every kind.
+    A clause about a kind the shutter items cover is theirs. A clause about no kind
+    is theirs when its article names no kind the shutter items leave out. A shutter
+    item whose heading and text name no kind covers every kind.
     """
     covered: set[str] = set()
     for scope, item in items.items():
@@ -910,10 +953,7 @@ def _shutters_apart(
     if not covered:
         return set()
     shutters = [r for r in clauses if r.field == F.SHUTTERS]
-    kinds = {
-        id(r): _sun_kinds(r.value) or _sun_kinds(r.citation.quote if r.citation else "")
-        for r in shutters
-    }
+    kinds = {id(r): _sun_kinds_of(r, place) for r in shutters}
     # the articles that name a kind no shutter item covers
     left = {r.scope for r in shutters if kinds[id(r)] - covered}
     return {
