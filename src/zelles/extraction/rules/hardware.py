@@ -17,31 +17,98 @@ from zelles.extraction.rules.base import (
 # One character of a hardware part's description. The description keeps the part's
 # material, model and maker ("paumelles en acier bichromaté laqué", "… de chez Dorma") and
 # ends where a second part or another clause starts ("… avec poignée", "… et permettant",
-# "… ou équivalent", "… suivant tableau").
-_HW = r"(?:(?!\s+(?:avec|et|ou|pour|suivant|selon|compris)\b)[^.;,\n])"
+# "… ou équivalent", "… suivant tableau"). A component of the part itself ("… avec bras
+# à compas", "… avec son coffre de serrure") or another material ("en inox ou laiton")
+# goes on.
+_COMPONENT = r"(?:bras|barres?|coffres?\s+de\s+serrure|renvois?\s+d['’]angles?)"
+_OTHER_MATERIAL = (
+    r"(?:en\s+)?(?:acier|alu(?:minium)?|inox(?:ydable)?|laiton|zamak|bronze|fonte|polyamide)"
+)
+_HW = (
+    rf"(?:(?!\s+(?:avec(?!\s+{_COMPONENT}\b)|ou(?!\s+{_OTHER_MATERIAL}\b)|et|pour|suivant|selon|"
+    r"compris)\b)[^.;,\n])"
+)
+# A part name that starts a word, also as a list item ("-serrure"), but not the end of a
+# compound ("demi-cylindre").
+_START = r"(?<!\w)(?<!\w-)"
+
+# Parts named in a fitting list, each with what tells it apart.
+_PARTS = "|".join(
+    [
+        r"tringlerie",
+        r"demi-cylindres?",
+        r"barres?\s+(?:anti-?\s?paniques?|de\s+tirage)",
+        r"bâtons?\s+de\s+maréchal",
+        r"serrures?",
+        r"(?:doubles?\s+)?béquill(?:es?|ages?)",
+        r"(?:ferrage\s+(?:par\s+)?|paumelles\s+ou\s+)fiches",
+        r"fiches\s+(?:bichromat\w+|réglables|laquées)",
+        r"gâches?(?:\s+de\s+sécurité)?",
+        r"ferme[- ]portes?",
+        r"bandeaux?\s+ventouses?",
+        r"ventouses?",
+        r"anti-?\s?paniques?",
+        r"contacteurs?\s+d'ouverture",
+        r"contacteurs?\s+à\s+cl[ée]f?s?",
+        r"compas(?:\s+(?:limiteurs?|de\s+sécurité))?",
+        r"loqueteaux?",
+        r"limiteurs?\s+d'ouverture",
+        r"limitateurs?\s+de\s+débattement",
+        r"houssette",
+        r"rosettes?",
+        r"cylindres?",
+        r"butées?",
+        r"sélecteurs?\s+de\s+(?:vantail|vantaux|fermeture)",
+        r"supports?\s+d'angle",
+        r"ailes?\s+de\s+préhension",
+        r"ferrures?",
+        r"arrêts?\s+de\s+portes?",
+        r"verrous?",
+        # parts named by their function: an arm, a knob, a guard, a lock-out, a count of points
+        r"entreb[âa]illeurs?",
+        r"bras\s+(?:de\s+compas|à\s+(?:compas|coulisse)|articulés?)",
+        r"boutons?\s+moletés?",
+        r"molettes?\s+d['’]ouverture",
+        r"caches?[- ]paumelles?",
+        r"(?:systèmes?\s+|dispositifs?\s+)?anti-?\s?fausses?[- ]?\s?man(?:œ|oe)uvres?",
+        r"(?:dispositifs?\s+(?:de\s+protection\s+)?|joints?\s+)?anti-?\s?pinces?[- ]?\s?doigts",
+        r"(?:dispositifs?\s+)?anti-?\s?dégond\w*",
+        r"(?:\d|deux|trois|quatre|cinq)\s+points\s+de\s+(?:fermeture|condamnation|verrouillage)s?",
+        r"condamnations?\s+(?:à|par)\s+cl[ée]f?s?",
+        r"accessoires?\s+de\s+condamnation",
+        r"carrés?\s+pompiers?",
+        r"ferme[- ]impostes?",
+        r"garnitures?\s+de\s+(?:fenêtres?|portes?|crémones?|béquilles?)",
+        r"fiches?\s+à\s+(?:platines?|broches?)",
+        r"bo[iî]tiers?\s+(?:de\s+)?crémones?",
+        r"commandes?\s+déportées?",
+        # what opens a window by motor: an actuator, a chain drive
+        r"(?:doubles?\s+)?vérins?",
+        r"motorisations?\s+à\s+cha[îi]nes?",
+        r"(?:parties\s+)?ouvrantes?\s+motorisées?",
+    ]
+)
 
 
 RULES: list[Rule] = [
     Rule(
         F.HARDWARE,
         re.compile(
-            rf"(?<![-\w])(?:crémone(?:-serrure)?{_HW}{{0,60}}|(?:\d\s+(?:à\s+\d\s+)?)?paumelles?{_HW}{{0,50}}|ferme-?\s?portes?{_HW}{{0,60}}|poignées?{_HW}{{0,50}}|renvois?\s+d'angle{_HW}{{0,30}}|barres?\s+de\s+man(?:œ|oe)uvre{_HW}{{0,30}}|(?:système\s+|quincaillerie\s+)?(?:Winkhaus|Roto|Siegenia|Ferco|Maco|Sobinco|Hoppe|Assa\s+Abloy|Dormakaba|Vachette)\b[^.;,\n]{{0,30}})",
+            rf"{_START}(?:crémone(?:-serrure)?{_HW}{{0,60}}|(?:\d\s+(?:à\s+\d\s+)?)?paumelles?{_HW}{{0,50}}|ferme-?\s?portes?{_HW}{{0,60}}|poignées?{_HW}{{0,50}}|renvois?\s+d'angle{_HW}{{0,30}}|barres?\s+de\s+man(?:œ|oe)uvre{_HW}{{0,30}}|(?:système\s+|quincaillerie\s+)?(?:Winkhaus|Roto|Siegenia|Ferco|Maco|Sobinco|Hoppe|Assa\s+Abloy|Dormakaba|Dorma|Vachette|GEZE|Bricard)\b{_HW}{{0,30}})",
             _I,
         ),
         0.6,
     ),
     Rule(  # further hardware named in a fitting list
         F.HARDWARE,
-        re.compile(
-            rf"(?<![-\w])(?:tringlerie|demi-cylindres?|barres?\s+(?:anti-?\s?paniques?|de\s+tirage)|bâtons?\s+de\s+maréchal|serrures?|béquilles?|(?:ferrage\s+(?:par\s+)?|paumelles\s+ou\s+)fiches|fiches\s+(?:bichromat\w+|réglables|laquées)|gâches?(?:\s+de\s+sécurité)?|ferme[- ]portes?|bandeaux?\s+ventouses?|ventouses?|anti-?\s?paniques?|contacteurs?\s+d'ouverture|contacteurs?\s+à\s+cl[ée]f?s?|compas(?:\s+(?:limiteurs?|de\s+sécurité))?|loqueteaux?|limiteurs?\s+d'ouverture|limitateurs?\s+de\s+débattement|houssette|rosettes?|cylindres?|butées?|sélecteurs?\s+de\s+vantail|supports?\s+d'angle|ailes?\s+de\s+préhension|ferrures|arrêts?\s+de\s+portes?|verrous?)\b{_HW}{{0,60}}",
-            _I,
-        ),
+        re.compile(rf"{_START}(?:{_PARTS})\b{_HW}{{0,60}}", _I),
         0.6,
         # a part the contractor must not supply is no requirement ("pas d'option serrures");
-        # a stop on a shutter's slat is a shutter part ("lame finale … butée d'arrêt")
+        # a stop on a shutter's slat is a shutter part ("lame finale … butée d'arrêt");
+        # the locks of toilet doors belong to interior doors
         excludes=re.compile(
             r"\bvolets?\s+roulants?\b|\bpas\s+d'option|\bhors\s+lot\b|options?\s+(?:sont\s+)?disponibles"
-            r"|\btabliers?\b|\blames?\s+finales?\b",
+            r"|\btabliers?\b|\blames?\s+finales?\b|\bWC\b|water-?\s?closets?|bec[- ]de[- ]cane",
             _I,
         ),
     ),
@@ -51,6 +118,15 @@ RULES: list[Rule] = [
         0.6,
         requires=_HARDWARE_SUBJECT,
         excludes=re.compile(rf"{_GLASS_SUBJECT.pattern}|{_SHUTTER_SUBJECT.pattern}", _I),
+    ),
+    Rule(  # stainless or tamper-proof screws: "vis inox", "les vis seront en acier inoxydable"
+        F.HARDWARE,
+        re.compile(
+            r"(?<!\w)(?<!à-)(?:visseries?|vis)(?!-à-vis)\b(?:(?!\s+(?:ou|pour)\b)[^.;:,\n]){0,40}?"
+            r"\b(?:inox(?:ydables?)?|anti[- ]?vandalismes?)\b",
+            _I,
+        ),
+        0.6,
     ),
     Rule(
         F.ACCESSIBILITY,
