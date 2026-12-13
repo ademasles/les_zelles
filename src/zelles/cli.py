@@ -306,6 +306,13 @@ def evaluate(
     rules: Annotated[
         bool, typer.Option("--rules/--no-rules", help="Run the rules (off: the model alone).")
     ] = True,
+    resume: Annotated[
+        bool,
+        typer.Option(
+            help="Keep the sheets already in --save-predictions whose model calls all "
+            "succeeded; run only the other cases."
+        ),
+    ] = False,
 ) -> None:
     """Score extraction against the golden set (per-field precision, recall, F1)."""
     from zelles.corpus.split import SEAL_FILE  # noqa: PLC0415
@@ -317,9 +324,17 @@ def evaluate(
         raise typer.BadParameter(
             "a sealed set never saves its values", param_hint="--save-predictions"
         )
+    if resume and save_predictions is None:
+        raise typer.BadParameter("resumes the folder of --save-predictions", param_hint="--resume")
     settings = _settings(model, None).model_copy(update={"rules_enabled": rules})
     report = asyncio.run(
-        run_eval(golden_dir, settings, save_to=save_predictions, predictions=predictions)
+        run_eval(
+            golden_dir,
+            settings,
+            save_to=save_predictions,
+            predictions=predictions,
+            resume=resume,
+        )
     )
     if sealed:
         # A sealed test set only ever reports counts, and every look is logged:
@@ -379,6 +394,12 @@ def evaluate(
             f"items            {it.found} of {it.expected} found, {it.predicted} in the recap · "
             f"values on their own item: {it.coverage:.0%} of the key's, "
             f"{it.pasteable:.0%} of those shown"
+        )
+    failed = [c.failed_groups for c in report.cases if c.failed_groups]
+    if failed:
+        console.print(
+            f"[yellow]{sum(failed)} model calls failed in {len(failed)} cases: their fields "
+            "are missing. Run again with --resume to retry them.[/]"
         )
     fields = Table(title="Strict errors by field")
     for col in ("Field", "Expected", "Missed", "Predicted", "Extra"):
