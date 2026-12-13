@@ -8,17 +8,20 @@ import pytest
 from openpyxl import load_workbook
 
 from zelles.domain.items import build_items
-from zelles.domain.spec import SpecField, SpecSheet
+from zelles.domain.spec import FIELD_CATALOG, SpecField, SpecSheet
+from zelles.extraction.confidence import RuleRecord
 from zelles.extraction.rules import extract_with_rules
 from zelles.ingest.chunking import chunk_document
 from zelles.ingest.parsers import parse_document
 from zelles.recap import (
     DEFAULT_TEMPLATE,
+    GENERAL_COLUMN,
     RecapRow,
     RecapSection,
     RecapTemplate,
     RecapValue,
     draft_recap,
+    offered_once,
     recap_to_xlsx,
 )
 
@@ -36,13 +39,13 @@ CCTP = (
 )
 
 
-def _book() -> tuple[object, str]:
+def _book(check: dict[str, RuleRecord] | None = None) -> tuple[object, str]:
     document, _ = parse_document(CCTP.encode(), "cctp.md")
     chunks = chunk_document(document)
     sheet = SpecSheet(
         document_id="d", filename="cctp.md", model="rules", requirements=extract_with_rules(chunks)
     )
-    return build_items(sheet, chunks), sheet.filename
+    return build_items(sheet, chunks, check=check or ()), sheet.filename
 
 
 def _cell(recap, column: int, label: str) -> list[str]:
@@ -309,3 +312,75 @@ def test_a_cctp_for_every_trade_keeps_the_joinery_lots_items() -> None:
 
     assert items(focus.chunks) == ["5.2 Fenêtres PVC"]
     assert "1.4 Portes intérieures" in items(chunks)  # read whole, every lot's items stay
+
+
+WEAK = RuleRecord(predicted=20, correct=5)
+
+
+def test_lines_of_rules_often_wrong_are_offered_to_check_not_shown() -> None:
+    check = {"hardware.2": WEAK}
+    book, filename = _book(check)
+    recap = draft_recap(book, filename=filename, check=check)  # type: ignore[arg-type]
+    hardware = next(i for i, r in enumerate(recap.template.rows()) if r.fields == (F.HARDWARE,))
+    door = recap.columns[2]
+    assert door.cells[hardware] == []
+    assert [(v.value, v.check) for v in door.to_check[hardware]] == [
+        ("serrure 3 points", WEAK.note())
+    ]
+    assert "serrure" in door.to_check[hardware][0].quote
+
+    wb = load_workbook(io.BytesIO(recap_to_xlsx(recap)))
+    assert wb.sheetnames == ["Recap", "To check", "Sources", "Not on an item"]
+    assert "To check sheet" in wb["Recap"]["A2"].value
+    offered = list(wb["To check"].iter_rows(min_row=2, values_only=True))
+    assert [(r[0], r[1], r[2], r[6]) for r in offered] == [
+        (door.title, FIELD_CATALOG[F.HARDWARE].label, "serrure 3 points", WEAK.note())
+    ]
+    shown = [c.value for row in wb["Recap"].iter_rows(min_row=3) for c in row]
+    assert not any("serrure" in v for v in shown if isinstance(v, str))
+
+
+def test_a_general_clause_to_check_is_read_once_a_parent_headings_on_each_item() -> None:
+    cctp = (
+        "# 2 Menuiseries extérieures\n\n"
+        "## 2.1 Généralités\n\n"
+        "Toutes les menuiseries auront un coefficient Uw ≤ 1,4 W/m².K.\n\n"
+        "## 2.2 Fenêtres\n\n"
+        "Les fenêtres de ce chapitre seront en aluminium laqué.\n\n"
+        "### 2.2.1 Fenêtre F1\n\n"
+        "Fenêtre ouvrant à la française.\n\n"
+        "### 2.2.2 Fenêtre F2\n\n"
+        "Fenêtre oscillo-battante, Uw ≤ 1,3 W/m².K.\n"
+    )
+    document, _ = parse_document(cctp.encode(), "cctp.md")
+    chunks = chunk_document(document)
+    sheet = SpecSheet(
+        document_id="d", filename="cctp.md", model="rules", requirements=extract_with_rules(chunks)
+    )
+    check = {"frame_material.1": WEAK, "uw.1": WEAK}
+    recap = draft_recap(build_items(sheet, chunks, check=check), filename="cctp.md", check=check)
+    f1, f2 = "2.2.1 Fenêtre F1", "2.2.2 Fenêtre F2"
+    # both windows would inherit the general Uw: it is read once, in the general clauses;
+    # the material stated under their parent heading is offered on each window
+    once = [(recap.columns[c].title, v.value, v.inherited) for c, _, v in offered_once(recap)]
+    assert once == [
+        (GENERAL_COLUMN, "Uw ≤ 1,4 W/m2.K", False),
+        (f1, "Aluminium", True),
+        (f2, "Aluminium", True),
+        (f2, "Uw ≤ 1,3 W/m2.K", False),
+    ]
+    listed = load_workbook(io.BytesIO(recap_to_xlsx(recap)))["To check"]
+    rows = [(r[0], r[2], r[4]) for r in listed.iter_rows(min_row=2, values_only=True)]
+    assert rows == [(column, value, "yes" if up else None) for column, value, up in once]
+
+
+def test_a_line_to_check_the_cell_already_says_is_not_offered() -> None:
+    row = RecapRow(label="Frame", fields=(F.COLOR, F.FRAME_MATERIAL))
+    template = RecapTemplate(name="t", sections=(RecapSection(title="Frame", rows=(row,)),))
+    check = {"frame_material.1": WEAK}
+    book, filename = _book(check)
+    recap = draft_recap(book, filename=filename, template=template, check=check)  # type: ignore[arg-type]
+    window, door = recap.columns[1], recap.columns[2]
+    # the window's "PVC blanc" already says its held "PVC"; the door states no colour
+    assert [v.value for v in window.cells[0]] == ["PVC blanc"] and window.to_check[0] == []
+    assert [v.value for v in door.to_check[0]] == ["Aluminium"]

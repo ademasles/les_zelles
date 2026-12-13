@@ -1,0 +1,329 @@
+{
+ "description": "Strict counts per rule on the public train tenders: the values each rule gave, and how many the answer keys hold. Written by `zelles eval corpus/train --rule-table`; never from validation or test tenders.",
+ "scorer_version": "5",
+ "git_commit": "3b461191279c",
+ "keys_sha256": "e096e4e2d10eb1a2",
+ "cases": 12,
+ "rules": {
+  "accessibility.1": {
+   "predicted": 29,
+   "correct": 9
+  },
+  "acoustic.1": {
+   "predicted": 5,
+   "correct": 5
+  },
+  "acoustic.2": {
+   "predicted": 1,
+   "correct": 1
+  },
+  "acoustic.3": {
+   "predicted": 1,
+   "correct": 1
+  },
+  "acoustic.5": {
+   "predicted": 1,
+   "correct": 1
+  },
+  "aev.1": {
+   "predicted": 8,
+   "correct": 8
+  },
+  "aev.2": {
+   "predicted": 5,
+   "correct": 5
+  },
+  "air_inlets.2": {
+   "predicted": 1,
+   "correct": 0
+  },
+  "air_inlets.4": {
+   "predicted": 2,
+   "correct": 1
+  },
+  "air_inlets.6": {
+   "predicted": 1,
+   "correct": 0
+  },
+  "certifications.1": {
+   "predicted": 7,
+   "correct": 7
+  },
+  "certifications.2": {
+   "predicted": 62,
+   "correct": 46
+  },
+  "certifications.3": {
+   "predicted": 2,
+   "correct": 2
+  },
+  "certifications.4": {
+   "predicted": 1,
+   "correct": 1
+  },
+  "certifications.5": {
+   "predicted": 9,
+   "correct": 7
+  },
+  "certifications.6": {
+   "predicted": 3,
+   "correct": 3
+  },
+  "color.1": {
+   "predicted": 8,
+   "correct": 7
+  },
+  "color.2": {
+   "predicted": 2,
+   "correct": 1
+  },
+  "finish.1": {
+   "predicted": 25,
+   "correct": 8
+  },
+  "finish.2": {
+   "predicted": 6,
+   "correct": 1
+  },
+  "finish.3": {
+   "predicted": 22,
+   "correct": 11
+  },
+  "fire_rating.1": {
+   "predicted": 6,
+   "correct": 4
+  },
+  "fire_rating.2": {
+   "predicted": 7,
+   "correct": 1
+  },
+  "fire_rating.3": {
+   "predicted": 1,
+   "correct": 1
+  },
+  "fire_rating.5": {
+   "predicted": 1,
+   "correct": 0
+  },
+  "frame_material.1": {
+   "predicted": 24,
+   "correct": 16
+  },
+  "frame_material.2": {
+   "predicted": 2,
+   "correct": 1
+  },
+  "frame_material.3": {
+   "predicted": 4,
+   "correct": 2
+  },
+  "glazing_composition.1": {
+   "predicted": 4,
+   "correct": 4
+  },
+  "glazing_composition.2": {
+   "predicted": 2,
+   "correct": 2
+  },
+  "glazing_type.1": {
+   "predicted": 22,
+   "correct": 11
+  },
+  "glazing_type.2": {
+   "predicted": 10,
+   "correct": 3
+  },
+  "glazing_type.3": {
+   "predicted": 2,
+   "correct": 2
+  },
+  "glazing_type.4": {
+   "predicted": 1,
+   "correct": 0
+  },
+  "hardware.1": {
+   "predicted": 75,
+   "correct": 41
+  },
+  "hardware.2": {
+   "predicted": 75,
+   "correct": 33
+  },
+  "hardware.3": {
+   "predicted": 5,
+   "correct": 0
+  },
+  "installation.1": {
+   "predicted": 9,
+   "correct": 5
+  },
+  "installation.10": {
+   "predicted": 2,
+   "correct": 2
+  },
+  "installation.2": {
+   "predicted": 1,
+   "correct": 1
+  },
+  "installation.3": {
+   "predicted": 1,
+   "correct": 1
+  },
+  "installation.4": {
+   "predicted": 9,
+   "correct": 4
+  },
+  "installation.5": {
+   "predicted": 11,
+   "correct": 5
+  },
+  "installation.6": {
+   "predicted": 7,
+   "correct": 3
+  },
+  "installation.7": {
+   "predicted": 18,
+   "correct": 4
+  },
+  "installation.8": {
+   "predicted": 3,
+   "correct": 3
+  },
+  "installation.9": {
+   "predicted": 19,
+   "correct": 5
+  },
+  "opening_type.1": {
+   "predicted": 37,
+   "correct": 26
+  },
+  "profile_system.1": {
+   "predicted": 10,
+   "correct": 3
+  },
+  "profile_system.2": {
+   "predicted": 14,
+   "correct": 12
+  },
+  "profile_system.3": {
+   "predicted": 5,
+   "correct": 4
+  },
+  "profile_system.4": {
+   "predicted": 1,
+   "correct": 0
+  },
+  "profile_system.6": {
+   "predicted": 6,
+   "correct": 5
+  },
+  "regulation.1": {
+   "predicted": 14,
+   "correct": 1
+  },
+  "regulation.2": {
+   "predicted": 17,
+   "correct": 11
+  },
+  "safety_glazing.1": {
+   "predicted": 20,
+   "correct": 5
+  },
+  "safety_glazing.2": {
+   "predicted": 11,
+   "correct": 5
+  },
+  "safety_glazing.3": {
+   "predicted": 2,
+   "correct": 1
+  },
+  "security_class.1": {
+   "predicted": 1,
+   "correct": 1
+  },
+  "shutters.1": {
+   "predicted": 40,
+   "correct": 15
+  },
+  "shutters.2": {
+   "predicted": 3,
+   "correct": 0
+  },
+  "shutters.3": {
+   "predicted": 11,
+   "correct": 8
+  },
+  "shutters.4": {
+   "predicted": 7,
+   "correct": 5
+  },
+  "shutters.5": {
+   "predicted": 3,
+   "correct": 3
+  },
+  "shutters.6": {
+   "predicted": 1,
+   "correct": 0
+  },
+  "spacer.1": {
+   "predicted": 4,
+   "correct": 3
+  },
+  "standards.1": {
+   "predicted": 68,
+   "correct": 51
+  },
+  "standards.10": {
+   "predicted": 28,
+   "correct": 19
+  },
+  "standards.11": {
+   "predicted": 11,
+   "correct": 9
+  },
+  "standards.2": {
+   "predicted": 232,
+   "correct": 206
+  },
+  "standards.3": {
+   "predicted": 15,
+   "correct": 9
+  },
+  "standards.4": {
+   "predicted": 5,
+   "correct": 2
+  },
+  "standards.5": {
+   "predicted": 10,
+   "correct": 10
+  },
+  "standards.6": {
+   "predicted": 4,
+   "correct": 1
+  },
+  "standards.8": {
+   "predicted": 7,
+   "correct": 7
+  },
+  "standards.9": {
+   "predicted": 9,
+   "correct": 9
+  },
+  "sw.1": {
+   "predicted": 4,
+   "correct": 4
+  },
+  "tlw.1": {
+   "predicted": 2,
+   "correct": 2
+  },
+  "ug.1": {
+   "predicted": 6,
+   "correct": 6
+  },
+  "uw.1": {
+   "predicted": 14,
+   "correct": 14
+  }
+ }
+}

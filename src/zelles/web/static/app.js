@@ -187,24 +187,47 @@ function recapLine(v, c, r, i) {
     <span class="text">${v.inherited ? "↑ " : ""}${esc(v.value)}${page}</span><span class="acts">${acts}</span></div>`;
 }
 
+function checkLine(v, c, r, i, items = 0) {
+  const page = v.page == null ? "" : ` <span class="muted small">p. ${v.page}</span>`;
+  const them = `${items} item${items > 1 ? "s" : ""}`;
+  const on = items ? ` <span class="muted small">· ${them}</span>` : "";
+  const hint = `To check: ${v.check || "its rule is often wrong"}.`
+    + (items ? ` Taking it takes it on the ${them} that inherit it.` : "") + (v.quote ? ` ${v.quote}` : "");
+  return `<div class="line check" data-c="${c}" data-r="${r}" data-i="${i}" title="${esc(hint)}">
+    <span class="text">? ${v.inherited ? "↑ " : ""}${esc(v.value)}${page}${on}</span><span class="acts"><button class="act" data-a="take" title="Take it into the recap">✓</button></span></div>`;
+}
+
+// A general clause to check is offered once, in the general clauses, with the number of items
+// it binds: its copies on those items stay hidden, and taking it there takes it on them.
+function checkLines(cols) {
+  const same = (a, b) => a.field === b.field && a.value === b.value;
+  const general = cols.filter((col) => col.kind == null).flatMap((col) => (col.to_check || []).flat());
+  const copy = (col, v) => col.kind != null && v.inherited && general.some((g) => same(g, v));
+  const items = (v) => cols.filter((col) => (col.to_check || []).some((cell) => cell.some((w) => copy(col, w) && same(w, v)))).length;
+  return (col, c, r) => (col.to_check?.[r] || [])
+    .map((v, i) => (copy(col, v) ? "" : checkLine(v, c, r, i, col.kind == null ? items(v) : 0))).join("");
+}
+
 function renderRecap() {
   const { recap, counts, minutes, unmatched } = reviewed;
   const time = minutes == null ? "" : ` · ${minutes < 1 ? "under a minute" : `${Math.round(minutes)} min`} from your first change to your last`;
+  const check = counts.to_check || counts.taken ? ` · ${counts.to_check} lines to check${counts.taken ? ` (${counts.taken} taken)` : ""}` : "";
   $("recap-counts").innerHTML = `<b>${pct(counts.pasteable)}</b> of the ${counts.drafted} drafted lines kept as they are`
-    + ` · ${counts.edited} corrected · ${counts.removed} removed · ${counts.added} added${time}`
+    + ` · ${counts.edited} corrected · ${counts.removed} removed · ${counts.added} added${check}${time}`
     + (unmatched ? ` · ${unmatched} earlier changes name lines the draft no longer shows` : "");
   const cols = recap.columns;
+  const offered = checkLines(cols);
   let r = 0;
   const body = recap.template.sections.map((section) => `
     <tr class="section"><th class="rowhead">${esc(section.title)}</th><td colspan="${cols.length}"></td></tr>
     ${section.rows.map((row) => { const at = r++; return `<tr><th class="rowhead">${esc(row.label)}</th>${cols.map((col, c) => `
-      <td>${col.cells[at].map((v, i) => recapLine(v, c, at, i)).join("")}<button class="add" data-c="${c}" data-r="${at}" title="Add a line">+</button></td>`).join("")}</tr>`; }).join("")}`).join("");
+      <td>${col.cells[at].map((v, i) => recapLine(v, c, at, i)).join("")}${offered(col, c, at)}<button class="add" data-c="${c}" data-r="${at}" title="Add a line">+</button></td>`).join("")}</tr>`; }).join("")}`).join("");
   $("recap").innerHTML = `<table class="recap"><thead><tr><th class="rowhead"></th>${cols.map((col) => `
     <th>${esc(col.title)}${col.codes.length ? `<div class="small muted">${esc(col.codes.join(", "))}</div>` : ""}</th>`).join("")}</tr></thead>
     <tbody>${body}</tbody></table>`;
   document.querySelectorAll("#recap .line .text").forEach((t) => t.addEventListener("click", () => {
     const { c, r: row, i } = t.parentElement.dataset;
-    const v = cols[c].cells[row][i];
+    const v = (t.parentElement.classList.contains("check") ? cols[c].to_check : cols[c].cells)[row][i];
     const locator = `${cols[c].title} · ${recapRows()[row].label}`;
     if (v.chunk_id) showSource({ chunk_id: v.chunk_id, page: v.page, quote: v.quote, locator, match_score: 1 });
   }));
@@ -226,8 +249,13 @@ async function review(change) {
 function lineAction(button) {
   const line = button.closest(".line");
   const { c, r, i } = line.dataset;
-  const v = reviewed.recap.columns[c].cells[r][i];
-  const change = { column: reviewed.recap.columns[c].title, row: recapRows()[r].label, field: v.field, value: v.value };
+  const column = reviewed.recap.columns[c];
+  if (button.dataset.a === "take") {
+    const v = column.to_check[r][i];
+    return review({ column: column.title, row: recapRows()[r].label, field: v.field, action: "add", new_value: v.value });
+  }
+  const v = column.cells[r][i];
+  const change = { column: column.title, row: recapRows()[r].label, field: v.field, value: v.value };
   if (button.dataset.a === "remove") return review({ ...change, action: "remove" });
   if (button.dataset.a === "restore") return review({ ...change, action: "restore", value: v.drafted ?? v.value });
   const input = Object.assign(document.createElement("input"), { value: v.value });

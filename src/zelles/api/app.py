@@ -21,6 +21,7 @@ from zelles.agent.tools import ToolContext, ToolError, ToolRegistry
 from zelles.config import Settings, get_settings
 from zelles.domain.dpgf import DpgfLine
 from zelles.exports import to_csv, to_xlsx
+from zelles.extraction.confidence import rules_to_check
 from zelles.ingest.dpgf import read_dpgf
 from zelles.ingest.parsers import UnsupportedDocumentError, sniff_media_type
 from zelles.insights import ProductSpec, clarification_questions, compare_product
@@ -240,6 +241,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     templates = load_templates(settings.recap_template) if settings.recap_template else []
+    check = rules_to_check(settings.recap_check_below)
 
     async def reviewed_recap(
         state: State, document_id: str, dpgf: list[DpgfLine] | None = None
@@ -248,7 +250,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         changes = state.workspace.review(document_id)
 
         def build() -> ReviewedRecap:
-            return review_recap(draft_for(doc.sheet, doc.chunks, templates, dpgf), changes)
+            return review_recap(draft_for(doc.sheet, doc.chunks, templates, dpgf, check), changes)
 
         return await asyncio.to_thread(build)
 

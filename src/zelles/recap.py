@@ -4,7 +4,9 @@ An estimator fills one recap per tender: a fixed list of rows (frame, glazing, U
 hardware...) read off the CCTP for every item. The draft lays the item book out on
 those rows, one column per item, and gives the page of every value so each line can
 be checked against the source. Rows the tender does not answer stay empty; values no
-row takes are listed at the end, so nothing extracted is dropped silently.
+row takes are listed at the end, so nothing extracted is dropped silently. The values
+of a rule that is often wrong are not put in the cells: each cell offers them apart,
+as lines to check.
 """
 
 from __future__ import annotations
@@ -12,7 +14,7 @@ from __future__ import annotations
 import io
 import re
 import tomllib
-from collections.abc import Sequence
+from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 from typing import Literal
 
@@ -23,6 +25,7 @@ from zelles.domain.dpgf import DpgfLine, link_lines
 from zelles.domain.items import ItemBook, ItemKind, JoineryItem, build_items
 from zelles.domain.spec import FIELD_CATALOG, Category, Requirement, SpecField, SpecSheet
 from zelles.domain.topics import known_topics, topic_of
+from zelles.extraction.confidence import RuleRecord
 from zelles.extraction.scope import focus_on_joinery
 from zelles.retrieval.text import comparable
 
@@ -159,6 +162,10 @@ class RecapValue(BaseModel):
     drafted: str | None = Field(
         default=None, description="The draft's wording of a line the estimator edited or removed."
     )
+    check: str | None = Field(
+        default=None,
+        description="Why the line is only offered to check: its rule's record on public tenders.",
+    )
 
     def line(self) -> str:
         page = f" (p. {self.page})" if self.page is not None else ""
@@ -174,6 +181,10 @@ class RecapColumn(BaseModel):
     kind: ItemKind | None = None
     cells: list[list[RecapValue]] = Field(
         default_factory=list, description="One cell per template row, in row order."
+    )
+    to_check: list[list[RecapValue]] = Field(
+        default_factory=list,
+        description="Per template row, the lines offered to check: values of a rule often wrong.",
     )
     lines: list[DpgfLine] = Field(
         default_factory=list, description="The DPGF lines that price the item."
@@ -192,8 +203,11 @@ class Recap(BaseModel):
     has_dpgf: bool = False
 
 
-def _value(req: Requirement, *, inherited: bool = False) -> RecapValue:
+def _value(
+    req: Requirement, *, inherited: bool = False, check: Mapping[str, RuleRecord] | None = None
+) -> RecapValue:
     citation = req.citation
+    record = check.get(req.rule) if check and req.rule else None
     return RecapValue(
         value=req.value,
         field=req.field,
@@ -202,7 +216,13 @@ def _value(req: Requirement, *, inherited: bool = False) -> RecapValue:
         inherited=inherited,
         quote=citation.quote if citation else "",
         chunk_id=citation.chunk_id if citation else None,
+        check=record.note() if record else None,
     )
+
+
+def _says(line: str, key: str) -> bool:
+    """Whether a line, folded, already says a folded value word for word."""
+    return re.search(rf"(?<!\S){re.escape(key)}(?!\S)", line) is not None
 
 
 def _distinct(values: list[RecapValue]) -> list[RecapValue]:
@@ -214,7 +234,7 @@ def _distinct(values: list[RecapValue]) -> list[RecapValue]:
     out: list[tuple[str, RecapValue]] = []
     for value in sorted(values, key=lambda v: (v.inherited, -len(v.value))):
         key = comparable(value.value)
-        if not any(re.search(rf"(?<!\S){re.escape(key)}(?!\S)", kept) for kept, _ in out):
+        if not any(_says(kept, key) for kept, _ in out):
             out.append((key, value))
     return [value for _, value in out]
 
@@ -231,7 +251,22 @@ def _column(
     values: dict[SpecField, list[RecapValue]],
     template: RecapTemplate,
     kind: ItemKind | None = None,
+    held: dict[SpecField, list[RecapValue]] | None = None,
 ) -> RecapColumn:
+    """A column's cells, and per row the held values a line of the cell does not already say."""
+    cells = _cells(values, template, kind)
+    to_check: list[list[RecapValue]] = []
+    for cell, offered in zip(cells, _cells(held or {}, template, kind), strict=True):
+        said = [comparable(line.value) for line in cell]
+        to_check.append(
+            [v for v in offered if not any(_says(s, comparable(v.value)) for s in said)]
+        )
+    return RecapColumn(title=title, cells=cells, to_check=to_check)
+
+
+def _cells(
+    values: dict[SpecField, list[RecapValue]], template: RecapTemplate, kind: ItemKind | None
+) -> list[list[RecapValue]]:
     def fits(row: RecapRow) -> bool:  # a door's hardware goes on the door rows only
         return kind is None or not row.kinds or kind in row.kinds
 
@@ -258,7 +293,7 @@ def _column(
             placed.update(id(v) for v in out)
         return _distinct(out)
 
-    return RecapColumn(title=title, cells=[cell(row) for row in template.rows()])
+    return [cell(row) for row in template.rows()]
 
 
 OTHER_VALUES = "Other values (no row of this form takes them)"
@@ -271,18 +306,30 @@ def draft_recap(
     filename: str,
     template: RecapTemplate = DEFAULT_TEMPLATE,
     dpgf: Sequence[DpgfLine] | None = None,
+    check: Mapping[str, RuleRecord] | None = None,
 ) -> Recap:
     """Lay an item book out on a recap form: general clauses first, then one column per item.
 
     Fields that no row of the form takes get rows of their own in a last section, so each
     value stays in its item's column. With the tender's DPGF, each item also lists the
-    lines that price it, and its marks gain theirs.
+    lines that price it, and its marks gain theirs. The values the book holds apart are
+    offered to check on the row that would take them, with their rule's record from
+    ``check``.
     """
     general = {f: [_value(r) for r in reqs] for f, reqs in book.general.items()}
     item_values = [_item_values(item) for item in book.items]
+    held_general = {f: [_value(r, check=check) for r in reqs] for f, reqs in book.held.items()}
+    item_held = [
+        {
+            f: [_value(v.requirement, inherited=v.inherited, check=check) for v in held]
+            for f, held in item.held.items()
+        }
+        for item in book.items
+    ]
     # a field only on rows with topics still gets a row for the values on other topics
     taken = {f for row in template.rows() if not row.topics for f in row.fields}
-    left = {f for values in [general, *item_values] for f in values if f not in taken}
+    every = [general, *item_values, held_general, *item_held]
+    left = {f for values in every for f in values if f not in taken}
     if left:
         rows = tuple(
             RecapRow(label=info.label, fields=(f,))
@@ -293,9 +340,11 @@ def draft_recap(
             update={"sections": (*template.sections, RecapSection(title=OTHER_VALUES, rows=rows))}
         )
     links = link_lines(book, list(dpgf or ()))
-    columns = [_column(GENERAL_COLUMN, general, template)]
-    for item, values, lines in zip(book.items, item_values, links.by_item, strict=True):
-        column = _column(item.name, values, template, item.kind)
+    columns = [_column(GENERAL_COLUMN, general, template, held=held_general)]
+    for item, values, held, lines in zip(
+        book.items, item_values, item_held, links.by_item, strict=True
+    ):
+        column = _column(item.name, values, template, item.kind, held)
         column.group, column.kind, column.lines = item.group, item.kind, lines
         column.codes = list(dict.fromkeys([*item.codes, *(m for ln in lines for m in ln.marks)]))
         columns.append(column)
@@ -304,11 +353,12 @@ def draft_recap(
         template=template,
         columns=columns,
         accessories={
-            heading: [(r.field, _value(r)) for r in reqs]
+            heading: [(r.field, _value(r, check=check)) for r in reqs]
             for heading, reqs in book.accessories.items()
         },
         outside={
-            heading: [(r.field, _value(r)) for r in reqs] for heading, reqs in book.outside.items()
+            heading: [(r.field, _value(r, check=check)) for r in reqs]
+            for heading, reqs in book.outside.items()
         },
         unlinked=links.unlinked,
         has_dpgf=dpgf is not None,
@@ -320,11 +370,15 @@ def draft_for(
     chunks: Sequence[Chunk],
     templates: Sequence[RecapTemplate] = (),
     dpgf: Sequence[DpgfLine] | None = None,
+    check: Mapping[str, RuleRecord] | None = None,
 ) -> Recap:
-    """The drafted recap of an analysed document, on the form that fits its items."""
-    book = item_book(sheet, chunks)
+    """The drafted recap of an analysed document, on the form that fits its items.
+
+    The values of the rules in ``check`` are offered to check rather than put in the cells.
+    """
+    book = item_book(sheet, chunks, check or ())
     template = choose_template(templates, book)
-    return draft_recap(book, filename=sheet.filename, template=template, dpgf=dpgf)
+    return draft_recap(book, filename=sheet.filename, template=template, dpgf=dpgf, check=check)
 
 
 def recap_workbook(
@@ -332,14 +386,18 @@ def recap_workbook(
     chunks: Sequence[Chunk],
     templates: Sequence[RecapTemplate] = (),
     dpgf: Sequence[DpgfLine] | None = None,
+    check: Mapping[str, RuleRecord] | None = None,
 ) -> bytes:
     """The recap workbook of an analysed document, on the form that fits its items."""
-    return recap_to_xlsx(draft_for(sheet, chunks, templates, dpgf))
+    return recap_to_xlsx(draft_for(sheet, chunks, templates, dpgf, check))
 
 
-def item_book(sheet: SpecSheet, chunks: Sequence[Chunk]) -> ItemBook:
-    """The items of an analysed document, as its recap lists them."""
-    return build_items(sheet, _read_chunks(sheet, chunks))
+def item_book(sheet: SpecSheet, chunks: Sequence[Chunk], check: Collection[str] = ()) -> ItemBook:
+    """The items of an analysed document, as its recap lists them.
+
+    The values of the rules in ``check`` are held apart, as lines to check.
+    """
+    return build_items(sheet, _read_chunks(sheet, chunks), check=check)
 
 
 def _read_chunks(sheet: SpecSheet, chunks: Sequence[Chunk]) -> Sequence[Chunk]:
@@ -372,8 +430,42 @@ def _safe(value: object) -> object:
     return _ILLEGAL_XML.sub("", value) if isinstance(value, str) else value
 
 
+def offered_once(recap: Recap) -> list[tuple[int, int, RecapValue]]:
+    """The lines to check the estimator reads, as (column, row, line), column by column.
+
+    A general clause is offered once, in the general clauses, for all the items it binds:
+    its copies on those items are left out, and taking it there takes it on them. A clause
+    an item inherits from its parent heading is offered on the item itself.
+    """
+    general = {
+        (v.field, v.value)
+        for column in recap.columns
+        if column.title == GENERAL_COLUMN
+        for offered in column.to_check
+        for v in offered
+    }
+    return [
+        (c, r, value)
+        for c, column in enumerate(recap.columns)
+        for r, offered in enumerate(column.to_check)
+        for value in offered
+        if column.title == GENERAL_COLUMN
+        or not (value.inherited and (value.field, value.value) in general)
+    ]
+
+
+def _offered(recap: Recap) -> list[tuple[str, str, RecapValue]]:
+    """The lines to check, as (column, row, line): a general clause once."""
+    rows = recap.template.rows()
+    return [(recap.columns[c].title, rows[r].label, v) for c, r, v in offered_once(recap)]
+
+
 def recap_to_xlsx(recap: Recap) -> bytes:
-    """The recap as a workbook: the form, every value with its quote, and what no item took."""
+    """The recap as a workbook: the form, every value with its quote, and what no item took.
+
+    The lines to check have a sheet of their own, after the form: each with its quote and
+    its rule's record, so the estimator can take the right ones into the recap.
+    """
     from openpyxl import Workbook  # noqa: PLC0415
     from openpyxl.styles import Alignment, Font, PatternFill  # noqa: PLC0415
 
@@ -386,7 +478,13 @@ def recap_to_xlsx(recap: Recap) -> bytes:
     ws.title = "Recap"
     ws.append([_safe(f"Technical recap (draft) - {recap.filename}")])
     ws["A1"].font = Font(bold=True, size=13)
-    ws.append(["↑ read in a general clause of the item's chapter, not under the item itself"])
+    offered = _offered(recap)
+    ws.append(
+        [
+            "↑ read in a general clause of the item's chapter, not under the item itself"
+            + (" · lines of rules often wrong are on the To check sheet" if offered else "")
+        ]
+    )
     ws["A2"].font = Font(italic=True, color="666666")
     ws.append(["", *(_safe(c.title) for c in recap.columns)])
     ws.append(["Type", *(KIND_LABELS[c.kind] if c.kind else "" for c in recap.columns)])
@@ -429,16 +527,11 @@ def recap_to_xlsx(recap: Recap) -> bytes:
                 )  # fmt: skip
     _header(sources, head_font, head_fill, {"A": 30, "B": 28, "C": 40, "F": 90, "G": 30})
 
-    other = wb.create_sheet("Not on an item")
-    other.append(["Where", "Article", "Field", "Value", "Page", "Quote"])
-    for where, groups in (("Accessory", recap.accessories), ("Other trade", recap.outside)):
-        for heading, found in groups.items():
-            for spec, value in found:
-                other.append(
-                    [where, _safe(heading), FIELD_CATALOG[spec].label, _safe(value.value),
-                     value.page, _safe(value.quote)]
-                )  # fmt: skip
-    _header(other, head_font, head_fill, {"B": 36, "C": 24, "D": 40, "F": 90})
+    if offered:
+        _to_check(wb.create_sheet("To check", 1), offered)
+        _header(wb["To check"], head_font, head_fill, {"A": 30, "B": 28, "C": 40, "F": 90, "G": 40})
+    _not_on_an_item(wb.create_sheet("Not on an item"), recap)
+    _header(wb["Not on an item"], head_font, head_fill, {"B": 36, "C": 24, "D": 40, "F": 90})
 
     if recap.has_dpgf:
         priced = wb.create_sheet("DPGF")
@@ -460,6 +553,34 @@ def recap_to_xlsx(recap: Recap) -> bytes:
     buffer = io.BytesIO()
     wb.save(buffer)
     return buffer.getvalue()
+
+
+def _to_check(ws: object, offered: list[tuple[str, str, RecapValue]]) -> None:
+    """The lines to check, each with its quote and why it is not in the cells."""
+    from openpyxl.worksheet.worksheet import Worksheet  # noqa: PLC0415
+
+    assert isinstance(ws, Worksheet)
+    ws.append(["Column", "Row", "Value", "Page", "Inherited", "Quote", "Why"])
+    for title, label, v in offered:
+        ws.append(
+            [_safe(title), _safe(label), _safe(v.value), v.page,
+             "yes" if v.inherited else "", _safe(v.quote), _safe(v.check or "")]
+        )  # fmt: skip
+
+
+def _not_on_an_item(ws: object, recap: Recap) -> None:
+    """The values of accessory and other-trade articles, which no item column takes."""
+    from openpyxl.worksheet.worksheet import Worksheet  # noqa: PLC0415
+
+    assert isinstance(ws, Worksheet)
+    ws.append(["Where", "Article", "Field", "Value", "Page", "Quote", "To check"])
+    for where, groups in (("Accessory", recap.accessories), ("Other trade", recap.outside)):
+        for heading, found in groups.items():
+            for spec, value in found:
+                ws.append(
+                    [where, _safe(heading), FIELD_CATALOG[spec].label, _safe(value.value),
+                     value.page, _safe(value.quote), _safe(value.check or "")]
+                )  # fmt: skip
 
 
 def _header(ws: object, font: object, fill: object, widths: dict[str, int]) -> None:

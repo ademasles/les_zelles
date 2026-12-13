@@ -123,6 +123,15 @@ class Settings(BaseSettings):
             "one row per catalogue field when unset."
         ),
     )
+    recap_check_below: float = Field(
+        default=0.4,
+        ge=0.0,
+        le=1.0,
+        description=(
+            "Recap lines from a rule right less often than this on the public train "
+            "tenders are offered as lines to check, not shown in the cells; 0 shows them all."
+        ),
+    )
 
     # ---------------------------------------------------------------- ingestion
     parser: Literal["auto", "pdfium", "docling"] = "auto"

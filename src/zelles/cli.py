@@ -172,9 +172,11 @@ def analyze(
     sheet = analysis.sheet
     _print_sheet(sheet)
     if recap:
+        from zelles.extraction.confidence import rules_to_check  # noqa: PLC0415
         from zelles.recap import recap_workbook  # noqa: PLC0415
 
-        recap.write_bytes(recap_workbook(sheet, analysis.chunks, templates, dpgf=lines))
+        check = rules_to_check(settings.recap_check_below)
+        recap.write_bytes(recap_workbook(sheet, analysis.chunks, templates, lines, check))
         console.print(f"Wrote {recap}")
     if output:
         suffix = output.suffix.lower()
@@ -357,6 +359,25 @@ def compare(
     )
 
 
+def _write_rule_table(path: Path, report: EvalReport) -> None:
+    from zelles.extraction.confidence import RuleRecord, rule_table  # noqa: PLC0415
+
+    m = report.manifest
+    records = {
+        name: RuleRecord(predicted=c.predicted, correct=c.correct)
+        for name, c in report.rules.items()
+    }
+    table = rule_table(
+        records,
+        scorer_version=m.scorer_version if m else None,
+        git_commit=m.git_commit if m else None,
+        keys_sha256=m.keys_sha256 if m else None,
+        cases=len(report.cases),
+    )
+    path.write_text(json.dumps(table, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    console.print(f"Wrote the rule record to {path}")
+
+
 def _print_items(it: ItemCounts) -> None:
     from zelles.evaluation.items import EXTRA_CAUSES, MISS_CAUSES  # noqa: PLC0415
 
@@ -372,6 +393,12 @@ def _print_items(it: ItemCounts) -> None:
         if causes:
             ranked = sorted(causes.items(), key=lambda kv: -kv[1])
             console.print(f"  {title}: " + " · ".join(f"{n} {labels[c]}" for c, n in ranked))
+    if it.values_to_check or it.lines_to_check:
+        console.print(
+            f"  to check: {it.lines_to_check} lines offered apart, a general clause once · "
+            f"{it.values_to_check} values on the items found, "
+            f"{it.found_to_check} of them right on their own item"
+        )
 
 
 @app.command("eval")
@@ -407,6 +434,15 @@ def evaluate(
             "succeeded; run only the other cases."
         ),
     ] = False,
+    rule_table: Annotated[
+        Path | None,
+        typer.Option(
+            "--rule-table",
+            dir_okay=False,
+            help="Write each rule's strict counts, the record the recap judges rules by "
+            "(src/zelles/extraction/rule_record.json). Train sets only.",
+        ),
+    ] = None,
 ) -> None:
     """Score extraction against the golden set (per-field precision, recall, F1)."""
     from zelles.corpus.split import SEAL_FILE  # noqa: PLC0415
@@ -420,6 +456,12 @@ def evaluate(
         )
     if resume and save_predictions is None:
         raise typer.BadParameter("resumes the folder of --save-predictions", param_hint="--resume")
+    if rule_table is not None and (blind or sealed or not rules):
+        # Rules are judged on the train tenders only, so held-out scores stay blind to them.
+        raise typer.BadParameter(
+            "rules are judged with the rules on, on a train set: not --blind, sealed or --no-rules",
+            param_hint="--rule-table",
+        )
     settings = _settings(model, None).model_copy(update={"rules_enabled": rules})
     report = asyncio.run(
         run_eval(
@@ -438,6 +480,8 @@ def evaluate(
                 f"{report.manifest.model_dump_json() if report.manifest else '{}'}"
                 f" strict_f1={report.strict_f1:.4f}\n"
             )
+    if rule_table is not None:
+        _write_rule_table(rule_table, report)
     if blind or sealed:
         report = report.blinded()
     if json_out is not None:
