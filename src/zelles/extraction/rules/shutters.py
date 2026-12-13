@@ -16,11 +16,56 @@ from zelles.extraction.rules.base import (
     Rule,
 )
 
+# A shutter named in the sentence or in the article's own headings (not a lot's title).
+_SHUTTER_NEAR = re.compile(
+    r"\bvolets?\b|\bstores?\b|brises?[- ]soleils?|\bBSO\b|persiennes?|protections?\s+solaires?|"
+    r"occultations?|rideaux?\s+métalliques?|\bVR\b",
+    _I,
+)
+# The sizes of a priced line: "1200 x 1500", "2,40 m x 1,60 m".
+_PAIR = r"\d+(?:[.,]\d+)?\s*(?:m\s*)?[xX×]\s*\d+"
+# Where a shutter's description ends: its sentence's verb, or a dash before another item
+# ("stores vénitiens - Pose en applique").
+_SHUTTER_END = r"\s+(?:ne\s+)?(?:seront|sera|devront|devra|doivent|doit)\b|\s+[-–]\s"
+# One character of a shutter's description, up to its maker or model ("stores vénitiens
+# … de chez X modèle Y" gives the type, the maker and the model apart), or the sizes and
+# total of a priced line.
+_MAKER_STOP = (
+    rf"(?:(?!\s+(?:de\s+chez|modèle|{_PAIR}|(?-i:Ens|Total))\b"
+    rf"|{_SHUTTER_END})[^.;,\n])"
+)
+# One character of a shutter part's description, up to the next part or clause.
+_SH = (
+    r"(?:(?!\s+(?:avec|et|ou|pour|permettant|située?s?|suivant|selon|compris)\b"
+    rf"|{_SHUTTER_END})(?:[^.;,\n]|(?<=\d)[.,](?=\d)))"
+)
+# A size on a priced line: "2,40 x 1,60", "1200 mm", "4 m".
+_SIZE = r"\d+(?:[.,]\d+)?\s*(?:[xX×]|(?:mm|cm|m)\b)"
+# One character of a run of persiennes or hinged shutters, up to its sentence's verb.
+_RUN = rf"(?:(?!{_SHUTTER_END})[^.;\n])"
+# The inlets themselves, and what the lot does with them: supplied, fitted, slotted for.
+_INLET = r"(?:grilles?\s+d['’]\s*)?entr[ée]es?\s+d['’]\s*air"
+_INLET_SUBJECT = re.compile(rf"{_INLET}|grilles?\s+de\s+ventilation|bouches?\s+d['’]\s*air", _I)
+_INLET_KIND = (
+    r"(?:\s+(?:acoustiques?|(?:auto|hygro)\s*-?\s*r[ée]g(?:l|ul)(?:ables?|ée?s?)|type\s+[AB]\b|"
+    r"insonoris[ée]e?s?))+"
+)
+_INLET_WORK = re.compile(
+    r"\b(?:fourni\w*|pos(?:e|er|é|ée|és|ées)|réservations?|mortais\w*|percements?|découpes?|"
+    r"mise\s+en\s+place|équipée?s?|intégrée?s?|munie?s?|incorporée?s?)\b",
+    _I,
+)
+
 RULES: list[Rule] = [
     Rule(
         F.SHUTTERS,
         re.compile(
-            r"\bvolets?\s+roulants?(?:(?![,\s]+(?:seront\s+munis|devr(?:a|ont)|choisis|ne|le\s+cas)\b)[^.;\n]){0,90}|\bstores?\s+(?:intérieurs?|extérieurs?|occultants?|vénitiens?|bannes?|à\s+projection|à\s+l'italienne|enrouleurs?|screens?)[^.;,\n]{0,40}|\bmanivelle\b|\bpersiennes?\b[^.;\n]{0,80}|\bvolets?\s+battants?[^.;\n]{0,60}|\bBSO\b|\bbrise-soleil[^.;,\n]{0,40}|\bcoffre\s+(?![-–]|afin\b|de\s+serrure|avec\s+cylindre|en\s+tôle)[^.;,\n]{2,40}|\bman(?:œ|oe)uvre\s+(?:manuelle|électrique|motorisée|radio|solaire|par\s+(?:sangle|treuil|manivelle))(?:(?!\s+(?:pour|avec)\b)[^.;\n]){0,40}",
+            r"\bvolets?\s+roulants?(?:(?![,\s]+(?:seront\s+munis|devr(?:a|ont)|choisis|ne|le\s+cas)\b)[^.;\n]){0,90}"
+            rf"|\bstores?\s+(?:intérieurs?|extérieurs?|occultants?|vénitiens?|bannes?|à\s+projection|à\s+descente\s+verticale|à\s+l'italienne|enrouleurs?|enroulables?|de\s+toiture|screens?){_MAKER_STOP}{{0,40}}"
+            r"|\bmanivelles?(?:\s+(?:amovibles?|de\s+secours|décrochables?|coudées?))?\b"
+            rf"|\bpersiennes?\b{_RUN}{{0,80}}|\bvolets?\s+battants?{_RUN}{{0,60}}|\bBSO\b"
+            rf"|\bbrises?[- ]soleils?{_MAKER_STOP}{{0,40}}|\brideaux?\s+métalliques?{_MAKER_STOP}{{0,60}}"
+            r"|\bcoffre\s+(?![-–]|afin\b|de\s+serrure|avec\s+cylindre|en\s+tôle)[^.;,\n]{2,40}",
             _I,
         ),
         0.65,
@@ -30,12 +75,13 @@ RULES: list[Rule] = [
         F.SHUTTERS,
         re.compile(
             r"\b(?:monoblocs?|blocs?[- ]baies?|coffres?\s+(?:tunnels?|demi[- ]linteaux?)|"
-            r"treuils?|sangles?|tringles?|motoris[ée]e?s?|radio|filaires?)\b",
+            r"treuils?|sangles?|tringles?|motoris[ée]e?s?|filaires?)\b",
             _I,
         ),
         0.6,
         requires=_SHUTTER_SUBJECT,
         excludes=re.compile(r"facteur\s+solaire|\bSw\b|entr[ée]es?\s+d'air", _I),
+        inside_once=True,  # "filaire" in "manœuvre électrique filaire"
     ),
     Rule(  # an item listed under a shutter article: "- tablier composé de lames …", "- motorisation …"
         F.SHUTTERS,
@@ -56,7 +102,7 @@ RULES: list[Rule] = [
     Rule(  # decorative or fixed shutters, motors, anti-lift locks, named makers
         F.SHUTTERS,
         re.compile(
-            r"\bvolets?\s+(?:décoratifs|fixes|bois)(?:\s+(?:fixes|décoratifs))?\b|\bmoteurs?\s+tubulaires?\b|\bmoteurs?\s+(?:de\s+chez\s+)?(?-i:[A-Z]{4,})\b|\banti-?\s?soul[èe]vement\b|\b(?:Griesser|Somfy|Simu|Bubendorff|Profalux)\b",
+            r"\bvolets?\s+(?:(?:en\s+)?bois|décoratifs|fixes|pleins?|persiennés?|coulissants?|pliants?|repliables?)(?:\s+(?:fixes|décoratifs|extérieurs?))?\b|\bmoteurs?\s+tubulaires?\b|\bmoteurs?\s+(?:de\s+chez\s+)?(?-i:[A-Z]{4,})\b|\b(?:systèmes?\s+|dispositifs?\s+)?anti-?\s?(?:soul[èe]vement|relevage)\b|\b(?:Griesser|Somfy|Simu|Bubendorff|Profalux|Baumann\s+H[üu]ppe|Warema|Franciaflex|Soprofen|Zurfluh)\b",
             _I,
         ),
         0.6,
@@ -105,12 +151,13 @@ RULES: list[Rule] = [
         F.AIR_INLETS,
         re.compile(rf"\bentr[ée]es?\s+d'air\b[^.;\n]{{0,70}}?(\d{{2}}){DB}", _I),
         0.7,
-        excludes=re.compile(r"coffres?|\bEA\b", _I),
+        # a shutter box's rating, or the facade's isolation the inlets are part of
+        excludes=re.compile(r"coffres?|\bEA\b|\bDnT\b|isolement", _I),
         normalize=lambda m: f"{m.group(1)} dB",
     ),
     Rule(  # a maker named for the inlets
         F.AIR_INLETS,
-        re.compile(r"\b(?:Aldes|Aldès|Anjos|Renson)\b", _I),
+        re.compile(r"\b(?:Aldes|Aldès|Anjos|Renson|Aereco|France\s+Air)\b", _I),
         0.65,
         requires=re.compile(r"\bair\b|ventilation|VMC|mortais|grilles?|bouches?", _I),
     ),
@@ -122,5 +169,128 @@ RULES: list[Rule] = [
         ),
         0.65,
         requires=re.compile(r"\bair\b|ventilation|VMC|mortais|grilles?|bouches?", _I),
+    ),
+    Rule(  # the inlets the lot supplies, fits or slots for, by kind: "pose des entrées d'air acoustiques"
+        F.AIR_INLETS,
+        re.compile(rf"\b(?:{_INLET}|grilles?\s+de\s+ventilation){_INLET_KIND}\b", _I),
+        0.6,
+        requires=_INLET_WORK,
+        excludes=re.compile(r"\bsans\s+entr[ée]es?\s+d['’]\s*air", _I),
+        in_heading=True,  # "3.2 Pose des entrées d'air"
+    ),
+    Rule(  # the airflow: "module 30", "débit 22 et 30 m3/h"
+        F.AIR_INLETS,
+        re.compile(
+            r"\bmodules?\s+(?:de\s+)?\d{2}(?:\s*(?:,|et|ou)\s*\d{2})*(?:\s*m[3³]\s*/\s*h)?\b"
+            r"|\b\d{2}\s*m[3³]\s*/\s*h(?:\s*(?:,|et|ou)\s*\d{2}\s*m[3³]\s*/\s*h)*",
+            _I,
+        ),
+        0.6,
+        context_requires=_INLET_SUBJECT,
+    ),
+    Rule(  # "entrées d'air … type X ou similaire"
+        F.AIR_INLETS,
+        re.compile(_TYPE_X, _I),
+        0.6,
+        requires=_INLET_SUBJECT,
+        excludes=re.compile(
+            rf"{_HARDWARE_SUBJECT.pattern}|{_GLASS_SUBJECT.pattern}|{_SHUTTER_SUBJECT.pattern}", _I
+        ),
+    ),
+    Rule(  # the drive: "manœuvre manuelle par treuil", "… par moteur avec commande radio"
+        F.SHUTTERS,
+        re.compile(
+            r"\bman(?:œ|oe)uvres?\s+(?:manuelle|électrique|motorisée|radio|solaire|"
+            r"par\s+(?:sangle|treuil|manivelle|moteur|télécommande))"
+            r"(?:(?!\s+(?:pour|avec(?!\s+(?:commande|télécommande|inverseur|interrupteur)\b))\b)"
+            r"[^.;,\n]){0,50}",
+            _I,
+        ),
+        0.6,
+    ),
+    Rule(  # controls and sensors: "anémomètre", "commande centralisée", "inverseur à 3 boutons"
+        F.SHUTTERS,
+        re.compile(
+            r"\b(?:anémomètres?|luxmètres?|stations?\s+météo\w*|centralisation|"
+            r"inverseurs?(?:\s+(?:de\s+commande|à\s+\d\s+boutons?))?|"
+            r"télécommandes?(?:\s+radio)?(?:\s+individuelles?)?|"
+            r"commandes?\s+(?:centralisées?|individuelles?|individualisées?|groupées?|radio)"
+            r"(?:\s+individuelles?)?|bo[iî]tiers?\s+à\s+clé|"
+            r"capteurs?\s+(?:de\s+vent|solaires?|vent[- ]soleil|d['’]ensoleillement))\b",
+            _I,
+        ),
+        0.6,
+        near_requires=_SHUTTER_NEAR,
+    ),
+    Rule(  # guides, motor, slats, box: "coulisses en aluminium …", "lames de 80 mm"
+        F.SHUTTERS,
+        re.compile(
+            r"(?<!à\s)\bcoulisses?\s+(?:latérales\s+)?(?:(?:en\s+)?(?:alu\w*|acier|PVC|inox\w*)|"
+            rf"(?:à|avec)\s+joints?|renforcées?|profilées?|(?:de\s+)?\d+\s*mm)\b{_SH}{{0,40}}"
+            r"|\b(?:moteurs?|motorisations?)\s+(?:électriques?|tubulaires?|radio|filaires?|"
+            rf"asynchrones?|silencieux|intégrée?s?|(?:de\s+)?(?:type|marque)\b){_SH}{{0,40}}"
+            r"|\baxes?\s+d['’]enroulement\s+motoris\w*"
+            rf"|\blames?\s+(?:de\s+\d+\s*mm|à\s+double\s+paroi|pleines?|orientables?|agrafées?|"
+            r"rigides?|souples?|ajourées?|perforées?|isolées?|thermolaquées?|laquées?|"
+            rf"(?:en\s+)?(?:alu\w*|acier|PVC|bois)\b){_SH}{{0,40}}"
+            rf"|\bcaissons?\s+(?:de\s+volets?\s+roulants?\s+)?(?:R\s*=|isolés?|PVC|alu\w*|monoblocs?|"
+            rf"tunnels?|demi[- ]linteaux?|intégrés?){_SH}{{0,40}}"
+            rf"|\bbo[iî]tiers?\s+supérieurs?{_SH}{{0,30}}"
+            r"|\b(?:gonds?|pentures?|espagnolettes?|lambrequins?)\b",
+            _I,
+        ),
+        0.6,
+        near_requires=_SHUTTER_NEAR,
+        excludes=re.compile(r"\bengins?\b", _I),
+    ),
+    Rule(  # the slats' width: "lames … largeur 70 mm"
+        F.SHUTTERS,
+        re.compile(r"\blargeur\s+(?:de\s+)?\d{2,3}\s*mm\b", _I),
+        0.6,
+        requires=re.compile(r"\blames?\b", _I),
+        near_requires=_SHUTTER_NEAR,
+    ),
+    Rule(  # a model named after its maker: "de chez X modèle Y", "de type Y comprenant"
+        F.SHUTTERS,
+        re.compile(
+            r"\b(?:modèle|type)\s+(?:de\s+)?[\"“«]?\s*"
+            r"((?-i:(?!(?:BSO|VR|PVC|RAL)\b)(?:[A-Z][a-z]+\s+)?[A-Z]{3,}[A-Z0-9-]*(?:\s+[A-Z0-9]{1,6}\b)?))"
+            # "… ou équivalent" is read whole by the product rule
+            r"(?![^.;\n]{0,40}?\bou\s+(?:techniquement\s+)?(?:équivalent|similaire))",
+            _I,
+        ),
+        0.6,
+        requires=_SHUTTER_SUBJECT,
+        normalize=lambda m: m.group(1),
+    ),
+    Rule(  # the shutter an article's heading names, with its kind: "6.1 Stores bannes"
+        F.SHUTTERS,
+        re.compile(
+            r"\A[^\n]*?\b((?:stores?|rideaux?\s+métalliques?|brises?[- ]soleils?|persiennes?)"
+            # the kind is a word on the heading line, not a priced line's size or quantity
+            # ("Store 2,40 x 1,60 Ens")
+            rf"[^\S\n]+(?!(?:et|ou|y|compris|avec|pour|de\s+la|des|du)\b|{_SIZE}|(?-i:Ens|Total)\b)"
+            rf"(?:(?!\s+(?:et|ou|y\s+compris|compris|avec|pour)\b|\s+{_SIZE}|\s+(?-i:Ens|Total)\b)"
+            r"[^,;:(\n]){2,50})",
+            _I,
+        ),
+        0.6,
+        heading_only=True,
+        normalize=lambda m: m.group(1).strip(" ()-:"),
+    ),
+    Rule(  # a figure of the shutter: its box's "Uc ≤ 1 W/m².K", the blind's "gtot ≤ 0,20"
+        F.SHUTTERS,
+        re.compile(
+            r"\b(?:Uc|g\s?tot)\s*(?:[≤<=:]|inférieure?\s+à)\s*\d+(?:[.,]\d+)?(?:\s*W\s*/\s*m[²2]\s*\.?\s*K)?",
+            _I,
+        ),
+        0.6,
+        near_requires=_SHUTTER_NEAR,
+    ),
+    Rule(  # the blind's wind class: "résistance au vent : classe 3"
+        F.SHUTTERS,
+        re.compile(r"\brésistance\s+au\s+vent\s*:?\s*(?:de\s+)?classe\s+\d\b", _I),
+        0.6,
+        near_requires=_SHUTTER_NEAR,
     ),
 ]

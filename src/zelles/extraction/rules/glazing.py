@@ -12,7 +12,8 @@ from zelles.extraction.rules.base import (
     Rule,
 )
 
-_SAFETY_GLASS = re.compile(r"feuillet|stadip|anti-?\s?chute|effraction|sécurit|\bSP\s?\d", _I)
+_SAFETY_GLASS = re.compile(r"feuillet|stadip|anti-?\s?chute|effraction|s[ée]curit|\bSP\s?\d", _I)
+_SAFETY_CONTEXT = re.compile(rf"{_GLASS_SUBJECT.pattern}|{_SAFETY_GLASS.pattern}", _I)
 
 
 RULES: list[Rule] = [
@@ -80,7 +81,9 @@ RULES: list[Rule] = [
     Rule(
         F.SAFETY_GLAZING,
         re.compile(
-            r"\b(?:vitrage\s+)?(?:feuilleté|trempé)(?:\s+de\s+sécurité)?(?:\s+\d{2}\.\d)?|\bSP\s?\d{2,3}\b|\bP[1-8][AB]\b",
+            r"\b(?:vitrage\s+)?(?:feuillet[ée]|tremp(?:é|(?-i:E)))(?:\s+de\s+s[ée]curit[ée])?"
+            r"(?:\s+(?:(?:sur\s+les|sur|aux)\s+)?(?:2|deux)\s+faces|\s+\d{2}[./]\d)?"
+            r"|\b(?:1|une|2|deux)\s+faces?\s+feuillet[ée]e?s?|\bSP\s?\d{2,3}\b|\bP[1-8][AB]\b",
             _I,
         ),
         0.75,
@@ -88,11 +91,11 @@ RULES: list[Rule] = [
     Rule(  # "STADIP PROTECT 44.2", "sécurit", "anti-effraction", "anti-chute"
         F.SAFETY_GLAZING,
         re.compile(
-            r"\bstadip(?:\s+protect)?(?:\s+\d{2}[.,/-]\d)?\b|\bs[ée]curit\b|\b(?:retardateur\s+d'|anti-?\s?)effraction\b|\banti-?\s?chutes?\b|(?<![\w.,/-])([1-9])\1[.,]\d(?![\w.,/-])",
+            r"\bstadip(?:\s+protect)?(?:\s+\d{2}[.,/-]\d)?\b|\bs[ée]curit\b|\b(?:retardateur\s+d'|anti-?\s?)effraction\b|\banti-?\s?chutes?\b|(?<![\w.,/-])([1-9])\1[.,/]\d(?![\w.,/-])",
             _I,
         ),
         0.7,
-        requires=re.compile(rf"{_GLASS_SUBJECT.pattern}|{_SAFETY_GLASS.pattern}", _I),
+        requires=_SAFETY_CONTEXT,
         excludes=re.compile(r"\bserrures?\b|\bportes?\b(?!-fen)|\bvolets?\b", _I),
     ),
     Rule(
@@ -113,5 +116,23 @@ RULES: list[Rule] = [
         re.compile(r"\bintercalaires?\s+[^.;,\n)]{2,40}|\bwarm[- ]edge\b|\bbord chaud\b", _I),
         0.7,
         excludes=re.compile(r"transport|emball|frottement", _I),
+        # glazing bars set between the panes ("petits bois intercalaires") are no spacer
+        before_excludes=re.compile(r"(?:petits?[- ]bois|croisillons?)\s+(?:\w+\s+)?$", _I),
+    ),
+    Rule(  # a laminated make-up on a door's glass or in a table of glazings: "44/2", "55.2"
+        F.SAFETY_GLAZING,
+        re.compile(
+            r"\bstadip(?:\s+protect)?\s+\d{2}[.,/]\d\b|(?<![\w.,/-])([3-9])\1[.,/][1-4](?![\w.,/-])",
+            _I,
+        ),
+        0.65,
+        context_requires=_SAFETY_CONTEXT,
+    ),
+    Rule(  # the pendulum class of NF EN 12600: "classement 1(B)1"
+        F.SAFETY_GLAZING,
+        re.compile(r"(?<![\w/-])[1-3]\s?\(?[BC]\)?\s?[1-3](?![\w/-])"),
+        0.65,
+        requires=re.compile(r"12\s?600|pendul|\bchocs?\b", _I),
+        normalize=lambda m: re.sub(r"[\s()]", "", m.group(0)),
     ),
 ]

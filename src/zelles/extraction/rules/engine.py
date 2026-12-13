@@ -28,8 +28,9 @@ _WORKS = re.compile(r"\bdépose|démolition|remplacement|travaux|reprise|adaptat
 # Descriptive fields: one value per article and trigger word is enough
 # ("persienne", "persienne)", "Persienne offrant..." are the same requirement).
 # Free-text fields where a match inside a longer match of the same field is the same
-# requirement read twice by two rules.
-_NESTED_ONCE = frozenset({F.INSTALLATION})
+# requirement read twice by two rules ("serrure" in "boîtier de serrure encastré", "44.2" in
+# "vitrage feuilleté 44.2").
+_NESTED_ONCE = frozenset({F.INSTALLATION, F.HARDWARE, F.AIR_INLETS, F.SAFETY_GLAZING})
 
 _ONE_PER_ARTICLE = frozenset(
     {
@@ -61,6 +62,7 @@ _DESCRIPTIVE = frozenset(
         F.FRAME_MATERIAL,
         F.SHUTTERS,
         F.INSTALLATION,
+        F.AIR_INLETS,
     }
 )
 # A standard's reference, and a value inside the title that follows it when a list of
@@ -77,10 +79,11 @@ _IN_LISTED_TITLE = re.compile(
     _I,
 )
 _TITLE_WINDOW = 200  # characters looked at for a listed standard's title
-# A list of documents to hand over names products without requiring them.
+# A list of documents to hand over names products without requiring them; so do the
+# welds and plates of metalwork (but a hinge "à platine" is a part).
 _DOCUMENT_LIST = re.compile(
     r"fiches?\s+techniques|documents?\s+à\s+fournir|plans?\s+de\s+repérage|\bDOE\b|notices?\s+d|"
-    r"soudures?|platines?",
+    r"soudures?|(?<!fiches\sà\s)(?<!fiche\sà\s)platines?",
     _I,
 )
 _REFERENCE_ITEM = re.compile(
@@ -94,7 +97,7 @@ _EXCLUSION_LEAD = re.compile(
 _NO_PART_SPEC = re.compile(
     r"bonne\s+qualité|notoirement|livrée?s?\s+avec\s+(?:\d|trois|deux)\s+cl|remise\s+en\s+état|"
     r"\bcontrôle,|voir\s+article|\btels?\s+que\b|\betc\b|provisoires?|clé\s+de\s+chantier|"
-    r"à\s+charge\s+du\s+lot|titulaire\s+du\s+(?:présent\s+)?lot|le\s+cas\s+échéant|quelconque\s+oubli|"
+    r"[àa]\s+charge\s+du\s+lot|titulaire\s+du\s+(?:présent\s+)?lot|le\s+cas\s+échéant|quelconque\s+oubli|"
     r"sont\s+décrits|raccordements?\s+électriques|\bminium\b|dimensionn|\bnoeuds?\b|\bassemblages?\b|"
     r"portail|clôtures?|boîtes?\s+aux\s+lettres|angle\s+rentrant|<\s*50\s*N\b|"
     r"(?:située?s?|comprise)\s+entre\s+0",
@@ -111,6 +114,20 @@ _CONTENTS_LINE = re.compile(r"\.{5,}|…{3,}")
 _PART_FIELDS = frozenset({F.HARDWARE, F.SHUTTERS})
 # The handle's position is an accessibility rule, not a hardware spec.
 _HANDLE_POSITION = re.compile(r"\bpositionn[ée]|\bréglementation|\bconformément", _I)
+# A part as the subject of a general statement ("les ferrures seront dissimulées …", "le
+# ferme-porte devra rester accessible") is no part spec; what it is made of still is
+# ("les vis seront en inox").
+_STATEMENT = re.compile(
+    r"\b(?:ne\s+)?(?:(?:seront|sera)(?!\s+(?:en|de\s+type|du\s+type|réalisée?s?\s+en|fabriquée?s?\s+en)\b)"
+    r"|devront|devra|doivent|doit|pourront|pourra|porteront|bénéficieront|comprendront)\b",
+    _I,
+)
+# A part removed or put back is none to supply: "dépose des volets", "dépose / repose des stores".
+_REMOVED_BEFORE = re.compile(
+    r"\b(?:dépose|repose)s?\s*(?:/\s*(?:dépose|repose)\s*)?"
+    r"(?:(?:de\s+)?(?:l['’]|la|le|les|des|du|d['’])\s*)?(?:(?:anciens?|anciennes?)\s+)?$",
+    _I,
+)
 
 
 # Head words too generic to tell two values apart on their own: "volets battants" and
@@ -203,6 +220,10 @@ def _keep(
         f"{sentence} {headings}"
     ):
         return False
+    if rule.near_requires is not None and not rule.near_requires.search(
+        " ".join([sentence, *headings.split(" > ")[-2:]])
+    ):
+        return False
     before = body[max(0, match.start() - _BEFORE) : match.start()]
     if rule.before_excludes is not None and rule.before_excludes.search(before):
         return False
@@ -233,6 +254,12 @@ def _keep(
     word = match.group(0).lower()
     if rule.field == F.HARDWARE and word.startswith("poign") and _HANDLE_POSITION.search(sentence):
         return False  # the accessibility note on handle height, not a handle spec
+    if rule.field == F.HARDWARE and _STATEMENT.search(match.group(0)):
+        return False
+    if rule.field in _PART_FIELDS and (
+        _EXISTING.search(match.group(0)) or _REMOVED_BEFORE.search(before)
+    ):
+        return False  # a part already there is none to supply: "repose des stores existants"
     # a threshold is an accessibility item only in a PMR context
     return not (
         rule.field == F.ACCESSIBILITY
@@ -272,10 +299,12 @@ def _clean(text: str) -> str:
 def extract_with_rules(chunks: list[Chunk]) -> list[Requirement]:
     """Run every rule over every chunk and return cited requirements."""
     found: dict[tuple[str, str, str], Requirement] = {}
-    per_slot: dict[tuple[SpecField, str], tuple[str, str, str]] = {}
+    per_slot: dict[tuple[SpecField, str], list[tuple[str, str, str]]] = {}
+    headed: set[tuple[str, str, str]] = set()  # values read from a heading line
     for chunk in chunks:
-        # free-text spans kept in this chunk, so a value inside a longer one is not repeated
-        spans: list[tuple[int, int, tuple[str, str, str]]] = []
+        # the values kept in this chunk and where they were read, so a value inside a
+        # longer one of its field is not repeated
+        spans: list[_Span] = []
         # A chapter on the existing building describes what is there, so its values are
         # not requirements; the standards and rules it cites still bind the works.
         rules = _BINDING_ANYWHERE_RULES if describes_existing(chunk) else RULES
@@ -290,7 +319,10 @@ def extract_with_rules(chunks: list[Chunk]) -> list[Requirement]:
             if rule.heading_requires is not None and not rule.heading_requires.search(headings):
                 continue
             for match in rule.pattern.finditer(body):
-                if match.start() < skip and not rule.in_heading:
+                in_heading = match.start() < skip
+                if (in_heading and not (rule.in_heading or rule.heading_only)) or (
+                    rule.heading_only and not in_heading
+                ):
                     continue
                 sentence = _sentence_around(body, match.start())
                 if not _keep(
@@ -327,28 +359,74 @@ def extract_with_rules(chunks: list[Chunk]) -> list[Requirement]:
                     rule=rule.name,
                 )
                 key = req.dedupe_key()
-                if rule.field in _NESTED_ONCE:
-                    start, end = match.span()
-                    if any(a <= start and end <= b for a, b, _ in spans):
-                        continue  # "compribande" inside "calfeutrement par compribande"
-                    for a, b, inner in spans:
-                        mine = found.get(inner)
-                        cited = mine.citation if mine else None
-                        if start <= a and b <= end and cited and cited.chunk_id == chunk.id:
-                            del found[inner]
-                    spans.append((start, end, key))
+                start, end = match.span()
+                once = rule.field in _NESTED_ONCE or rule.inside_once
+                if once and _inside(spans, rule.field, start, end):
+                    continue  # "compribande" inside "calfeutrement par compribande"
                 if rule.field in _ONE_PER_ARTICLE:
                     slot = (rule.field, f"{chunk.id}:{_slot_word(value)}")
-                    previous = per_slot.get(slot)
-                    if previous is not None and previous in found:
-                        # Keep the most informative value for this sentence.
-                        if _informative(req) <= _informative(found[previous]):
-                            continue
-                        del found[previous]
-                    if key not in found:
-                        per_slot[slot] = key
+                    kept = per_slot[slot] = [k for k in per_slot.get(slot, []) if k in found]
+                    if not _take_slot(kept, key, req, found, headed, in_heading=in_heading):
+                        continue
+                _drop_nested(spans, found, (rule.field, start, end), chunk.id)
+                spans.append((rule.field, start, end, key, once))
                 found.setdefault(key, req)
     return _drop_repeated_standards(_drop_bare_parts(list(found.values())))
+
+
+# a kept value: its field, where it was read, its key, and whether a longer value drops it
+_Span = tuple[SpecField, int, int, tuple[str, str, str], bool]
+
+
+def _inside(spans: list[_Span], field: SpecField, start: int, end: int) -> bool:
+    """Whether a longer value of the field kept in the chunk already says this one."""
+    return any(f == field and a <= start and end <= b for f, a, b, _, _ in spans)
+
+
+def _drop_nested(
+    spans: list[_Span],
+    found: dict[tuple[str, str, str], Requirement],
+    read: tuple[SpecField, int, int],
+    chunk_id: str,
+) -> None:
+    """Drop the values a longer value now says, where their rule reads them once."""
+    field, start, end = read
+    for f, a, b, inner, once in spans:
+        mine = found.get(inner)
+        cited = mine.citation if mine else None
+        if once and f == field and start <= a and b <= end and cited and cited.chunk_id == chunk_id:
+            del found[inner]
+
+
+def _take_slot(
+    kept: list[tuple[str, str, str]],
+    key: tuple[str, str, str],
+    req: Requirement,
+    found: dict[tuple[str, str, str], Requirement],
+    headed: set[tuple[str, str, str]],
+    *,
+    in_heading: bool,
+) -> bool:
+    """Whether a value takes its part's place in the article, dropping the one it betters.
+
+    The most informative value of a part is kept, but a value read from the heading line
+    never displaces one read in the body: the heading names what the body describes.
+    """
+    same = next((k for k in kept if _same_part(found[k], req)), None)
+    if same is not None:
+        if (in_heading and same not in headed) or (
+            _informative(req) <= _informative(found[same]) and (same in headed) == in_heading
+        ):
+            return False
+        del found[same]
+        kept.remove(same)
+    if key not in found:
+        kept.append(key)
+        if in_heading:
+            headed.add(key)
+        else:
+            headed.discard(key)
+    return True
 
 
 # What makes an installation value specific: a size, a material, a sealant.
@@ -357,6 +435,22 @@ _INSTALL_DETAIL = re.compile(
     r"mastic|mousse|bande|compri",
     _I,
 )
+
+
+# Hardware parts and openings that share a name are told apart by what follows it
+# ("poignée de tirage", "poignée de manœuvre"; "châssis fixe", "châssis de désenfumage");
+# one is the other read again only when it repeats the other's start ("poignée",
+# "poignée de tirage en inox").
+_DISTINCT_PARTS = frozenset({F.HARDWARE, F.OPENING_TYPE})
+
+
+def _same_part(kept: Requirement, new: Requirement) -> bool:
+    """Whether two values of one slot word in an article are one requirement."""
+    if new.field not in _DISTINCT_PARTS:
+        return True
+    a, b = comparable(kept.value), comparable(new.value)
+    short, long = sorted((a, b), key=len)
+    return long == short or long.startswith(short + " ")
 
 
 def _informative(req: Requirement) -> tuple[bool, int]:
