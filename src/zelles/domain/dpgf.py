@@ -72,7 +72,9 @@ class DpgfLine(BaseModel, frozen=True):
         default=None, description="How it was given to its item: 'number', 'mark' or 'words'."
     )
     doubt: str | None = Field(
-        default=None, description="Why the item its number points to was not given it."
+        default=None,
+        description="What to check: why the item its number points to was not given it, or"
+        " why the item its words point to may price only part of it.",
     )
 
     def line(self, width: int = 60) -> str:
@@ -124,10 +126,12 @@ def link_lines(book: ItemBook, lines: list[DpgfLine]) -> DpgfLinks:
         by_words = own_numbering and not doubt and not _cctp_numbered(line.number, numbers)
         if index is None and by_words:
             index, how = _by_words(book.items, named, line), "words"
+            if index is not None:
+                doubt = _one_part(book.items[index], named[index], line)
         if index is None:
             links.unlinked.append(line.model_copy(update={"doubt": doubt}))
         else:
-            links.by_item[index].append(line.model_copy(update={"linked_by": how}))
+            links.by_item[index].append(line.model_copy(update={"linked_by": how, "doubt": doubt}))
     return links
 
 
@@ -336,13 +340,28 @@ def _by_words(items: list[JoineryItem], named: list[_Named], line: DpgfLine) -> 
     return ranked.index(best)
 
 
+def _line_kind(said_as: str) -> ItemKind | None:
+    kind = kind_of(_spelt(said_as))
+    if kind is None and _WINDOW_FORM.search(said_as) and not _DOOR.search(said_as):
+        return ItemKind.WINDOW  # "Pose OF 2 vantaux" prices a window
+    return kind
+
+
+def _one_part(item: JoineryItem, names: _Named, line: DpgfLine) -> str | None:
+    """What to check about a line a composed frame takes though it names one kind of its
+    parts only ("Châssis fixe" under "Châssis composé fixe avec ouvrant ou porte")."""
+    said_as = f"{line.heading or ''} {line.designation}"
+    kind = _line_kind(said_as)
+    if not names.composed or kind in (None, item.kind) or _COMPOSED.search(_spelt(said_as)):
+        return None
+    return "it names one part of a composed frame"
+
+
 def _word_scores(items: list[JoineryItem], named: list[_Named], line: DpgfLine) -> list[_Score]:
     """How well the line or its section names each item."""
     said_as = f"{line.heading or ''} {line.designation}"
     text = _spelt(said_as)
-    words, kind = _words(text), kind_of(text)
-    if kind is None and _WINDOW_FORM.search(said_as) and not _DOOR.search(said_as):
-        kind = ItemKind.WINDOW  # "Pose OF 2 vantaux" prices a window
+    words, kind = _words(text), _line_kind(said_as)
     option = _OPTION.search(text)
     material = _frame_material(line.designation) or _frame_material(line.heading or "")
     gate = names_gate(text)

@@ -652,6 +652,11 @@ def test_a_word_link_weighs_rare_words_and_reads_a_composed_frame() -> None:
         line(2, "OF 2 vantaux 1200 x 1350"),
         # "composé" names one item; "française" and "deux" name two each
         line(3, "Compo OF 2 vantaux fixe latéraux 2450 x 2250"),
+        line(4, "Châssis fixe 1200 x 2000"),  # the composed frame's fixed part, at best
     ]
     links = link_lines(book, lines)
-    assert [[ln.row for ln in item] for item in links.by_item] == [[2], [], [3], []]
+    assert [[ln.row for ln in item] for item in links.by_item] == [[2], [], [3, 4], []]
+    assert [ln.doubt for ln in links.by_item[2]] == [
+        None,
+        "it names one part of a composed frame",
+    ]
