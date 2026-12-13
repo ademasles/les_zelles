@@ -223,6 +223,13 @@ def test_bare_numbers_continue_a_list_of_european_standards() -> None:
     assert "EN 1990" not in found
 
 
+def test_a_list_of_standards_repeats_the_prefix_of_its_first_code() -> None:
+    reqs = _extract("Classement AEV selon les normes NF EN 12207, 12208 et 12210.")
+    found = _values(reqs, F.STANDARDS)
+    assert {"NF EN 12207", "NF EN 12208", "NF EN 12210"} <= found, found
+    assert not {"EN 12208", "EN 12210"} & found, found
+
+
 def test_accessibility_range_keeps_both_bounds() -> None:
     reqs = _extract("Les poignées seront placées entre 0,90 m et 1,30 m du sol fini (PMR).")
     assert any("0,90 m et 1,30 m" in v for v in _values(reqs, F.ACCESSIBILITY))
