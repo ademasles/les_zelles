@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import pytest
 from openpyxl import load_workbook
 from typer.testing import CliRunner
 
@@ -47,6 +48,7 @@ def test_a_wrong_extension_fails_before_the_analysis(tmp_path: Path) -> None:
 
 
 def test_the_estimate_counts_the_calls_and_sends_nothing(tmp_path: Path) -> None:
+    pytest.importorskip("anthropic")  # the model's client is built, though never called
     code, out = _run(tmp_path, "--estimate", "-m", "anthropic:claude-haiku-5-5")
     assert code == 0
     assert re.search(r"anthropic:claude-haiku-5-5: \d+ calls, about [\d,]+ tokens of prompt", out)
