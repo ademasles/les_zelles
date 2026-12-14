@@ -450,12 +450,31 @@ def _print_items(it: ItemCounts) -> None:
             shown, right = it.shown_by_field.get(f, 0), it.found_by_field.get(f, 0)
             by_field.add_row(f, str(shown), str(right), str(it.expected_by_field.get(f, 0)))
         console.print(by_field)
+    if it.missed_by_field:
+        _print_missed_by_field(it)
     if it.values_to_check or it.lines_to_check:
         console.print(
             f"  to check: {it.lines_to_check} lines offered apart, a shared clause once · "
             f"{it.values_to_check} values on the items found, "
             f"{it.found_to_check} of them right on their own item"
         )
+
+
+def _print_missed_by_field(it: ItemCounts) -> None:
+    """Why the key values of each field are missing from their items, most missed first."""
+    from zelles.evaluation.items import MISS_CAUSES  # noqa: PLC0415
+
+    missed: dict[str, dict[str, int]] = {}
+    for key, n in it.missed_by_field.items():
+        field, cause = key.rsplit(" ", 1)
+        missed.setdefault(field, {})[cause] = n
+    table = Table(title="Key values missed on their item, by field and cause")
+    for col in ("Field", "Missed", *MISS_CAUSES.values()):
+        table.add_column(col)
+    for field, causes in sorted(missed.items(), key=lambda kv: (-sum(kv[1].values()), kv[0])):
+        counts = [str(causes.get(cause, 0)) for cause in MISS_CAUSES]
+        table.add_row(field, str(sum(causes.values())), *counts)
+    console.print(table)
 
 
 def _print_book(report: EvalReport) -> None:
