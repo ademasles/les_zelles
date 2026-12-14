@@ -33,10 +33,12 @@ _NAMED_PART = (
     r"serrures?|crémones?|fermes?-?\s?portes?|poignées?|béquilles?|cylindres?|paumelles?|gâches?|"
     r"barres?\s+anti-?\s?paniques?|ventouses?|charnières?|butoirs?"
 )
-# A part named as missing is no requirement: "vantail non muni de poignée", "sans serrure".
+# A part named as missing is no requirement: "vantail non muni de poignée", "sans serrure",
+# "pas de poignée côté extérieur", "aucune serrure".
 _ABSENT = re.compile(
-    r"(?:\bnon\s+munie?s?|\bdépourvue?s?|\bdémunie?s?)\s+(?:de|d['’])\s*(?:une?\s+|la\s+|les\s+)?$"
-    r"|\bsans\s+(?:une?\s+|la\s+|les\s+)?$",
+    r"(?:\bnon\s+munie?s?|\bdépourvue?s?|\bdémunie?s?|\bpas)\s+(?:de|d['’])\s*"
+    r"(?:une?\s+|la\s+|les\s+)?$"
+    r"|\b(?:sans|aucune?s?|ni)\s+(?:une?\s+|la\s+|les\s+)?$",
     _I,
 )
 # A part name that starts a word, also as a list item ("-serrure"), but not the end of a

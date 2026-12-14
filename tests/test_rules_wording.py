@@ -1183,6 +1183,8 @@ def test_glazing_bars_between_the_panes_are_no_spacer() -> None:
     "sentence",
     [
         "Porte de service sans serrure, fermée par l'intérieur.",
+        "Pas de poignée côté extérieur (ouverture depuis l'accueil).",
+        "Aucune serrure sur les châssis fixes.",
         "Toile tendue sur bras articulés pour les stores bannes.",
         "Crochets de sécurité fixés à la charpente par vis inox.",
     ],
