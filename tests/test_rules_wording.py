@@ -2341,6 +2341,18 @@ def test_a_shutter_s_listed_parts_are_read_under_a_lead_in_that_names_it() -> No
     assert not said & {"commandes à levier", "lames de ventilation"}
 
 
+def test_a_shutter_component_described_at_more_length_elsewhere_is_said_once() -> None:
+    text = (
+        "# 4 Occultations\n\n## 4.1 Volets roulants des chambres\n\n"
+        "Volets roulants à lames en aluminium, moteur électrique.\n\n## 4.2 Motorisation\n\n"
+        "Moteur électrique à couple motoréducteur, commande filaire.\n"
+    )
+    document, _ = parse_document(text.encode(), "cctp.md")
+    shutters = _values(extract_with_rules(chunk_document(document)), F.SHUTTERS)
+    assert any(v.startswith("Moteur électrique à couple motoréducteur") for v in shutters)
+    assert "moteur électrique" not in shutters
+
+
 def test_a_shutter_s_end_slat_is_no_part_of_its_own() -> None:
     body = (
         "Composition :\n- lames aluminium double paroi\n- lame finale en aluminium extrudé\n"

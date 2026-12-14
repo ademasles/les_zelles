@@ -614,8 +614,10 @@ def extract_with_rules(chunks: list[Chunk]) -> list[Requirement]:
                 quoted = [first.citation.quote if first.citation else "", *first.also_quoted]
                 if sentence not in quoted:  # "- Portes : A*3 E*7B V*A3" said again
                     first.also_quoted.append(sentence)
-    return _drop_finish_said_fuller(
-        _drop_repeated_standards(_drop_bare_parts(_drop_said_by_others(list(found.values()))))
+    return _drop_component_said_fuller(
+        _drop_finish_said_fuller(
+            _drop_repeated_standards(_drop_bare_parts(_drop_said_by_others(list(found.values()))))
+        )
     )
 
 
@@ -782,6 +784,27 @@ def _drop_finish_said_fuller(reqs: list[Requirement]) -> list[Requirement]:
         )
 
     return [r for r in reqs if not (r.field == F.FINISH and fuller_elsewhere(r.value))]
+
+
+# A shutter's component, which the tender describes once however many shutters it has.
+_COMPONENT_HEAD = re.compile(
+    r"^(?:(?:le|la|les|l')\s+)?(?:moteurs?|motorisations?|coffres?|caissons?|lames?|coulisses?|"
+    r"tabliers?|treuils?|man(?:œ|oe)uvres?|commandes?)\b"
+)
+
+
+def _drop_component_said_fuller(reqs: list[Requirement]) -> list[Requirement]:
+    """Drop a shutter component that the tender describes elsewhere at more length:
+    "moteur électrique" beside "moteur électrique à couple motoréducteur"."""
+    said = {comparable(r.value) for r in reqs if r.field == F.SHUTTERS}
+
+    def fuller_elsewhere(value: str) -> bool:
+        mine = comparable(value)
+        return _COMPONENT_HEAD.match(mine) is not None and any(
+            other.startswith(f"{mine} ") or other.startswith(f"{mine},") for other in said
+        )
+
+    return [r for r in reqs if not (r.field == F.SHUTTERS and fuller_elsewhere(r.value))]
 
 
 def _drop_repeated_standards(reqs: list[Requirement]) -> list[Requirement]:
