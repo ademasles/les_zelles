@@ -1194,6 +1194,16 @@ def test_no_hardware_named_as_missing_or_on_a_blind_or_a_roof(sentence: str) -> 
     assert not _values(reqs, F.HARDWARE), _values(reqs, F.HARDWARE)
 
 
+def test_parts_listed_under_a_removal_are_none_to_supply() -> None:
+    def hardware(body: str) -> set[str]:
+        return _values(_extract(body), F.HARDWARE)
+
+    assert not hardware("Dépose des accessoires : poignées, crémones, fixations.")
+    assert not hardware("Démontage des équipements existants :\n- poignées\n- crémones\n")
+    # a supply after its removal is still one
+    assert hardware("Fourniture et pose, après dépose des anciens châssis : crémone inox.")
+
+
 def test_a_handle_named_as_missing_is_no_handle() -> None:
     reqs = _extract("Verrou haut. Vantail de service non muni de poignée côté couloir.")
     assert not any(v.lower().startswith("poign") for v in _values(reqs, F.HARDWARE))

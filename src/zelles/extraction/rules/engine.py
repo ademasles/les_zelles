@@ -147,6 +147,13 @@ _REMOVED_BEFORE = re.compile(
     r"(?:(?:de\s+)?(?:l['’]|la|le|les|des|du|d['’])\s*)?(?:(?:anciens?|anciennes?)\s+)?$",
     _I,
 )
+# Nor is a part listed under a removal: "Dépose des accessoires : poignées, crémones", on
+# its line or under a lead-in; "pose, après dépose des anciens châssis : …" lists a supply.
+_REMOVAL_LIST = re.compile(
+    r"(?:^|[.;]\s+)[-–•*\s]*(?:la\s+)?(?:dépose|démontage|enlèvement)\b[^.;:\n]{0,60}:[^.;:\n]*$",
+    _I,
+)
+_REMOVAL_LEAD = re.compile(r"^[-–•*\s]*(?:la\s+)?(?:dépose|démontage|enlèvement)\b[^\n]*:\s*$", _I)
 
 
 # Head words too generic to tell two values apart on their own: "volets battants" and
@@ -189,6 +196,7 @@ _EXISTING, _WORKS, _EXCLUSION_LEAD, _NO_PART_SPEC, _NO_SPEC_HEADING, _HANDLE_POS
 _STATEMENT, _REMOVED_BEFORE, _DOCUMENT_LIST, _THRESHOLD, _ACCESS_CONTEXT = map(
     tolerant, (_STATEMENT, _REMOVED_BEFORE, _DOCUMENT_LIST, _THRESHOLD, _ACCESS_CONTEXT)
 )
+_REMOVAL_LIST, _REMOVAL_LEAD = map(tolerant, (_REMOVAL_LIST, _REMOVAL_LEAD))
 
 
 def _excluded_spans(body: str) -> list[tuple[int, int]]:
@@ -281,6 +289,11 @@ def _keep(
     line_start = body.rfind("\n", 0, match.start()) + 1
     line_end = body.find("\n", match.start())
     line = body[line_start : line_end if line_end >= 0 else len(body)]
+    if rule.field in _PART_FIELDS and (
+        _REMOVAL_LIST.search(body[line_start : match.start()])
+        or _REMOVAL_LEAD.search(lead_in(body, match.start()))
+    ):
+        return False
     if rule.field in _DESCRIPTIVE and _CONTENTS_LINE.search(line):
         return False
     if rule.field in _PART_FIELDS and _in_choice(body, match):
