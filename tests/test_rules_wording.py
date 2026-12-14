@@ -2914,3 +2914,14 @@ def test_where_the_frame_sits_said_after_its_fitting() -> None:
         "mastic silicone sur fond de joint"
     }
 
+
+def test_the_lot_s_temporary_cylinders_are_a_part() -> None:
+    reqs = _extract(
+        "Le présent lot fournit des cylindres provisoires pour les portes d'accès.",
+        heading="5.3 Quincaillerie",
+    )
+    assert any("cylindres provisoires" in v for v in _values(reqs, F.HARDWARE))
+    reqs = _extract(
+        "Les portes provisoires du chantier seront fermées.", heading="5.3 Quincaillerie"
+    )
+    assert not _values(reqs, F.HARDWARE)
