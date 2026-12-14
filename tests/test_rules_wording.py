@@ -625,6 +625,15 @@ def test_a_set_ends_where_its_parts_are_listed() -> None:
     assert not any("choix" in v for v in listed)
 
 
+def test_a_part_cut_by_its_window_keeps_its_measure_and_no_dangling_word() -> None:
+    hardware = _values(
+        _extract("Crémone à 2 points de fermeture en partie basse, 3 points au-delà de 2,40 m."),
+        F.HARDWARE,
+    )
+    assert "Crémone à 2 points de fermeture en partie basse, 3 points au-delà de 2,40 m" in hardware
+    assert not any(v.endswith((" de", " à", " et")) for v in hardware)
+
+
 def test_a_part_keeps_its_size_force_count_and_alternatives() -> None:
     def hardware(body: str) -> set[str]:
         return _values(_extract(body), F.HARDWARE)

@@ -434,8 +434,15 @@ def _whole_parts(value: str, after: str, *, cut: bool) -> str:
 
     A value its window cut inside a word drops the lone word after its last comma
     ("… fermée en haut, g" reads "… fermée en haut"), and no value ends inside a bracket:
-    one that closes a few words on is finished, else the value stops before it.
+    one that closes a few words on is finished, else the value stops before it. A value
+    cut before its measure takes it ("… à partir de" + "1,50 m", "… de 1,50" + "m"), and
+    one cut after a linking word ends before it ("… 1,50 m de" reads "… 1,50 m").
     """
+    if (open_end := _OPEN_MEASURE.search(value)) is not None:
+        rest = _UNIT_AFTER if open_end.group(0)[-1].isdigit() else _MEASURE_AFTER
+        if (measure := rest.match(after)) is not None:
+            value, after = _clean(value + after[: measure.end()]), after[measure.end() :]
+    value = _DANGLING.sub("", value) or value
     head, comma, last = value.rpartition(",")
     if cut and comma and head.strip() and len(last.split()) <= 1:
         value, after = head.rstrip(" ,;:"), ""
@@ -455,6 +462,18 @@ def _whole_parts(value: str, after: str, *, cut: bool) -> str:
 
 # The end of a bracket a value was cut inside: "(gamme du fabricant" + " retenu)".
 _CLOSING = re.compile(r"[^.;()\n]{0,60}\)")
+# A value that ends on the word before a measure, or on a figure without its unit.
+_OPEN_MEASURE = re.compile(
+    r"(?:\b(?:de|d['’]|à|jusqu['’]\s*à|partir\s+de|au-delà\s+de)|(?<![\w.,])\d+(?:[.,]\d+)?)$",
+    re.IGNORECASE,
+)
+_UNIT_AFTER = re.compile(r"\s*(?:mm|cm|ml|m|kg|daN)\b")
+_DANGLING = re.compile(
+    r"(?:\s+(?:à\s+partir\s+de|au-delà\s+de|jusqu['’]\s*à|de|d['’]|du|des|à|au|aux|en|par|pour|"
+    r"sur|avec|et|ou))+$",
+    re.IGNORECASE,
+)
+_MEASURE_AFTER = re.compile(r"\s*\d+(?:[.,]\d+)?\s*(?:mm|cm|ml|m|kg|daN)\b")
 
 
 # A heading that ends on a page number after its title: "4.2 Volets roulants 12".
