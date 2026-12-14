@@ -901,6 +901,19 @@ def test_no_hardware_or_shutter_values_from_general_or_framing_sentences() -> No
     assert not _values(contents, F.SHUTTERS)
 
 
+def test_a_contents_page_read_as_articles_requires_nothing() -> None:
+    text = (
+        "# Sommaire\n\n## 3.1 Fenêtres 4\n\n## 3.2 Volets roulants 6\n\n"
+        "Volets roulants électriques 6 Volets roulants manuels 7 Brise-soleil orientables 8\n\n"
+        "# 3 Menuiseries extérieures\n\n## 3.1 Fenêtres\n\nFenêtres en bois.\n\n"
+        "## 3.2 Volets roulants\n\nVolets roulants à lames en aluminium.\n"
+    )
+    document, _ = parse_document(text.encode(), "cctp.md")
+    shutters = _values(extract_with_rules(chunk_document(document)), F.SHUTTERS)
+    assert "Volets roulants à lames en aluminium" in shutters
+    assert not any("manuels" in v for v in shutters)
+
+
 def test_part_descriptions_keep_counts_and_whole_names() -> None:
     reqs = _extract(
         "Ferrage 4 paumelles de 160 mm par vantail.\n\n"

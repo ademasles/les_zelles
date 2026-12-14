@@ -25,7 +25,7 @@ from zelles.extraction.rules.base import (
     tolerant,
 )
 from zelles.extraction.rules.catalog import RULES
-from zelles.retrieval.text import comparable
+from zelles.retrieval.text import comparable, fold
 
 _SENTENCE_END = re.compile(r"(?<=[.;!?])(?<!\b[A-Z]\.)\s+(?=[A-ZÀ-Ÿ0-9])|\n")
 
@@ -441,12 +441,38 @@ def _whole_parts(value: str, after: str, *, cut: bool) -> str:
 _CLOSING = re.compile(r"[^.;()\n]{0,60}\)")
 
 
+# A heading that ends on a page number after its title: "4.2 Volets roulants 12".
+_PAGED = re.compile(r"^(?P<label>.*[a-z])\s+\d{1,3}$")
+
+
+def _label_key(label: str) -> str:
+    return " ".join(re.findall(r"[a-z0-9]+", fold(label)))
+
+
+def _contents_entries(chunks: list[Chunk]) -> set[int]:
+    """The chunks under a contents line read as a heading.
+
+    "4.2 Volets roulants 12" names the article "4.2 Volets roulants" with its page, and
+    the text under it is more contents lines, joined: titles and page numbers that
+    require nothing.
+    """
+    labels = {_label_key(label) for chunk in chunks for label in chunk.section_path}
+    return {
+        index
+        for index, chunk in enumerate(chunks)
+        if (paged := _PAGED.match(_label_key(chunk.heading))) and paged["label"] in labels
+    }
+
+
 def extract_with_rules(chunks: list[Chunk]) -> list[Requirement]:
     """Run every rule over every chunk and return cited requirements."""
     found: dict[tuple[str, str, str], Requirement] = {}
     per_slot: dict[tuple[SpecField, str], list[tuple[str, str, str]]] = {}
     headed: set[tuple[str, str, str]] = set()  # values read from a heading line
-    for chunk in chunks:
+    contents = _contents_entries(chunks)
+    for index, chunk in enumerate(chunks):
+        if index in contents:
+            continue
         # the values kept in this chunk and where they were read, so a value inside a
         # longer one of its field is not repeated
         spans: list[_Span] = []
