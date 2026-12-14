@@ -845,6 +845,25 @@ def test_installation_reads_how_the_frame_is_sealed_and_fixed() -> None:
         assert want in joined, (want, joined)
 
 
+def test_a_seal_or_a_fixing_needs_its_product_or_method() -> None:
+    def installation(body: str) -> set[str]:
+        return _values(_extract(body), F.INSTALLATION)
+
+    # named alone, a seal or a fixing is what every frame has
+    for body in (
+        "Calfeutrement périphérique entre dormant et maçonnerie.",
+        "Joints d'étanchéité entre dormant et gros œuvre.",
+        "Fixation mécanique des dormants dans la maçonnerie.",
+        "Pattes de fixation fournies avec les dormants.",
+        "Fixation par pattes sur les tableaux.",
+    ):
+        assert not installation(body), body
+    # what it is made of or how it holds makes it a requirement
+    assert installation("Joints d'étanchéité entre dormant et gros œuvre en mastic élastomère.")
+    assert installation("Fixation mécanique par chevilles à expansion dans la maçonnerie.")
+    assert installation("Pattes de fixation en acier galvanisé tous les 60 cm sur les dormants.")
+
+
 def test_installation_skips_glazing_roofing_and_hardware_wording() -> None:
     reqs = _extract(
         "Les vitrages seront posés sur joint silicone en périphérie des parcloses.\n\n"

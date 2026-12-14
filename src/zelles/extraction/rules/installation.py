@@ -31,6 +31,21 @@ _NO_INSTALL_SPEC = re.compile(
     rf"{_OTHER_LOT}",
     _I,
 )
+# What a seal is made of or how it is laid: "calfeutrement périphérique" or "joints
+# d'étanchéité" alone name what every frame has; "… par mousse imprégnée" says which.
+_SEALANT = (
+    r"mousses?|mastics?|silicones?|élastomères?|acryliques?|polyuréthann?es?|\bPU\b|butyles?|"
+    r"EPDM|néoprènes?|compribandes?|\bbandes?|membranes?|fonds?\s+de\s+joints?|SNJF|"
+    r"catégorie|pré-?comprimée?s?|imprégnée?s?|polymères?|hybrides?|injection|laine|"
+    r"plastiques?|préformés?|étoupe|résine"
+)
+# What a fixing is made of or how it holds: "pattes de fixation" or "fixations
+# mécaniques" alone are every frame's; "… en acier galvanisé", "… par chevilles" say which.
+_FIXING = (
+    r"inox|acier|galva\w*|alumin\w*|zingu\w*|\bvis\b|chevilles?|goujons?|scellements?|"
+    r"chimiques?|tous\s+les|entraxe|espac\w+|\d+\s*(?:cm|mm|m)\b|réglables?|coudées?|"
+    r"équerres?|consoles?|déport\w*|tire-?fonds?"
+)
 
 
 RULES: list[Rule] = [
@@ -79,11 +94,14 @@ RULES: list[Rule] = [
     Rule(  # sealing between frame and structure: "joint élastomère sur fond de joint"
         F.INSTALLATION,
         re.compile(
-            r"\b(?:calfeutrements?\s+(?:par|en|entre|au\s+moyen\s+d|à\s+l['’](?:aide|air)\s*d?|"
-            r"périphériques?)|cordons?\s+(?:de\s+mastic|d['’]étanchéité)"
+            r"\b(?:(?:calfeutrements?\s+(?:par|en|entre|au\s+moyen\s+d|à\s+l['’](?:aide|air)\s*d?|"
+            r"périphériques?)|cordons?\s+d['’]étanchéité"
+            r"|(?<![-\w])joints?\s+(?:de\s+calfeutrement|souples?|d['’]étanchéité))"
+            rf"(?=[^.;,\n]{{0,120}}?(?:{_SEALANT}))"
+            r"|cordons?\s+de\s+mastic"
             r"|(?<![-\w])(?:joints?|mastics?)\s+(?:élastomères?|silicones?|acryliques?|"
-            r"polyuréthann?es?|de\s+calfeutrement|plastiques?|souples?|butyles?|préformés?|"
-            r"d['’]étanchéité|(?:MS\s?)?polymères?|hybrides?))"
+            r"polyuréthann?es?|plastiques?|butyles?|préformés?|(?:MS\s?)?polymères?|hybrides?)"
+            r"|(?<![-\w])mastics?\s+(?:de\s+calfeutrement|souples?|d['’]étanchéité))"
             # "Joints d'étanchéité : Les matériaux …" leads in to a sentence
             r"(?!\s*:\s*(?-i:[A-ZÀ-ÖØ-Þ]))[^.;,\n]{0,120}",
             _I,
@@ -142,9 +160,10 @@ RULES: list[Rule] = [
     Rule(  # fixings and pre-frames
         F.INSTALLATION,
         re.compile(
-            r"\bpatt?es?\s+(?:à\s+scellement|de\s+(?:fixation|scellement)|en\s+acier|galvanisées?)"
-            r"[^.;,\n]{0,60}|\bfixations?\s+(?:par\s+(?:patt?es?|vis|chevilles?|scellement|clous|"
-            r"pointes)|mécaniques?|chimiques?)[^.;,\n]{0,60}|\bpré-?cadres?\b[^.;,\n]{3,60}",
+            r"\b(?:patt?es?\s+(?:à\s+scellement|de\s+scellement|en\s+acier|galvanisées?)"
+            r"|fixations?\s+(?:par\s+(?:vis|chevilles?|scellement|clous|pointes)|chimiques?)"
+            r"|(?:patt?es?\s+de\s+fixation|fixations?\s+(?:par\s+patt?es?|mécaniques?))"
+            rf"(?=[^.;,\n]{{0,60}}?(?:{_FIXING})))[^.;,\n]{{0,60}}|\bpré-?cadres?\b[^.;,\n]{{3,60}}",
             _I,
         ),
         0.6,
