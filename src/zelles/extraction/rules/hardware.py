@@ -174,7 +174,21 @@ _WORD_PARTS = "|".join(
         r"ferrures?",  # fittings in general
     ]
 )
-_DESCRIBED = r"(?![ \t]*(?:[,.;:)\n]|$|(?:et|ou|avec|pour|suivant|selon|compris)\b))"
+# What follows such a part names it in passing when it tells what is done with it rather
+# than what it is: "les cylindres devant équiper les locaux", "chaque cylindre qui sera
+# remis …", "les ventouses mises en œuvre par l'électricien".
+_DESCRIBED = (
+    r"(?![ \t]*(?:[,.;:)\n]|$|(?:et|ou|avec|pour|suivant|selon|compris|devant|devra|devront|"
+    r"doit|doivent|qu['’]|qui|dont|mise?s?\s+en\s+(?:place|œuvre|oeuvre)|"
+    r"prévue?s?\s+(?:au|à|aux|par|dans)|existante?s?|fournie?s?\s+par)\b))"
+)
+# Wiring or power brought to a part is another trade's work: "alimentation des ventouses",
+# "raccordement électrique des gâches".
+_WIRED = (
+    r"\b(?:câbles?|câblages?|alimentations?|raccordements?|liaisons?)\s+(?:électriques?\s+)?"
+    r"(?:vers|jusqu['’]\s*(?:aux?|à)|aux?|des|du|de\s+la|de\s+l['’])\s*"
+    r"(?:les?\s+|la\s+|l['’]\s*)?$"
+)
 # A count or the system a part belongs to, said before it: "3 ventouses de 500 daN",
 # "système de condamnation par clé". A count alone describes no part ("12 gâches").
 _LEAD = r"(?:(?<![\d.,])(?:\d{1,2}|deux|trois|quatre)\s+|systèmes?\s+(?:de\s+|d['’]\s*)?)"
@@ -225,7 +239,7 @@ RULES: list[Rule] = [
             r"|\bstores?\b|\bbannes?\b",
             _I,
         ),
-        before_excludes=_NOT_SUPPLIED,
+        before_excludes=re.compile(rf"{_NOT_SUPPLIED.pattern}|{_WIRED}", _I),
     ),
     Rule(  # a part's product, named with the part: "serrure à larder type X ou équivalent"
         F.HARDWARE,

@@ -576,6 +576,24 @@ def test_a_part_named_by_one_word_needs_the_words_that_describe_it() -> None:
     }
 
 
+def test_a_part_named_for_what_is_done_with_it_is_named_in_passing() -> None:
+    def hardware(body: str) -> set[str]:
+        return _values(_extract(body), F.HARDWARE)
+
+    # what is done with it, a clause about it, another trade's wiring
+    for body in (
+        "Les cylindres devant équiper les locaux techniques seront commandés en fin de chantier.",
+        "Chaque cylindre qui sera remis au maître d'ouvrage portera une étiquette.",
+        "Les ventouses mises en œuvre par l'électricien seront testées.",
+        "Raccordement électrique des gâches à rupture par le lot courants faibles.",
+    ):
+        assert not hardware(body), body
+    # the part described after it is still read
+    assert hardware("Serrures prévues au présent lot : serrure 3 points à relevage.") == {
+        "serrure 3 points à relevage"
+    }
+
+
 def test_a_shutter_only_mentioned_is_no_shutter_spec() -> None:
     def shutters(body: str) -> set[str]:
         return _values(_extract(body), F.SHUTTERS)
