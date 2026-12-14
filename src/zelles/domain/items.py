@@ -131,7 +131,7 @@ _GENERAL = re.compile(
 # Accessories of the joinery: their values bind no item.
 _ACCESSORY = re.compile(
     r"^\s*(?:[\w.]+(?:-\d+)*\s+)?(?:tablettes?|appuis?\b|habillages?|couvre-?joints?|seuils?|grilles?|bavettes?|"
-    r"bandeaux?\s+d'habillage)",
+    r"bandeaux?\s+d'habillage|poteaux?\b|trumeaux?\b)",
     _I,
 )
 # Other trades that a joinery lot sometimes carries: their values are set aside.
@@ -292,11 +292,12 @@ def kind_of(heading: str) -> ItemKind | None:
     """The kind of joinery item a heading names, or None for a general heading.
 
     What it is fitted with does not make its kind: "Fenêtres de toit avec store intérieur"
-    is a window, unless the heading names nothing else ("Store avec coffre").
+    is a window, unless the heading names nothing else ("Store avec coffre"). Nor does
+    the opening it is for: "Volet roulant pour porte-fenêtre" is a shutter.
     """
     if _GENERAL.search(heading) or _ACCESSORY.search(heading) or _OTHER_TRADE.search(heading):
         return None
-    for named in dict.fromkeys((_FITTED.sub("", heading), heading)):
+    for named in dict.fromkeys((_FITTED.sub("", _FOR_OPENING.sub("", heading)), heading)):
         for kind, pattern in _KINDS:
             if pattern.search(named):
                 return kind
@@ -310,6 +311,14 @@ _FITTED = re.compile(
     r"(?:(?:une?|des|leurs?|son|sa|ses)\s+)?"
     r"(?=(?:stores?|volets?|brise-?\s?soleils?|BSO|persiennes?|occult\w*|moustiquaires?"
     r"|coffres?|moteurs?|motorisations?|grilles?|entrées?\s+d['’]air|lames?)\b).*$",
+    _I | re.S,
+)
+
+
+# The opening an item is for: "VR à treuil pour baie de 120 x 135 cm".
+_FOR_OPENING = re.compile(
+    r"\s+pour\s+(?:(?:les?|la|l['’]|une?|des|chaque)\s*)?"
+    r"(?=(?:baies?|fen[êe]tres?|portes?|ch[âa]ssis|menuiseries?|ouvertures?)\b).*$",
     _I | re.S,
 )
 

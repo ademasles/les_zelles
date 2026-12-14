@@ -46,6 +46,12 @@ F = SpecField
         ("6.4.1 VR à manœuvre par sangle", ItemKind.SHUTTER),
         ("6.4.2 Fenêtre 2 vantaux + VR", ItemKind.WINDOW),
         ("6.5 Travaux VRD", None),
+        # what a shutter is for is not its kind
+        ("6.4.3 VR à treuil pour baie de 120 x 135 cm", ItemKind.SHUTTER),
+        ("6.4.4 Volet roulant pour porte-fenêtre", ItemKind.SHUTTER),
+        ("6.4.5 Fenêtre pour local technique", ItemKind.WINDOW),
+        # a post between frames is a part of them
+        ("6.6.2 Poteau intermédiaire des ensembles vitrés", None),
     ],
 )
 def test_kind_of_a_heading(heading: str, kind: ItemKind | None) -> None:
