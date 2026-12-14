@@ -2844,3 +2844,13 @@ def test_a_window_film_is_the_glass_s_unless_it_marks_the_door() -> None:
 def test_a_glass_named_glace_keeps_its_word() -> None:
     reqs = _extract("Remplacement de la glace claire du bureau par une glace dépolie.")
     assert "glace dépolie" in _values(reqs, F.GLAZING_TYPE)
+
+
+def test_classes_run_together_a_product_word_in_a_build_up_and_a_colour_by_indication() -> None:
+    reqs = _extract("Performances exigées pour les châssis : A3E6BVB3.")
+    assert _values(reqs, F.AEV) == {"A*3 E*6B V*B3"}
+    reqs = _extract("Vitrage isolant 33.2 phonique /14/6 argon pour les chambres.")
+    assert "33.2 phonique /14/6" in _values(reqs, F.GLAZING_COMPOSITION)
+    reqs = _extract("Profilés laqués, teinte selon les directives du maître d'oeuvre.")
+    assert _values(reqs, F.COLOR) == {"teinte selon les directives du maître d'oeuvre"}
+

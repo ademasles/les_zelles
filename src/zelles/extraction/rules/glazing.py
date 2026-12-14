@@ -80,6 +80,16 @@ RULES: list[Rule] = [
         0.75,
         requires=re.compile(r"vitrage|verre|glace", _I),
     ),
+    Rule(  # a laminated pane named with its product word inside the build-up: "44.2 silence/16/6"
+        F.GLAZING_COMPOSITION,
+        re.compile(
+            r"(?<![\w/.-])\d{2}\.\d(?:\s+[A-Za-zÀ-ÿ]{3,15}){1,2}\s*/\s*\d{1,2}"
+            r"(?:\s*(?:argon|krypton))?\s*/\s*\d{1,2}(?:[.,]\d)?(?![\w/-])",
+            _I,
+        ),
+        0.75,
+        requires=re.compile(r"vitrage|verre|glace", _I),
+    ),
     Rule(
         F.GLAZING_TYPE,
         re.compile(

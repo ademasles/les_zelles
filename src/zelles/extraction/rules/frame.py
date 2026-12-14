@@ -624,4 +624,18 @@ RULES: list[Rule] = [
             else (_MATERIAL_NAMES[m.group(1).lower()])
         ),
     ),
+    Rule(  # a colour left to the architect in other words: "teinte suivant indications de
+        # l'architecte", "coloris selon les directives du maître d'œuvre"
+        F.COLOR,
+        re.compile(
+            r"\b(?:teintes?|coloris|couleurs?)\s*:?\s*(?:RAL\s+)?(?:suivant|selon|sur|d['’]après)\s+"
+            r"(?:les\s+)?(?:indications?|directives?|instructions?|prescriptions?|demandes?)\s+"
+            rf"(?:{_CHOOSER}|de\s+la\s+ma[îi]trise\s+d['’]\s*(?:œ|oe)uvre)",
+            _I,
+        ),
+        0.6,
+        excludes=_NOT_THE_FRAME_NOR_FILM,
+        heading_excludes=_FILM_ARTICLE,
+        said=colour_said,
+    ),
 ]

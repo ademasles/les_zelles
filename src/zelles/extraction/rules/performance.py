@@ -136,6 +136,14 @@ RULES: list[Rule] = [
         0.85,
         requires=re.compile(r"\bair\b|AEV|étanchéité|perméabilité|classement", _I),
     ),
+    Rule(  # the three classes run together: "A4E7BVA2", "A*3E*7BV*C2"
+        F.AEV,
+        re.compile(
+            r"\bA\*?[1-4]E\*?(?:[1-9][AB]?|E\d{3,4})V\*?(?:[ABC][1-5]|E\d{3,4})\b",
+            _I,
+        ),
+        0.9,
+    ),
     Rule(
         F.ACOUSTIC,
         re.compile(
