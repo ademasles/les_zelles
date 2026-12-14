@@ -153,6 +153,7 @@ _REMOVED_BEFORE = re.compile(
 # "volets roulants", "pose en tunnel" and "pose en applique" are different requirements.
 _GENERIC_HEADS = frozenset(
     {"volet", "pose", "posé", "posée", "ral"}  # "RAL 8004 ou … RAL 8003": two colours
+    | {"lame"}  # a shutter's slats and its bottom slat: "lames aluminium", "lame finale"
     | {"dan", "sur"}  # location items: "dans les coffres …", "dans les traverses …"
 )
 _FILLERS = frozenset({"en", "de", "du", "des", "la", "le", "les", "l", "d", "sur", "à", "par"})
