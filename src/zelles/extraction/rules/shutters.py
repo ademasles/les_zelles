@@ -27,9 +27,38 @@ _SHUTTER_NEAR = re.compile(
 _RANGE = r"(?:\s+(?-i:[A-Z0-9À-Ý])[^\s.;,:()]*)"
 # The sizes of a priced line: "1200 x 1500", "2,40 m x 1,60 m".
 _PAIR = r"\d+(?:[.,]\d+)?\s*(?:m\s*)?[xX×]\s*\d+"
-# Where a shutter's description ends: its sentence's verb, or a dash before another item
-# ("stores vénitiens - Pose en applique").
-_SHUTTER_END = r"\s+(?:ne\s+)?(?:seront|sera|devront|devra|doivent|doit)\b|\s+[-–]\s"
+# A verb that makes a shutter the subject of a statement rather than of its description
+# ("les volets roulants sont à la charge du lot …", "… seront conformes à la norme"); what
+# it is made of or how it works still describes it ("seront à lames aluminium",
+# "seront motorisés").
+_STATING = (
+    r"(?:ne\s+|n['’]\s*)?(?:sont|seront|est|sera|devront|devra|doivent|doit|pourront|pourra|"
+    r"peuvent|peut|pouvant|comprend|comprennent|comprendront|font|feront|auront|ont|restent|"
+    r"resteront|relèvent|relève|incombent|incombe|répondront|répondent|bénéficieront|"
+    r"respecteront|respectent|respecte|respectera|s['’]\s*entend(?:ent)?|justifi\w*)\b"
+)
+_DESCRIBING = (
+    r"\s+(?:en\s+(?:alu\w*|PVC|acier|bois|lames?|tôle|composite)|à\s+(?:lames?|manœuvre|"
+    r"commande|moteur|motorisation|enroulement|coffre|tablier|treuil|sangle|tringle|manivelle)|"
+    r"de\s+(?:type|marque|chez|couleur|teinte)|du\s+type|motoris\w*|électriques?|manuel(?:le)?s?|"
+    r"équipée?s?|munie?s?|réalisée?s?|fabriquée?s?|constituée?s?|composée?s?|pourvue?s?|"
+    r"dotée?s?|commandée?s?|manœuvrée?s?|actionnée?s?|intégrée?s?|isolée?s?|monoblocs?|"
+    r"laquée?s?|thermolaquée?s?)\b"
+)
+_STATEMENT = rf"(?:[,\s]+(?:et|ou|qui))?[,\s]+{_STATING}(?!{_DESCRIBING})"
+# Words before that verb that describe the shutter: "les volets roulants électriques à
+# lames aluminium seront conformes …" still names one.
+_DESCRIBING_WORD = (
+    r"(?:électriques?|motoris\w*|manuel(?:le)?s?|lames?|alu\w*|PVC|acier|bois|tôle|monoblocs?|"
+    r"tunnels?|coffres?|isolée?s?|radio|filaires?|solaires?|sangles?|treuils?|manivelles?|"
+    r"tringles?|intégrée?s?|extérieurs?|intérieurs?|rénovation|traditionnels?)\b"
+)
+# The subject of such a statement, up to six words before its verb that do not describe
+# it ("les volets roulants des chambres seront conformes …"): no shutter spec.
+_STATED = rf"(?:\s+(?!{_STATING})(?!{_DESCRIBING_WORD})[\w'’-]+){{0,6}}?{_STATEMENT}"
+# Where a shutter's description ends: its sentence's verb, a statement about it, or a dash
+# before another item ("stores vénitiens - Pose en applique").
+_SHUTTER_END = rf"\s+(?:ne\s+)?(?:seront|sera|devront|devra|doivent|doit)\b|{_STATEMENT}|\s+[-–]\s"
 # One character of a shutter's description, up to its maker or model ("stores vénitiens
 # … de chez X modèle Y" gives the type, the maker and the model apart), or the sizes and
 # total of a priced line.
@@ -63,31 +92,13 @@ _SH_BOX = (
 _SIZE = r"\d+(?:[.,]\d+)?\s*(?:[xX×]|(?:mm|cm|m)\b)"
 # One character of a run of persiennes or hinged shutters, up to its sentence's verb.
 _RUN = rf"(?:(?!{_SHUTTER_END})[^.;\n])"
-# A verb that makes a shutter the subject of a statement rather than of its description
-# ("les volets roulants sont à la charge du lot …", "… seront conformes à la norme"); what
-# it is made of or how it works still describes it ("seront à lames aluminium",
-# "seront motorisés").
-_STATING = (
-    r"(?:ne\s+|n['’]\s*)?(?:sont|seront|est|sera|devront|devra|doivent|doit|pourront|pourra|"
-    r"peuvent|peut|comprend|comprennent|comprendront|font|feront|auront|ont|restent|resteront|"
-    r"relèvent|relève|incombent|incombe|répondront|répondent|bénéficieront)\b"
-)
-_DESCRIBING = (
-    r"\s+(?:en\s+(?:alu\w*|PVC|acier|bois|lames?|tôle|composite)|à\s+(?:lames?|manœuvre|"
-    r"commande|moteur|motorisation|enroulement|coffre|tablier|treuil|sangle|tringle|manivelle)|"
-    r"de\s+(?:type|marque|chez|couleur|teinte)|du\s+type|motoris\w*|électriques?|manuel(?:le)?s?|"
-    r"équipée?s?|munie?s?|réalisée?s?|fabriquée?s?|constituée?s?|composée?s?|pourvue?s?|"
-    r"dotée?s?|commandée?s?|manœuvrée?s?|actionnée?s?|intégrée?s?|isolée?s?|monoblocs?|"
-    r"laquée?s?|thermolaquée?s?)\b"
-)
-_STATEMENT = rf"(?:[,\s]+(?:et|ou|qui))?[,\s]+{_STATING}(?!{_DESCRIBING})"
-# The subject of such a statement, a few words before its verb: no shutter spec.
-_STATED = rf"(?:\s+(?!{_STATING})[\w'’-]+){{0,3}}?{_STATEMENT}"
-# A shutter named in what a price covers, in its removal, its rating or the lot it falls
-# to is only mentioned: "le prix comprend la fourniture des volets roulants", "dépose et
-# évacuation des stores", "classement au vent des volets".
+# A shutter named in what a price covers, in its removal, its rating, the works around it
+# or the lot it falls to is only mentioned: "le prix comprend la fourniture des volets
+# roulants", "dépose et évacuation des stores", "classement au vent des volets",
+# "raccordement électrique des volets".
 _ONLY_NAMED = re.compile(
-    r"(?:(?:\b(?:le|du|au|ce|les|des|aux)\s+prix\b|\bdépose|\bdémontage|\bclassement)"
+    r"(?:(?:\b(?:le|du|au|ce|les|des|aux)\s+prix\b|\bdépose|\bdémontage|\bclassement"
+    r"|\braccordements?|\balimentations?|\bhabillages?)"
     r"[^.;:,\n]{0,50}|[àa]\s+la\s+charge\b[^.;\n]{0,60})$",
     _I,
 )

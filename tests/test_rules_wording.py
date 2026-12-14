@@ -521,8 +521,15 @@ def test_a_shutter_only_mentioned_is_no_shutter_spec() -> None:
         "Le prix comprend la fourniture des volets roulants et de leurs coulisses.",
         "Dépose et évacuation des stores vénitiens.",
         "Classement au vent des volets roulants : classe 4.",
+        "Les volets roulants des baies du séjour respecteront la norme.",
+        "Volets roulants justifiant d'un essai au vent.",
+        "Habillage intérieur des coffres de volets roulants.",
     ):
         assert not shutters(body), body
+    # words that describe it before the verb still name one
+    assert shutters("Les volets roulants électriques seront conformes à la norme.") == {
+        "volets roulants électriques"
+    }
     # what it is made of or how it works still describes it, up to a statement
     assert "volets roulants seront à lames aluminium" in shutters(
         "Les volets roulants seront à lames aluminium."
