@@ -1,7 +1,7 @@
 {
  "description": "Strict counts per rule on the public train tenders: the values each rule gave, and how many the answer keys hold. Written by `zelles eval corpus/train --rule-table`; never from validation or test tenders.",
  "scorer_version": "5",
- "git_commit": "3b461191279c",
+ "git_commit": "de3c321f83c0",
  "keys_sha256": "e096e4e2d10eb1a2",
  "cases": 12,
  "rules": {
@@ -38,12 +38,16 @@
    "correct": 0
   },
   "air_inlets.4": {
-   "predicted": 2,
+   "predicted": 1,
    "correct": 1
   },
-  "air_inlets.6": {
+  "air_inlets.7": {
+   "predicted": 2,
+   "correct": 2
+  },
+  "air_inlets.9": {
    "predicted": 1,
-   "correct": 0
+   "correct": 1
   },
   "certifications.1": {
    "predicted": 7,
@@ -143,15 +147,19 @@
   },
   "hardware.1": {
    "predicted": 75,
-   "correct": 41
+   "correct": 45
   },
   "hardware.2": {
-   "predicted": 75,
-   "correct": 33
+   "predicted": 109,
+   "correct": 61
   },
   "hardware.3": {
-   "predicted": 5,
-   "correct": 0
+   "predicted": 8,
+   "correct": 4
+  },
+  "hardware.4": {
+   "predicted": 10,
+   "correct": 5
   },
   "installation.1": {
    "predicted": 9,
@@ -194,16 +202,16 @@
    "correct": 5
   },
   "opening_type.1": {
-   "predicted": 37,
-   "correct": 26
+   "predicted": 54,
+   "correct": 40
   },
   "profile_system.1": {
-   "predicted": 10,
-   "correct": 3
+   "predicted": 11,
+   "correct": 5
   },
   "profile_system.2": {
    "predicted": 14,
-   "correct": 12
+   "correct": 11
   },
   "profile_system.3": {
    "predicted": 5,
@@ -226,15 +234,23 @@
    "correct": 11
   },
   "safety_glazing.1": {
-   "predicted": 20,
-   "correct": 5
+   "predicted": 25,
+   "correct": 11
   },
   "safety_glazing.2": {
-   "predicted": 11,
-   "correct": 5
+   "predicted": 8,
+   "correct": 3
   },
   "safety_glazing.3": {
-   "predicted": 2,
+   "predicted": 4,
+   "correct": 3
+  },
+  "safety_glazing.4": {
+   "predicted": 5,
+   "correct": 4
+  },
+  "safety_glazing.5": {
+   "predicted": 1,
    "correct": 1
   },
   "security_class.1": {
@@ -242,11 +258,31 @@
    "correct": 1
   },
   "shutters.1": {
-   "predicted": 40,
-   "correct": 15
+   "predicted": 36,
+   "correct": 17
+  },
+  "shutters.10": {
+   "predicted": 2,
+   "correct": 2
+  },
+  "shutters.11": {
+   "predicted": 2,
+   "correct": 2
+  },
+  "shutters.12": {
+   "predicted": 4,
+   "correct": 2
+  },
+  "shutters.13": {
+   "predicted": 2,
+   "correct": 2
+  },
+  "shutters.14": {
+   "predicted": 1,
+   "correct": 1
   },
   "shutters.2": {
-   "predicted": 3,
+   "predicted": 1,
    "correct": 0
   },
   "shutters.3": {
@@ -254,16 +290,28 @@
    "correct": 8
   },
   "shutters.4": {
-   "predicted": 7,
-   "correct": 5
+   "predicted": 9,
+   "correct": 8
   },
   "shutters.5": {
-   "predicted": 3,
-   "correct": 3
+   "predicted": 5,
+   "correct": 5
   },
   "shutters.6": {
    "predicted": 1,
    "correct": 0
+  },
+  "shutters.7": {
+   "predicted": 8,
+   "correct": 6
+  },
+  "shutters.8": {
+   "predicted": 12,
+   "correct": 6
+  },
+  "shutters.9": {
+   "predicted": 20,
+   "correct": 13
   },
   "spacer.1": {
    "predicted": 4,
