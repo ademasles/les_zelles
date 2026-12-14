@@ -717,6 +717,19 @@ def test_a_variant_s_empty_cell_is_offered_the_values_of_the_article_it_repeats(
     ]
 
 
+def test_a_blind_with_two_colours_of_its_own_is_asked_which_not_the_windows_one() -> None:
+    recap = _sisters_recap(
+        "# 3 Menuiseries extérieures\n\n"
+        "## 3.1 Fenêtres et volets\n\n"
+        "Teinte RAL 7022.\n\n"
+        "### 3.1.1 Fenêtres des bureaux\n\nFenêtres en aluminium.\n\n"
+        "### 3.1.2 Volets roulants\n\nVolets roulants, lames et coulisses RAL 8004 ou 8003.\n"
+    )
+    assert [(q.text, q.items) for q in questions(recap)] == [
+        ("RAL 8004 or RAL 8003?", ["3.1.2 Volets roulants"])
+    ]
+
+
 def _blinds_recap(template: RecapTemplate = DEFAULT_TEMPLATE) -> object:
     cctp = (
         "# 4 Menuiseries extérieures\n\n"
