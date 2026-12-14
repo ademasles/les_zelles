@@ -803,10 +803,6 @@ def version() -> None:
     console.print(__version__)
 
 
-if __name__ == "__main__":  # pragma: no cover
-    app()
-
-
 @corpus.command("split")
 def corpus_split(
     manifest: Annotated[Path, typer.Argument(exists=True, dir_okay=False)],
@@ -973,3 +969,7 @@ def corpus_examples(
         f"{len(chosen)} examples from {len({e.case for e in chosen})} tenders → {out}"
     )
     console.print(f"fields shown: {', '.join(fields) or 'none'}")
+
+
+if __name__ == "__main__":  # pragma: no cover
+    app()

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 from openpyxl import load_workbook
@@ -87,3 +89,15 @@ def test_a_run_says_first_where_the_tender_text_goes() -> None:
     with console.capture() as local:
         _say_where_text_goes(Settings(llm_model="ollama:qwen3:8b", embedding_model="none"))
     assert local.get() == ""
+
+
+def test_every_command_runs_as_a_module() -> None:
+    # `python -m zelles.cli` builds the app when the module ends: every command must
+    # be declared by then
+    run = subprocess.run(
+        [sys.executable, "-m", "zelles.cli", "corpus", "manifest", "--help"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert run.returncode == 0, run.stderr
