@@ -30,6 +30,15 @@ _DEVICE = (
 _DEVICE_LEADS = re.compile(
     rf"\b(?:{_DEVICE})\b(?:(?!\b(?:vitrages?|verres?|glaces?)\b)[^.;\n])*$", _I
 )
+# The glass's own light and solar figures, which have no field of their own: text under the
+# glazing type ("Sg ≤ 0,35", "TL ≥ 60 %"). A window's Sw and TLw have fields of their own.
+_GLASS_CMP = (
+    r"\s*(?:(?::\s*)?(?:[<>]\s*(?:ou\s*=|ou\s+égale?\s+à|/?\s*=)?|[≤≥⩽⩾=])|:"
+    r"|(?:inférieure?|supérieure?)\s+(?:ou\s+égale?\s+)?à)\s*"
+)
+_GLASS_FIGURE = r"(?:0?[.,]\d+|1(?:[.,]0+)?(?![.,]?\d)|\d{1,3}(?:[.,]\d+)?\s*%)"
+# The lower end of a range: "0,50 < g ≤ 0,70".
+_GLASS_FLOOR = r"(?:(?<![\w.,])0?[.,]\d+\s*(?:<\s*(?:ou\s*)?=?|[≤⩽])\s*)?"
 
 
 RULES: list[Rule] = [
@@ -176,5 +185,38 @@ RULES: list[Rule] = [
         0.65,
         requires=re.compile(r"12\s?600|pendul|\bchocs?\b", _I),
         normalize=lambda m: re.sub(r"[\s()]", "", m.group(0)),
+    ),
+    Rule(  # the glass's solar factor, light reflection or transmission by symbol: "Sg ≤ 0,35",
+        # "g = 0,40", "RL ext ≤ 15 %", "0,50 < g < ou = 0,70"
+        F.GLAZING_TYPE,
+        re.compile(
+            rf"{_GLASS_FLOOR}(?:\bS\s?g\b|(?<![\w,.])g(?:\s?⊥)?(?![\w])|\bT\s?L\s?g\b"
+            rf"|\bR\s?L\s?[eig]?\b(?:\s+ext(?:érieure|\.)?)?){_GLASS_CMP}{_GLASS_FIGURE}"
+        ),
+        0.7,
+    ),
+    Rule(  # ...or by name: "facteur solaire du vitrage ≤ 0,40", "réflexion lumineuse
+        # extérieure : ≤ 15 %", "transmission lumineuse des vitrages ≥ 70 %"
+        F.GLAZING_TYPE,
+        re.compile(
+            r"\b(?:(?:facteur\s+solaire|transmission\s+lumineuse)(?:\s+\(?(?:S\s?g|g|TL\s?g?)\)?)?"
+            r"\s+(?:du|des|de\s+la)\s+(?:vitrages?|verres?|glaces?|vitrerie)(?:\s+\(?(?:S\s?g|g|TL\s?g?)\)?)?"
+            r"|facteur\s+solaire\s+\(?(?:S\s?g|g)\)?|réflexion\s+lumineuse(?:\s+(?:extérieure|intérieure))?"
+            r"(?:\s+\(?R\s?L\s?[eig]?\)?)?)(?:\s+(?:sera|devra\s+être|doit\s+être|est))?"
+            rf"{_GLASS_CMP}{_GLASS_FIGURE}",
+            _I,
+        ),
+        0.7,
+    ),
+    Rule(  # the glass's light transmission by its bare symbol, beside the glass's other
+        # figures: "Vitrage : Ug = 1,0 ; TL ≥ 60 %". Beside the window's Uw and Sw, it is
+        # the window's.
+        F.GLAZING_TYPE,
+        re.compile(rf"\bT\s?L\b{_GLASS_CMP}{_GLASS_FIGURE}"),
+        0.6,
+        before_requires=re.compile(
+            r"\b(?:vitrages?|verres?|glaces?|Ug|Sg)\b|(?<![\w,.])g\s*[:=<>≤≥]", _I
+        ),
+        before_excludes=re.compile(r"\b(?:Uw|Ud|Ucw|S\s?w|TL\s?w)\b", _I),
     ),
 ]

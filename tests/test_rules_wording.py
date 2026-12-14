@@ -2165,3 +2165,22 @@ def test_a_number_after_a_standard_that_counts_or_measures_is_no_code() -> None:
     values = _values(reqs, F.STANDARDS)
     assert "NF EN 13777-1" in values
     assert not {"NF EN 13777-2", "NF EN 2000"} & values, values
+
+
+def test_the_glass_s_light_and_solar_figures_are_text_under_its_type() -> None:
+    reqs = _extract(
+        "Vitrages : Ug = 1,0 W/m².K ; Sg ≤ 0,37 ; TL ≥ 64 % ; réflexion lumineuse "
+        "extérieure : ≤ 12 %.\n\n"
+        "Le facteur solaire du vitrage sera inférieur à 0,42 et 0,47 < g < ou = 0,58.\n\n"
+        "Fenêtre et vitrage : Uw ≤ 1,3 ; Sw ≥ 0,36 ; TL ≥ 0,55."
+    )
+    figures = _values(reqs, F.GLAZING_TYPE)
+    assert figures >= {
+        "Sg ≤ 0,37",
+        "TL ≥ 64 %",
+        "réflexion lumineuse extérieure : ≤ 12 %",
+        "facteur solaire du vitrage sera inférieur à 0,42",
+        "0,47 < g < ou = 0,58",
+    }
+    assert "TL ≥ 0,55" not in figures  # the window's, beside its Uw and Sw
+    assert _numbers(reqs, F.SW) == {0.36}
