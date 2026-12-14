@@ -180,7 +180,9 @@ Settled while keying the 12 train tenders. Each one is now a rule.
   weather station) and named products.
 - PMR requirements (threshold height, handle height and type, glazing
   markings, operating force) go under `accessibility`, one entry each, and are
-  not repeated under `hardware`.
+  not repeated under `hardware`. A window film (`vitrophanie`) is a glazing
+  marking only when the text says so (marking, contrast, PMR, a height);
+  otherwise it decorates or hides the glass and is text under `glazing_type`.
 - `opening_type` holds how an opening opens, one entry per type as written:
   `oscillo-battant`, `coulissant`, `châssis fixe`, `soufflet`, `porte à 2
   vantaux`. Not the item's full description (`Porte vitrée à 2 vantaux égaux
@@ -333,7 +335,7 @@ the recap test set (five train tenders) and for any tender whose recap is checke
   has, finishes and labels the joinery does not use, types named in general
   text, solar factors, thermal breaks, AEV order, a class beside its figure,
   colours left to the architect, the fire regulation's technical
-  instructions, a plain light transmission.
+  instructions, a plain light transmission, window films.
 - **2026-12-12:** questions for the question agent (`questions.json`).
 - **2026-12-11:** item keys (`items.json`) for the recap test set.
 - **2026-12-11:** the source note says who reads the public tenders: a cloud
