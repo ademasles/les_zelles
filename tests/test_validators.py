@@ -15,6 +15,7 @@ def test_parse_number_french_decimal() -> None:
         ("A*3 E*7B V*A2", {"air": "A*3", "water": "E*7B", "wind": "V*A2"}),
         ("classement A*4 - E*E750 - V*C3", {"air": "A*4", "water": "E*E750", "wind": "V*C3"}),
         ("A* 2 E* 5A V* B2", {"air": "A*2", "water": "E*5A", "wind": "V*B2"}),
+        ("A2E5AVC3", {"air": "A*2", "water": "E*5A", "wind": "V*C3"}),
     ],
 )
 def test_parse_aev(text: str, expected: dict[str, str]) -> None:
