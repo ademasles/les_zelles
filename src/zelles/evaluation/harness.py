@@ -119,6 +119,15 @@ class ItemCounts(BaseModel):
     extra: dict[str, int] = Field(
         default_factory=dict, description="Values shown on an item that its key lacks, by cause."
     )
+    shown_by_field: dict[str, int] = Field(
+        default_factory=dict, description="Value groups shown on the items found, by field."
+    )
+    found_by_field: dict[str, int] = Field(
+        default_factory=dict, description="Key values shown on their own item, by field."
+    )
+    expected_by_field: dict[str, int] = Field(
+        default_factory=dict, description="Key values of the items, found or not, by field."
+    )
 
     def add(self, other: ItemCounts) -> None:
         for name in type(self).model_fields:

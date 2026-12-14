@@ -432,6 +432,22 @@ def _print_items(it: ItemCounts) -> None:
         if causes:
             ranked = sorted(causes.items(), key=lambda kv: -kv[1])
             console.print(f"  {title}: " + " · ".join(f"{n} {labels[c]}" for c, n in ranked))
+    fields = sorted(
+        set(it.shown_by_field) | set(it.expected_by_field),
+        key=lambda f: (
+            -(it.shown_by_field.get(f, 0) - it.found_by_field.get(f, 0)),
+            -it.expected_by_field.get(f, 0),
+            f,
+        ),
+    )
+    if fields:
+        by_field = Table(title="Item values by field, most wrong first")
+        for col in ("Field", "Shown", "Right on their item", "In the key"):
+            by_field.add_column(col)
+        for f in fields:
+            shown, right = it.shown_by_field.get(f, 0), it.found_by_field.get(f, 0)
+            by_field.add_row(f, str(shown), str(right), str(it.expected_by_field.get(f, 0)))
+        console.print(by_field)
     if it.values_to_check or it.lines_to_check:
         console.print(
             f"  to check: {it.lines_to_check} lines offered apart, a shared clause once · "
