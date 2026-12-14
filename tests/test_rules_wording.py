@@ -340,20 +340,6 @@ def test_a_sealant_is_read_by_its_kind_or_how_it_is_laid() -> None:
     }
 
 
-def test_a_bracket_or_an_anchor_is_read_by_its_material_or_hold() -> None:
-    def fixing(body: str) -> set[str]:
-        return _values(_extract(body, "3.2 Pose des menuiseries"), F.INSTALLATION)
-
-    assert fixing("Fixation des dormants par équerres en acier galvanisé sur la dalle.") == {
-        "équerres en acier galvanisé sur la dalle"
-    }
-    assert fixing("Les châssis seront fixés par pattes métalliques réglables.") == {
-        "pattes métalliques réglables"
-    }
-    # a frame's corner cleats are no fixing to the wall
-    assert not fixing("Assemblage des profilés par équerres en acier serties.")
-
-
 def test_generic_heads_keep_distinct_values_in_one_article() -> None:
     reqs = _extract(
         "Les baies du rez-de-chaussée recevront des volets battants à lames.\n\n"

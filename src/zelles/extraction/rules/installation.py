@@ -285,23 +285,4 @@ RULES: list[Rule] = [
             rf"dilatation|carrelages?|toitures?|terrasses?|bardages?|{_NO_INSTALL_SPEC.pattern}", _I
         ),
     ),
-    Rule(  # brackets and anchors named with what they are made of or how they hold:
-        # "équerres en acier galvanisé", "pattes métalliques réglables", "scellement chimique"
-        F.INSTALLATION,
-        re.compile(
-            r"\b(?:(?:équerres?|consoles?)(?:\s+(?:et|ou)\s+(?:équerres?|consoles?))?"
-            r"(?:\s+de\s+fixation)?\s+(?:en\s+acier|galva\w*|réglables?|inox\w*)"
-            r"|patt?es?\s+(?:métalliques?\s+)?(?:réglables?|métalliques?|à\s+scellements)"
-            r"|scellements?\s+(?:galva\w*|chimiques?|au\s+mortier)"
-            r"|fixations?\s+parasismiques?)[^.;,\n]{0,60}",
-            _I,
-        ),
-        0.6,
-        # a frame's corner cleats hold its profiles, not the frame to the wall
-        excludes=re.compile(
-            rf"{_GLASS_SUBJECT.pattern}|{_HARDWARE_SUBJECT.pattern}|charpente|crochets?|"
-            rf"assembl\w*|sertie?s?\b|sertissage|onglets?|{_NO_INSTALL_SPEC.pattern}",
-            _I,
-        ),
-    ),
 ]
