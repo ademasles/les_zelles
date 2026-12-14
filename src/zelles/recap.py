@@ -30,6 +30,7 @@ from zelles.domain.items import (
     PricedApart,
     apart_words,
     build_items,
+    names_side,
     with_lights,
 )
 from zelles.domain.qualifiers import label as label_of
@@ -703,13 +704,6 @@ _ONE_VALUE = {
     SpecField.COLOR: "colour",
 }
 _RAL_CODE = re.compile(r"\bRAL\s?\d{4}\b", re.IGNORECASE)
-# A colour said for one side or part of the frame: "RAL 9010 face intérieure", "bicolore".
-_SIDE = re.compile(
-    r"\b(?:faces?|c[ôo]t[ée]s?|parements?)\s+(?:int|ext)[ée]rieure?s?\b|"
-    r"\b(?:en|[àa]\s+l['’]\s?)(?:int|ext)[ée]rieure?\b|\b(?:int|ext)[ée]rieure?s?\s*[:=]|"
-    r"\bRAL\s?\d{4}\s+(?:en\s+)?(?:int|ext)[ée]rieure?s?\b|\bbi-?colo",
-    re.IGNORECASE,
-)
 
 
 class RecapQuestion(BaseModel):
@@ -779,7 +773,7 @@ def _compete(field: SpecField, values: list[RecapValue]) -> bool:
     or none of them a RAL code ("blanc", "gris anthracite")."""
     if field is SpecField.COLOR:
         return any(_RAL_CODE.search(v.value) for v in values) and not any(
-            _SIDE.search(v.quote or v.value) for v in values
+            names_side(v.quote or v.value) for v in values
         )
     return True
 

@@ -1173,10 +1173,24 @@ def _is_panelled(heading: str, texts: list[str]) -> bool:
     )
 
 
-# The products a colour or finish clause can be said of: the joinery, its sun
-# protection, a gate.
 # What an item's text can say of its blinds alone rather than of its frame.
 _SUN_SAID = frozenset({F.COLOR, F.FINISH, F.FIRE_RATING, F.FRAME_MATERIAL})
+# A colour said for one side or part of the frame: "RAL 9010 face intérieure", "bicolore".
+_SIDE = re.compile(
+    r"\b(?:faces?|c[ôo]t[ée]s?|parements?)\s+(?:int|ext)[ée]rieure?s?\b|"
+    r"\b(?:en|[àa]\s+l['’]\s?)(?:int|ext)[ée]rieure?\b|\b(?:int|ext)[ée]rieure?s?\s*[:=]|"
+    r"\bRAL\s?\d{4}\s+(?:en\s+)?(?:int|ext)[ée]rieure?s?\b|\bbi-?colo",
+    _I,
+)
+
+
+def names_side(text: str) -> bool:
+    """Whether a colour is said for one side of the frame: "RAL 9010 face intérieure"."""
+    return bool(_SIDE.search(text))
+
+
+# The products a colour or finish clause can be said of: the joinery, its sun
+# protection, a gate.
 _PRODUCTS = {
     "joinery": re.compile(
         r"menuiseries?|ch[âa]ssis|fen[êe]tres?|\bportes?\b|profil[ée]s?|dormants?|ouvrants?|"
@@ -1292,15 +1306,17 @@ def _inherit(
         field = req.field
         # A parent item's description adds to its children's ("Brise-soleil orientable"
         # above "Brise-soleil des bureaux"); a measured value of the child replaces the
-        # parent's, and so do how the child says it opens and how it is finished: the
-        # parent's "châssis composés" names the whole set, not the door that opens "à la
-        # française", and its stain is not the child's paint.
+        # parent's, and so do how the child says it opens, how it is finished and its
+        # colour: the parent's "châssis composés" names the whole set, not the door that
+        # opens "à la française", its stain is not the child's paint, and the blinds'
+        # colour under it is not the windows'. A colour said of one side adds the other.
         from_parent = req.scope is not None and req.scope in path
         adds = (
             from_parent
             and not FIELD_CATALOG[field].numeric
             and field not in _CLASSES
             and field not in _OWN_ONLY
+            and (field != F.COLOR or _sided(req, item))
         )
         # its own paint does not say what wood it is: "chêne" still binds it
         stated = field in own and (field != F.FINISH or _finish_kind(req.value) in finishes)
@@ -1357,6 +1373,14 @@ def _inherit(
         into.setdefault(req.field, []).append(
             ItemValue(requirement=req, inherited=True, label=label, held_for=held_for)
         )
+
+
+def _sided(req: Requirement, item: JoineryItem) -> bool:
+    """Whether a parent's colour or the item's own is said for one side of the frame."""
+    return any(
+        names_side(r.citation.quote if r.citation and r.citation.quote else r.value)
+        for r in (req, *item.own(F.COLOR))
+    )
 
 
 def _material_fits(req: Requirement, item: JoineryItem, material: set[str], text: str) -> bool:

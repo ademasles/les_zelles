@@ -551,6 +551,21 @@ def test_a_frame_of_solid_panels_takes_no_glazing_clause() -> None:
     assert F.GLAZING_COMPOSITION in items["3.4 Fenêtres de l'atelier"].values
 
 
+def test_an_item_s_own_colour_replaces_its_parent_s_unless_one_is_a_side_s() -> None:
+    items = _items(
+        "# 3 Menuiseries extérieures\n\n"
+        "## 3.1 Fenêtres et volets\n\n"
+        "Teinte RAL 7022.\n\n"
+        "### 3.1.1 Fenêtres des bureaux\n\nFenêtres en aluminium.\n\n"
+        "### 3.1.2 Volets roulants\n\nVolets roulants à lames aluminium, teinte RAL 8004.\n\n"
+        "### 3.1.3 Fenêtres de la salle\n\n"
+        "Fenêtres en aluminium, teinte RAL 9010 face intérieure.\n"
+    )
+    assert _shown(items["3.1.1 Fenêtres des bureaux"], F.COLOR) == ["RAL 7022"]
+    assert _shown(items["3.1.2 Volets roulants"], F.COLOR) == ["RAL 8004"]
+    assert _shown(items["3.1.3 Fenêtres de la salle"], F.COLOR) == ["RAL 9010", "RAL 7022"]
+
+
 def test_a_standards_reference_is_no_plan_mark() -> None:
     assert code_of("NF P 01-012 Dimensions des garde-corps") is None
     assert kind_of("XP P 20-650 Fixation des menuiseries") is None
