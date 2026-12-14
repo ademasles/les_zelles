@@ -2712,6 +2712,20 @@ def test_an_accessibility_height_is_a_reach_from_the_floor() -> None:
     assert access("Poignée de tirage en inox, longueur 1,20 m.") == set()
 
 
+def test_a_safety_glass_named_in_passing_is_no_requirement() -> None:
+    def safety(body: str) -> set[str]:
+        return _values(_extract(body), F.SAFETY_GLAZING)
+
+    # the subject of its conformity, a quoted term, a metal's temper
+    assert not safety("Les vitrages feuilletés seront conformes aux normes en vigueur.")
+    assert not safety("Glace trempée : conformes à la norme de référence.")
+    assert not safety('Les termes " vitrage feuilleté " et " vitrage trempé " sont définis.')
+    assert not safety("Profilés en aluminium trempé, assemblés par équerres.")
+    # a glass the text asks for, even with its standard
+    assert "feuilletés" in safety("Les vitrages seront feuilletés, conformes au DTU 39.")
+    assert "vitrage feuilleté 44.2" in safety("Portes avec vitrage feuilleté 44.2.")
+
+
 def test_the_glass_s_plain_words_in_the_plural() -> None:
     reqs = _extract(
         "Vitrages : verres dépolis pour les sanitaires, vitrages peu émissifs ailleurs."

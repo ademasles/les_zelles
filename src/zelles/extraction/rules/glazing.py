@@ -128,6 +128,8 @@ RULES: list[Rule] = [
         # how the glass is marked, not which glass: "les vitrages feuilletés devront être
         # identifiables"
         excludes=re.compile(r"\bidentifi(?:ables?|ation)\b", _I),
+        # a metal's temper is no glass: "profilés en aluminium trempé"
+        before_excludes=re.compile(r"\b(?:aluminium|alu|alliage|acier|profil\w*)\s+$", _I),
     ),
     Rule(  # "STADIP PROTECT 44.2", "sécurit", "anti-effraction", "anti-chute"
         F.SAFETY_GLAZING,

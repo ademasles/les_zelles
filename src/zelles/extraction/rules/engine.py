@@ -337,12 +337,35 @@ def _keep(
         _EXISTING.search(match.group(0)) or _REMOVED_BEFORE.search(before)
     ):
         return False  # a part already there is none to supply: "repose des stores existants"
+    if rule.field == F.SAFETY_GLAZING and _glass_in_passing(body, match):
+        return False
     # a threshold is an accessibility item only in a PMR context, said of it
     return not (
         rule.field == F.ACCESSIBILITY
         and _THRESHOLD.match(word) is not None
         and not _ACCESS_CONTEXT.search(f"{_threshold_share(body, match)} {headings}")
     )
+
+
+# A glass named only as the subject of its conformity ("les vitrages feuilletés seront
+# conformes aux normes …", "Glace trempée : conformes à la norme …"), or as a quoted term
+# that a definition explains.
+_CONFORMS_AFTER = re.compile(
+    r"\w*\s*(?::\s*|(?:seront|sera|sont|est|doivent|devront|doit|devra)\s+(?:être\s+)?)?"
+    r"conformes?\s+(?:aux?|à)\b",
+    re.IGNORECASE,
+)
+_QUOTE_BEFORE = re.compile(r"[\"«“]\s*$")
+_QUOTE_AFTER = re.compile(r"\w*\s*[\"»”]")
+
+
+def _glass_in_passing(body: str, match: re.Match[str]) -> bool:
+    if any(c.isdigit() for c in match.group(0)):
+        return False  # a make-up or a class is a requirement however it is said
+    before = body[max(0, match.start() - 3) : match.start()]
+    if _QUOTE_BEFORE.search(before) and _QUOTE_AFTER.match(body, match.end()):
+        return True
+    return _CONFORMS_AFTER.match(body, match.end()) is not None
 
 
 def _threshold_share(body: str, match: re.Match[str]) -> str:
