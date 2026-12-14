@@ -1966,3 +1966,9 @@ def test_tierce_without_its_accent_divides_a_door_only_beside_it() -> None:
     assert not _values(_extract("Une tierce entreprise réalisera les essais."), F.OPENING_TYPE)
     assert "Porte tierce" in _values(_extract("Porte tierce vitrée."), F.OPENING_TYPE)
     assert "2 vantaux tierce" in _values(_extract("Portail de 2 vantaux tierce."), F.OPENING_TYPE)
+
+
+def test_a_blind_s_fabric_is_read_by_its_maker() -> None:
+    assert _values(
+        _extract("Toile Dickson Velarix 86, coloris gris.", "2.6 Stores"), F.SHUTTERS
+    ) >= {"Toile Dickson Velarix 86"}

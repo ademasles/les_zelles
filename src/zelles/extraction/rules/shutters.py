@@ -307,4 +307,14 @@ RULES: list[Rule] = [
         0.6,
         near_requires=_SHUTTER_NEAR,
     ),
+    Rule(  # a blind's fabric by its maker, which prices it: "toile Dickson Velarix 86"
+        F.SHUTTERS,
+        re.compile(
+            r"\b(?:toiles?\s+(?:de\s+)?(?:type\s+)?)?(?:Soltis|Serge\s+Ferrari|Dickson|Sattler"
+            rf"|Mermet|Copaco|Verosol)\b{_SH}{{0,40}}",
+            _I,
+        ),
+        0.6,
+        near_requires=_SHUTTER_NEAR,
+    ),
 ]
