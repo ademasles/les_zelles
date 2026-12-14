@@ -20,6 +20,7 @@ from typing import Literal, NamedTuple
 
 from pydantic import BaseModel, Field, computed_field, model_validator
 
+from zelles.domain.colours import colour_said
 from zelles.domain.documents import Chunk
 from zelles.domain.dpgf import DpgfLine, cctp_articles, check_sizes, link_lines
 from zelles.domain.items import (
@@ -30,7 +31,6 @@ from zelles.domain.items import (
     PricedApart,
     apart_words,
     build_items,
-    colour_said,
     names_side,
     with_lights,
 )
