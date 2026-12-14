@@ -622,7 +622,7 @@ def extract_with_rules(chunks: list[Chunk]) -> list[Requirement]:
                 if sentence not in quoted:  # "- Portes : A*3 E*7B V*A3" said again
                     first.also_quoted.append(sentence)
     return _drop_component_said_fuller(
-        _drop_finish_said_fuller(
+        _drop_said_fuller(
             _drop_repeated_standards(_drop_bare_parts(_drop_said_by_others(list(found.values()))))
         )
     )
@@ -781,27 +781,34 @@ def _drop_bare_parts(reqs: list[Requirement]) -> list[Requirement]:
     ]
 
 
-# What a finish's fuller wording adds: its label's class, where the coating is done.
-_FINISH_MORE = re.compile(r"(?:\s+(?:seaside|classe?\s+\d|d'\s*usine|en\s+usine))+")
+# What a value's fuller wording adds, by field: a finish label's class or where the
+# coating is done, the body that issues a technical assessment.
+_SAID_MORE = {
+    F.FINISH: re.compile(r"(?:\s+(?:seaside|classe?\s+\d|d'\s*usine|en\s+usine))+"),
+    F.CERTIFICATIONS: re.compile(r"\s+du\s+cstb"),
+}
 
 
-def _drop_finish_said_fuller(reqs: list[Requirement]) -> list[Requirement]:
-    """Drop a finish that the tender says elsewhere in full: "Qualicoat" beside
-    "Qualicoat classe 2", "thermolaqué" beside "thermolaqué d'usine"."""
+def _drop_said_fuller(reqs: list[Requirement]) -> list[Requirement]:
+    """Drop a value that the tender says elsewhere in full: "Qualicoat" beside
+    "Qualicoat classe 2", "thermolaqué" beside "thermolaqué d'usine", "Avis Technique"
+    beside "Avis Technique du CSTB"."""
 
     def said(value: str) -> str:
         return re.sub(r"^label\s+", "", comparable(value))
 
-    finishes = {said(r.value) for r in reqs if r.field == F.FINISH}
+    told = {field: {said(r.value) for r in reqs if r.field == field} for field in _SAID_MORE}
 
-    def fuller_elsewhere(value: str) -> bool:
-        mine = said(value)
+    def fuller_elsewhere(req: Requirement) -> bool:
+        if (more := _SAID_MORE.get(req.field)) is None:
+            return False
+        mine = said(req.value)
         return any(
-            other.startswith(mine) and _FINISH_MORE.fullmatch(other[len(mine) :]) is not None
-            for other in finishes
+            other.startswith(mine) and more.fullmatch(other[len(mine) :]) is not None
+            for other in told[req.field]
         )
 
-    return [r for r in reqs if not (r.field == F.FINISH and fuller_elsewhere(r.value))]
+    return [r for r in reqs if not fuller_elsewhere(r)]
 
 
 # A shutter's component, which the tender describes once however many shutters it has.
