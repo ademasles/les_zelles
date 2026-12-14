@@ -16,6 +16,7 @@ from zelles.config import Settings, get_settings
 from zelles.domain.dpgf import DpgfLine
 from zelles.domain.spec import FIELD_CATALOG, RequirementStatus, SpecSheet
 from zelles.exports import to_csv, to_xlsx
+from zelles.i18n import Lang
 from zelles.llm.registry import create_embedder, create_llm, text_destinations
 from zelles.observability import configure_logging
 
@@ -119,6 +120,10 @@ def analyze(
             help="The tender's DPGF (.xlsx): the recap lists each item's priced lines",
         ),
     ] = None,
+    lang: Annotated[
+        Lang | None,
+        typer.Option("--lang", help="Language of the recap: fr or en (default: ZELLES_LANG, fr)"),
+    ] = None,
     estimate: Annotated[
         bool,
         typer.Option(
@@ -189,7 +194,10 @@ def analyze(
         from zelles.recap import recap_workbook  # noqa: PLC0415
 
         check = rules_to_check(settings.recap_check_below)
-        recap.write_bytes(recap_workbook(sheet, analysis.chunks, templates, lines, check))
+        said = lang or settings.lang
+        recap.write_bytes(
+            recap_workbook(sheet, analysis.chunks, templates, lines, check, lang=said)
+        )
         console.print(f"Wrote {recap}")
     if output:
         _write_sheet(output, sheet)

@@ -41,6 +41,7 @@ from zelles.domain.items import (
     same_material,
 )
 from zelles.domain.sizes import base_size
+from zelles.i18n import Lang, tr
 from zelles.retrieval.text import fold, stem, tokenize
 
 # parts of one to three digits: "1.0016" is no article number
@@ -88,7 +89,7 @@ class DpgfLine(BaseModel, frozen=True):
         " why the item its words point to may price only part of it.",
     )
 
-    def line(self, width: int = 60) -> str:
+    def line(self, width: int = 60, lang: Lang = "en") -> str:
         """The line as a recap shows it: quantity, marks, sizes, what it is, where it is."""
         if self.for_memory:
             amount = "PM"
@@ -101,7 +102,7 @@ class DpgfLine(BaseModel, frozen=True):
             text = text[:width].rsplit(" ", 1)[0] + "…"
         parts = [amount, *self.marks, *self.dimensions, text]
         guess = "≈ " if self.linked_by == "words" else ""  # matched on words: check it
-        return f"{guess}{' · '.join(p for p in parts if p)} (row {self.row})"
+        return f"{guess}{' · '.join(p for p in parts if p)} ({tr('row {row}', lang, row=self.row)})"
 
 
 class DpgfLinks(BaseModel):

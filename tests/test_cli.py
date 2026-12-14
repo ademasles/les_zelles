@@ -32,6 +32,9 @@ def test_the_recap_is_written(tmp_path: Path) -> None:
     target = tmp_path / "recap.xlsx"
     code, _ = _run(tmp_path, "--recap", str(target))
     assert code == 0
+    assert load_workbook(target).sheetnames[0] == "Récap"
+    code, _ = _run(tmp_path, "--recap", str(target), "--lang", "en")
+    assert code == 0
     assert load_workbook(target).sheetnames[0] == "Recap"
 
 

@@ -38,6 +38,7 @@ from zelles.domain.spec import FIELD_CATALOG, Category, Requirement, SpecField, 
 from zelles.domain.topics import known_topics, topic_of
 from zelles.extraction.confidence import RuleRecord
 from zelles.extraction.scope import focus_on_joinery
+from zelles.i18n import COLON, SEMICOLON, Lang, reword, reword_note, tr
 from zelles.retrieval.text import comparable, fold
 
 _ILLEGAL_XML = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f￾￿]")
@@ -209,12 +210,12 @@ class RecapSize(ItemSize):
         " 'row 6', or '≈ row 6' for a line linked by its words.",
     )
 
-    def line(self) -> str:
+    def line(self, lang: Lang = "en") -> str:
         if self.from_dpgf:
-            return f"{self.size} (DPGF {self.from_dpgf})"
-        written = f"written {self.written}" if self.written else ""
+            return f"{self.size} (DPGF {reword(self.from_dpgf, lang)})"
+        written = tr("written {written}", lang, written=self.written) if self.written else ""
         page = f"p. {self.page}" if self.page is not None else ""
-        where = [n for n in (written, self.note, page) if n]
+        where = [n for n in (written, tr(self.note or "", lang), page) if n]
         said = f" ({', '.join(where)})" if where else ""
         check = "" if self.dpgf is None else " = DPGF" if self.dpgf else " ≠ DPGF"
         return f"{self.size}{said}{check}"
@@ -616,9 +617,11 @@ def recap_workbook(
     templates: Sequence[RecapTemplate] = (),
     dpgf: Sequence[DpgfLine] | None = None,
     check: Mapping[str, RuleRecord] | None = None,
+    *,
+    lang: Lang = "en",
 ) -> bytes:
     """The recap workbook of an analysed document, on the form that fits its items."""
-    return recap_to_xlsx(draft_for(sheet, chunks, templates, dpgf, check))
+    return recap_to_xlsx(draft_for(sheet, chunks, templates, dpgf, check), lang)
 
 
 def item_book(sheet: SpecSheet, chunks: Sequence[Chunk], check: Collection[str] = ()) -> ItemBook:
@@ -650,10 +653,10 @@ def _shown(cell: Sequence[RecapValue]) -> list[RecapValue]:
     return [v for v in cell if v.review != "removed"]
 
 
-def _review_note(value: RecapValue) -> str:
+def _review_note(value: RecapValue, lang: Lang) -> str:
     if value.review == "edited":
-        return f"edited (draft: {value.drafted})"
-    return "added" if value.review == "added" else ""
+        return tr("edited (draft: {drafted})", lang, drafted=value.drafted)
+    return tr("added", lang) if value.review == "added" else ""
 
 
 def _safe(value: object) -> object:
@@ -723,6 +726,7 @@ class RecapQuestion(BaseModel):
     field: SpecField
     values: list[RecapValue] = Field(description="The values, as the first item shows them.")
     items: list[str] = Field(description="The items that show these values, in recap order.")
+    lang: Lang = Field(default="en", exclude=True, description="The language of its text.")
 
     @computed_field  # type: ignore[prop-decorator]
     @property
@@ -734,17 +738,23 @@ class RecapQuestion(BaseModel):
         label = labels.pop() if len(labels) == 1 else None
         if len(labels) > 1:
             said = [f"{v.value} ({v.label})" if v.label else v.value for v in self.values]
-        return f"{', '.join(said[:-1])} or {said[-1]}{f' ({label})' if label else ''}?"
+        values, last = ", ".join(said[:-1]), said[-1]
+        if label:
+            return tr(
+                "{values} or {last} ({label})?", self.lang, values=values, last=last, label=label
+            )
+        return tr("{values} or {last}?", self.lang, values=values, last=last)
 
 
-def questions(recap: Recap) -> list[RecapQuestion]:
+def questions(recap: Recap, lang: Lang = "en") -> list[RecapQuestion]:
     """The classes or colours an item is given two or more of for the same thing, one
     question per row and set of values, with the items given them: "Aluminium or Acier?"
     for ten window types that two general articles each claim. Values whose lines say
     they are for different things ("Fenêtres", "Portes-fenêtres") are not asked about.
 
     The draft holds such values apart from the item's cell; the question stands until
-    the cell shows one of that class or colour, taken by the estimator."""
+    the cell shows one of that class or colour, taken by the estimator. Its row and text
+    are in ``lang``."""
     rows = recap.template.rows()
     asked: dict[tuple[str, SpecField, str | None, tuple[str, ...]], RecapQuestion] = {}
     for column in recap.columns:
@@ -764,11 +774,14 @@ def questions(recap: Recap) -> list[RecapQuestion]:
                 for label, firsts in by_label.items():
                     if len(firsts) < 2 or not _compete(field, [*firsts.values()]):
                         continue
-                    where = row.label if field in row.fields else f"{row.label} ({named})"
+                    where = tr(row.label, lang)
+                    if field not in row.fields:
+                        where = f"{where} ({tr(named, lang)})"
                     key = (where, field, label, tuple(sorted(firsts)))
                     values = [*firsts.values()]
                     question = asked.setdefault(
-                        key, RecapQuestion(row=where, field=field, values=values, items=[])
+                        key,
+                        RecapQuestion(row=where, field=field, values=values, items=[], lang=lang),
                     )
                     question.items.append(column.title)
     return list(asked.values())
@@ -878,20 +891,26 @@ class RecapGap(BaseModel):
         default_factory=list,
         description="The item that says each of the values: its number, else its title.",
     )
+    lang: Lang = Field(default="en", exclude=True, description="The language of its text.")
 
     @computed_field  # type: ignore[prop-decorator]
     @property
     def text(self) -> str:
         """The question: "Which glazing? None was read for them; 5.2.1 has double vitrage"."""
-        them = "it" if len(self.items) == 1 else "them"
+        lang = self.lang
+        none = "None was read for it" if len(self.items) == 1 else "None was read for them"
         by_item: dict[str, list[str]] = {}
         for who, v in zip(self.said_by, self.said, strict=True):
             by_item.setdefault(who, []).append(v.value)
-        others = "; ".join(f"{who} has {' and '.join(said)}" for who, said in by_item.items())
-        return f"Which {self.needed}? None was read for {them}{f'; {others}' if others else ''}."
+        others = [
+            tr("{who} has {said}", lang, who=who, said=tr(" and ", lang).join(said))
+            for who, said in by_item.items()
+        ]
+        told = SEMICOLON[lang].join([tr(none, lang), *others])
+        return f"{tr(f'Which {self.needed}?', lang)} {told}."
 
 
-def gaps(recap: Recap) -> list[RecapGap]:
+def gaps(recap: Recap, lang: Lang = "en") -> list[RecapGap]:
     """The cells an item cannot be priced without that nothing read fills, on the rows of
     its form: its frame material, a window's glazing and Uw (a door set's with fixed lights
     too), its colour. One per row and what the other items of the chapter, or an item
@@ -899,7 +918,7 @@ def gaps(recap: Recap) -> list[RecapGap]:
     cell, as does a line the estimator added; a line removed does not. A repair or an
     adaptation of joinery that stays needs none; nor do solid panels glass, an indoor
     frame a Uw, a temporary door a colour or a blind in fabric or inside the glass a frame
-    material.
+    material. Its row and text are in ``lang``.
     """
     rows = recap.template.rows()
     found: dict[tuple[str, str, tuple[str, ...]], RecapGap] = {}
@@ -922,11 +941,12 @@ def gaps(recap: Recap) -> list[RecapGap]:
             gap = found.setdefault(
                 key,
                 RecapGap(
-                    row=rows[at[0]].label,
+                    row=tr(rows[at[0]].label, lang),
                     needed=need.named,
                     items=[],
                     said=[v for v, _ in said],
                     said_by=[who for _, who in said],
+                    lang=lang,
                 ),
             )
             gap.items.append(column.title)
@@ -1009,32 +1029,38 @@ def _offered(recap: Recap) -> list[tuple[str, str, RecapValue, list[str]]]:
     ]
 
 
-def _head_rows(recap: Recap) -> list[list[object]]:
+def _head_rows(recap: Recap, lang: Lang) -> list[list[object]]:
     """The rows above the form: each column's title, type, marks, sizes, chapter and so on."""
     columns = recap.columns
     rows: list[list[object]] = [
-        ["", *(_safe(c.title) for c in columns)],
-        ["Type", *(KIND_LABELS[c.kind] if c.kind else "" for c in columns)],
-        ["Marks", *(", ".join(c.codes) for c in columns)],
+        ["", *(_safe(_title(c.title, lang)) for c in columns)],
+        [tr("Type", lang), *(tr(KIND_LABELS[c.kind], lang) if c.kind else "" for c in columns)],
+        [tr("Marks", lang), *(", ".join(c.codes) for c in columns)],
     ]
     if any(c.sizes for c in columns):
-        rows.append(["Sizes (mm)", *(_safe("\n".join(s.line() for s in c.sizes)) for c in columns)])
-    rows.append(["Chapter", *(_safe(c.group or "") for c in columns)])
+        sizes = ("\n".join(s.line(lang) for s in c.sizes) for c in columns)
+        rows.append([tr("Sizes (mm)", lang), *(_safe(s) for s in sizes)])
+    rows.append([tr("Chapter", lang), *(_safe(c.group or "") for c in columns)])
     if any(c.priced_apart for c in columns):
         apart = (c.priced_apart.line() if c.priced_apart else "" for c in columns)
-        rows.append(["Priced apart", *(_safe(a) for a in apart)])
+        rows.append([tr("Priced apart", lang), *(_safe(a) for a in apart)])
     if recap.has_dpgf:
-        rows.append(
-            ["DPGF lines", *(_safe("\n".join(ln.line() for ln in c.lines)) for c in columns)]
-        )
+        lines = ("\n".join(ln.line(lang=lang) for ln in c.lines) for c in columns)
+        rows.append([tr("DPGF lines", lang), *(_safe(ln) for ln in lines)])
     return rows
 
 
-def recap_to_xlsx(recap: Recap) -> bytes:
+def _title(title: str, lang: Lang) -> str:
+    """A column's title: an item's heading as the CCTP writes it, the general clauses'."""
+    return tr(title, lang) if title == GENERAL_COLUMN else title
+
+
+def recap_to_xlsx(recap: Recap, lang: Lang = "en") -> bytes:
     """The recap as a workbook: the form, every value with its quote, and what no item took.
 
     The lines to check have a sheet of their own, after the form: each with its quote and
-    its rule's record, so the estimator can take the right ones into the recap.
+    its rule's record, so the estimator can take the right ones into the recap. The sheets,
+    heads and notes are in ``lang``; the tender's words stay as the CCTP writes them.
     """
     from openpyxl import Workbook  # noqa: PLC0415
     from openpyxl.styles import Alignment, Font, PatternFill  # noqa: PLC0415
@@ -1045,15 +1071,15 @@ def recap_to_xlsx(recap: Recap) -> bytes:
 
     wb = Workbook()
     ws = wb.active
-    ws.title = "Recap"
-    ws.append([_safe(f"Technical recap (draft) - {recap.filename}")])
+    ws.title = tr("Recap", lang)
+    ws.append([_safe(tr("Technical recap (draft) - {filename}", lang, filename=recap.filename))])
     ws["A1"].font = Font(bold=True, size=13)
     offered = _offered(recap)
-    asked = questions(recap)
-    found = gaps(recap)
-    ws.append([_note(recap, offered=bool(offered), asked=bool(asked), found=bool(found))])
+    asked = questions(recap, lang)
+    found = gaps(recap, lang)
+    ws.append([_note(recap, lang, offered=bool(offered), asked=bool(asked), found=bool(found))])
     ws["A2"].font = Font(italic=True, color="666666")
-    for head in _head_rows(recap):
+    for head in _head_rows(recap, lang):
         ws.append(head)
     body = ws.max_row + 1
     for row in ws.iter_rows(min_row=3, max_row=body - 1):
@@ -1061,12 +1087,12 @@ def recap_to_xlsx(recap: Recap) -> bytes:
             cell.font, cell.fill, cell.alignment = head_font, head_fill, top
     index = 0
     for section in recap.template.sections:
-        ws.append([_safe(section.title)])
+        ws.append([_safe(tr(section.title, lang))])
         for cell in ws[ws.max_row][: len(recap.columns) + 1]:
             cell.font, cell.fill = Font(bold=True), section_fill
         for row in section.rows:
             lines = ["\n".join(v.line() for v in _shown(c.cells[index])) for c in recap.columns]
-            ws.append([_safe(row.label), *(_safe(t) for t in lines)])
+            ws.append([_safe(tr(row.label, lang)), *(_safe(t) for t in lines)])
             index += 1
     for row in ws.iter_rows(min_row=body):
         for cell in row:
@@ -1076,70 +1102,68 @@ def recap_to_xlsx(recap: Recap) -> bytes:
         ws.column_dimensions[ws.cell(3, col).column_letter].width = 36
     ws.freeze_panes = f"B{body}"
 
-    _sources(wb.create_sheet("Sources"), recap)
-    _header(wb["Sources"], head_font, head_fill, {"A": 30, "B": 28, "C": 40, "F": 90, "G": 30})
+    def add(
+        name: str, write: Callable[[object], None], widths: dict[str, int], at: int | None = None
+    ) -> None:
+        sheet = wb.create_sheet(tr(name, lang), at)
+        write(sheet)
+        _header(sheet, head_font, head_fill, widths)
 
+    add(
+        "Sources", lambda s: _sources(s, recap, lang), {"A": 30, "B": 28, "C": 40, "F": 90, "G": 30}
+    )
     if offered:
-        _to_check(wb.create_sheet("To check", 1), offered)
-        _header(
-            wb["To check"],
-            head_font,
-            head_fill,
-            {"A": 30, "B": 28, "C": 40, "F": 90, "G": 40, "H": 50},
-        )
+        widths = {"A": 30, "B": 28, "C": 40, "F": 90, "G": 40, "H": 50}
+        add("To check", lambda s: _to_check(s, offered, lang), widths, 1)
     if asked:
-        _questions(wb.create_sheet("Questions", 2 if offered else 1), asked)
-        _header(wb["Questions"], head_font, head_fill, {"A": 28, "B": 50, "C": 12, "D": 70})
+        widths = {"A": 28, "B": 50, "C": 12, "D": 70}
+        add("Questions", lambda s: _questions(s, asked, lang), widths, 2 if offered else 1)
     if found:
-        _empty_cells(wb.create_sheet("Empty cells", 1 + bool(offered) + bool(asked)), found)
-        _header(wb["Empty cells"], head_font, head_fill, {"A": 28, "B": 60, "C": 70, "D": 70})
-    _not_on_an_item(wb.create_sheet("Not on an item"), recap)
-    _header(wb["Not on an item"], head_font, head_fill, {"B": 36, "C": 24, "D": 40, "F": 90})
-
+        widths = {"A": 28, "B": 60, "C": 70, "D": 70}
+        at = 1 + bool(offered) + bool(asked)
+        add("Empty cells", lambda s: _empty_cells(s, found, lang), widths, at)
+    widths = {"B": 36, "C": 24, "D": 40, "F": 90}
+    add("Not on an item", lambda s: _not_on_an_item(s, recap, lang), widths)
     if recap.has_dpgf:
-        _dpgf(wb.create_sheet("DPGF"), recap)
-        _header(wb["DPGF"], head_font, head_fill, {"A": 30, "C": 36, "G": 70})
+        add("DPGF", lambda s: _dpgf(s, recap, lang), {"A": 30, "C": 36, "G": 70})
 
     buffer = io.BytesIO()
     wb.save(buffer)
     return buffer.getvalue()
 
 
-def _note(recap: Recap, *, offered: bool, asked: bool, found: bool) -> str:
+def _note(recap: Recap, lang: Lang, *, offered: bool, asked: bool, found: bool) -> str:
     """The line under the recap's title: what its marks mean and where the rest is."""
-    return (
-        "↑ read in a general clause of the item's chapter, not under the item itself"
-        + (" · lines of rules often wrong are on the To check sheet" if offered else "")
-        + (" · classes or colours an item shows two of are on the Questions sheet" if asked else "")
-        + (
-            " · cells an item needs that nothing read fills are on the Empty cells sheet"
-            if found
-            else ""
-        )
-        + _unknown_note(recap.unknown_numbers)
+    lines = recap.unknown_numbers
+    unknown = (
+        "{n} DPGF lines carry an article number this CCTP does not have (DPGF sheet)"
+        if lines > 1
+        else "{n} DPGF line carries an article number this CCTP does not have (DPGF sheet)"
     )
+    said = [
+        "↑ read in a general clause of the item's chapter, not under the item itself",
+        "lines of rules often wrong are on the To check sheet" if offered else "",
+        "classes or colours an item shows two of are on the Questions sheet" if asked else "",
+        "cells an item needs that nothing read fills are on the Empty cells sheet" if found else "",
+    ]
+    told = [tr(s, lang) for s in said if s]
+    return " · ".join([*told, tr(unknown, lang, n=lines)] if lines else told)
 
 
-def _unknown_note(lines: int) -> str:
-    if not lines:
-        return ""
-    carry = "lines carry" if lines > 1 else "line carries"
-    return f" · {lines} DPGF {carry} an article number this CCTP does not have (DPGF sheet)"
-
-
-def _dpgf(ws: object, recap: Recap) -> None:
+def _dpgf(ws: object, recap: Recap, lang: Lang) -> None:
     """Every DPGF line, with the item it prices and how it was linked to it."""
     from openpyxl.worksheet.worksheet import Worksheet  # noqa: PLC0415
 
     assert isinstance(ws, Worksheet)
-    ws.append(
-        ["Item", "Linked by", "Check", "Sheet", "Row", "Article", "Designation", "Unit",
-         "Quantity", "Marks", "Sizes"]
-    )  # fmt: skip
-    placed = [(c.title, ln) for c in recap.columns for ln in c.lines]
-    for title, ln in [*placed, *(("Not on an item", ln) for ln in recap.unlinked)]:
+    heads = ["Item", "Linked by", "Check", "Sheet", "Row", "Article", "Designation", "Unit",
+             "Quantity", "Marks", "Sizes"]  # fmt: skip
+    ws.append([tr(head, lang, context="dpgf") for head in heads])
+    placed = [(_title(c.title, lang), ln) for c in recap.columns for ln in c.lines]
+    unlinked = tr("Not on an item", lang)
+    for title, ln in [*placed, *((unlinked, ln) for ln in recap.unlinked)]:
         ws.append(
-            [_safe(title), ln.linked_by or "", _safe(ln.doubt or ""), _safe(ln.sheet), ln.row,
+            [_safe(title), tr(ln.linked_by or "", lang), _safe(reword(ln.doubt or "", lang)),
+             _safe(ln.sheet), ln.row,
              ln.number,
              _safe(ln.designation),
              "PM" if ln.for_memory else _safe(ln.unit or ""), ln.quantity,
@@ -1147,93 +1171,97 @@ def _dpgf(ws: object, recap: Recap) -> None:
         )  # fmt: skip
 
 
-def _to_check(ws: object, offered: list[tuple[str, str, RecapValue, list[str]]]) -> None:
+def _to_check(
+    ws: object, offered: list[tuple[str, str, RecapValue, list[str]]], lang: Lang
+) -> None:
     """The lines to check, each with its quote, why it is not in the cells, and its items."""
     from openpyxl.worksheet.worksheet import Worksheet  # noqa: PLC0415
 
     assert isinstance(ws, Worksheet)
-    ws.append(["Column", "Row", "Value", "Page", "Inherited", "Quote", "Why", "Items"])
+    heads = ["Column", "Row", "Value", "Page", "Inherited", "Quote", "Why", "Items"]
+    ws.append([tr(head, lang) for head in heads])
     for title, label, v, items in offered:
-        on = f"{len(items)}: " + "; ".join(items) if items else ""
+        on = f"{len(items)}{COLON[lang]}" + "; ".join(items) if items else ""
         ws.append(
-            [_safe(title), _safe(label), _safe(v.value), v.page,
-             "yes" if v.inherited else "", _safe(v.quote), _safe(v.check or ""), _safe(on)]
+            [_safe(_title(title, lang)), _safe(tr(label, lang)), _safe(v.value), v.page,
+             tr("yes", lang) if v.inherited else "", _safe(v.quote), _safe(reword_note(v.check, lang)),
+             _safe(on)]
         )  # fmt: skip
 
 
-def _sized(size: ItemSize) -> str:
-    said = [n for n in (f"written {size.written}" if size.written else "", size.note) if n]
+def _sized(size: ItemSize, lang: Lang) -> str:
+    written = tr("written {written}", lang, written=size.written) if size.written else ""
+    said = [n for n in (written, tr(size.note or "", lang)) if n]
     return f"{size.size} ({', '.join(said)})" if said else size.size
 
 
-def _sources(ws: object, recap: Recap) -> None:
+def _sources(ws: object, recap: Recap, lang: Lang) -> None:
     """Every size and value of the recap with its page and quote, column by column."""
     from openpyxl.worksheet.worksheet import Worksheet  # noqa: PLC0415
 
     assert isinstance(ws, Worksheet)
-    ws.append(["Column", "Row", "Value", "Page", "Inherited", "Quote", "Review"])
+    heads = ["Column", "Row", "Value", "Page", "Inherited", "Quote", "Review"]
+    ws.append([tr(head, lang) for head in heads])
     rows = recap.template.rows()
     for column in recap.columns:
+        title = _safe(_title(column.title, lang))
         for size in column.sizes:
             ws.append(
-                [
-                    _safe(column.title),
-                    "Sizes (mm)",
-                    _sized(size),
-                    size.page,
-                    "",
-                    _safe(size.quote),
-                    "",
-                ]
-            )
+                [title, tr("Sizes (mm)", lang), _sized(size, lang), size.page, "",
+                 _safe(size.quote), ""]
+            )  # fmt: skip
         for row, cell in zip(rows, column.cells, strict=True):
             for v in _shown(cell):
                 ws.append(
-                    [_safe(column.title), _safe(row.label), _safe(v.value), v.page,
-                     "yes" if v.inherited else "", _safe(v.quote), _safe(_review_note(v))]
+                    [title, _safe(tr(row.label, lang)), _safe(v.value), v.page,
+                     tr("yes", lang) if v.inherited else "", _safe(v.quote),
+                     _safe(_review_note(v, lang))]
                 )  # fmt: skip
 
 
-def _questions(ws: object, asked: list[RecapQuestion]) -> None:
+def _questions(ws: object, asked: list[RecapQuestion], lang: Lang) -> None:
     """The questions to ask before pricing: which of the classes or colours given holds,
     with the sentence that gives each, as they may describe two parts of one item."""
     from openpyxl.worksheet.worksheet import Worksheet  # noqa: PLC0415
 
     assert isinstance(ws, Worksheet)
-    ws.append(["Row", "Question", "Pages", "Items", "Sources"])
+    ws.append([tr(head, lang) for head in ("Row", "Question", "Pages", "Items", "Sources")])
+    colon = COLON[lang]
     for q in asked:
         pages = ", ".join(dict.fromkeys(f"p. {v.page}" for v in q.values if v.page is not None))
-        on = f"{len(q.items)}: " + "; ".join(q.items)
+        on = f"{len(q.items)}{colon}" + "; ".join(q.items)
         sources = "\n".join(
-            f"{v.value}{f' (p. {v.page})' if v.page is not None else ''}: {v.quote}"
+            f"{v.value}{f' (p. {v.page})' if v.page is not None else ''}{colon}{v.quote}"
             for v in q.values
         )
         ws.append([_safe(q.row), _safe(q.text), pages, _safe(on), _safe(sources)])
 
 
-def _empty_cells(ws: object, found: list[RecapGap]) -> None:
+def _empty_cells(ws: object, found: list[RecapGap], lang: Lang) -> None:
     """The cells an item needs that nothing read fills, with what the other items of its
     chapter say for them: read the article again, then ask."""
     from openpyxl.worksheet.worksheet import Worksheet  # noqa: PLC0415
 
     assert isinstance(ws, Worksheet)
-    ws.append(["Row", "Question", "Items", "Sources"])
+    ws.append([tr(head, lang) for head in ("Row", "Question", "Items", "Sources")])
+    colon = COLON[lang]
     for gap in found:
-        on = f"{len(gap.items)}: " + "; ".join(gap.items)
+        on = f"{len(gap.items)}{colon}" + "; ".join(gap.items)
         sources = "\n".join(
-            f"{who}: {v.value}{f' (p. {v.page})' if v.page is not None else ''}: {v.quote}"
+            f"{who}{colon}{v.value}{f' (p. {v.page})' if v.page is not None else ''}{colon}{v.quote}"
             for who, v in zip(gap.said_by, gap.said, strict=True)
         )
         ws.append([_safe(gap.row), _safe(gap.text), _safe(on), _safe(sources)])
 
 
-def _not_on_an_item(ws: object, recap: Recap) -> None:
+def _not_on_an_item(ws: object, recap: Recap, lang: Lang) -> None:
     """The values of accessory, other-trade and other-work articles and of a price list
     bound into the CCTP, which no item takes."""
     from openpyxl.worksheet.worksheet import Worksheet  # noqa: PLC0415
 
     assert isinstance(ws, Worksheet)
-    ws.append(["Where", "Article", "Field", "Value", "Page", "Quote", "To check"])
+    heads = ["Where", "Article", "Field", "Value", "Page", "Quote", "To check"]
+    ws.append([tr(head, lang) for head in heads])
     groups_by_kind = (
         ("Accessory", recap.accessories),
         ("Other trade", recap.outside),
@@ -1244,8 +1272,9 @@ def _not_on_an_item(ws: object, recap: Recap) -> None:
         for heading, found in groups.items():
             for spec, value in found:
                 ws.append(
-                    [where, _safe(heading), FIELD_CATALOG[spec].label, _safe(value.value),
-                     value.page, _safe(value.quote), _safe(value.check or "")]
+                    [tr(where, lang), _safe(heading), tr(FIELD_CATALOG[spec].label, lang),
+                     _safe(value.value), value.page, _safe(value.quote),
+                     _safe(reword_note(value.check, lang))]
                 )  # fmt: skip
 
 
