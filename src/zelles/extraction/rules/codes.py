@@ -38,9 +38,16 @@ def _continued_code(match: re.Match[str]) -> str:
     return f"{prefix} {match.group(0)}"
 
 
+# A text's number: "n° 2006-555", "N°2006-555", "no 2006-555".
+_TEXT_NUMBER = re.compile(r"\bn\s?[°o]\s*(\d[\d-]*\d)\b", _I)
+
+
 def _date_text(match: re.Match[str]) -> str:
-    """Keep the kind of text and its date, drop the title in between."""
-    return f"{match.group(1)} du {match.group(2)}"
+    """Keep the kind of text, its number and its date, drop the title in between: two
+    decrees of one day are told apart by their numbers."""
+    number = _TEXT_NUMBER.search(match.group(0))
+    kind = f"{match.group(1)} n° {number.group(1)}" if number else match.group(1)
+    return f"{kind} du {match.group(2)}"
 
 
 # A regulation text and its date: "Arrêté … du 12 mars 2001".

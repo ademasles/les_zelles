@@ -182,7 +182,9 @@ def test_marks_classes_and_dated_texts() -> None:
     for want in ("NF Fermeture", "VEMCROS", "CERFF", "SNJF", "A2P"):
         assert want in certs, (want, certs)
     assert _values(reqs, F.SECURITY_CLASS) == {"V*4 E*2 M*1 CROS*1"}  # A2P is a mark
-    assert "circulaire du 30 novembre 2007" in {v.lower() for v in _values(reqs, F.REGULATION)}
+    assert "circulaire n° 2007-053 du 30 novembre 2007" in {
+        v.lower() for v in _values(reqs, F.REGULATION)
+    }
 
 
 def test_fire_class_read_under_a_fire_heading() -> None:
@@ -2872,7 +2874,7 @@ def test_a_list_of_dated_texts_gives_its_first_item_only() -> None:
         "- Arrêté du 9 octobre 2004 relatif aux portes ;\n"
         "Les châssis respecteront l'arrêté du 2 juin 1996 relatif aux façades."
     )
-    assert "Décret du 4 avril 1999" in _values(reqs, F.REGULATION)
+    assert "Décret n° 99-123 du 4 avril 1999" in _values(reqs, F.REGULATION)
     assert "Arrêté du 9 octobre 2004" not in _values(reqs, F.REGULATION)
 
 
@@ -2925,3 +2927,4 @@ def test_the_lot_s_temporary_cylinders_are_a_part() -> None:
         "Les portes provisoires du chantier seront fermées.", heading="5.3 Quincaillerie"
     )
     assert not _values(reqs, F.HARDWARE)
+
