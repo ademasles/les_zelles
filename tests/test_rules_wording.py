@@ -71,6 +71,14 @@ def test_a_code_range_gives_both_ends() -> None:
     assert _values(reqs, F.STANDARDS) == {"NF P 26-401", "NF P 26-405", "NF P 26-310"}
 
 
+def test_a_code_s_alias_in_brackets_is_no_other_code() -> None:
+    reqs = _extract(
+        "Les ouvrages respecteront la norme NF P 26-310 (DTU 44.2).\n\n"
+        "Mise en œuvre selon le DTU 39 (NF P 78-201)."
+    )
+    assert _values(reqs, F.STANDARDS) == {"NF P 26-310", "DTU 39"}
+
+
 def test_afnor_standards_in_dotted_spaced_and_glued_forms() -> None:
     reqs = _extract(
         "Les ouvrages respecteront notamment :\n\n"

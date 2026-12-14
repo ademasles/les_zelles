@@ -43,6 +43,10 @@ def _date_text(match: re.Match[str]) -> str:
     return f"{match.group(1)} du {match.group(2)}"
 
 
+# The DTU alias of an AFNOR code just named: "NF P 85-210 (DTU 44.1)".
+_AFNOR_ALIAS = re.compile(
+    r"\b(?:NF|XP|FD)\s*\.?\s*[A-Z]\s*\.?\s?\d{2}\s?[.\-]\s?\d{3}(?:-\d+)*\s*\(\s*$", _I
+)
 # The AFNOR alias of a DTU just named, or an index code: "DTU 44.1 (NF P85-210-1)".
 _DTU_ALIAS = re.compile(
     r"D\.?\s?T\.?\s?U\.?\s*(?:N°\s*)?\d+(?:[.\-]\d+)*(?:\s+P\s?\d(?:-\d)?)?\s*\(\s*$"
@@ -154,6 +158,8 @@ RULES: list[Rule] = [
             _I,
         ),
         0.9,
+        # one code in two notations is one value, the first: its alias is not another code
+        before_excludes=_AFNOR_ALIAS,
         in_heading=True,
     ),
     Rule(  # AFNOR: "NF DTU 36.5", "NF EN 14351-1", "NF.P 08.322", "N.F. P 26 102", "NFP 01-010"
