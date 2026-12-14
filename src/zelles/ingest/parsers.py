@@ -97,9 +97,9 @@ def ranked_entries(lines: Iterable[str]) -> set[tuple[str, str]]:
     """The ranked entries of a document's articles, as (number, rank).
 
     An article heads a line of its own ("8.3.1 Fenêtres", or "Fenêtres 8.3.1") and ranks
-    its entries 1, 2, 3 … in reading order. A count before a title ("4.2 2 Portes
-    vitrées") ranks nothing, as its article's ranks do not run from 1, and no rank gives
-    the number of an article the document heads.
+    its entries 1, 2, 3 … in reading order, two at least. A count before a title ("4.2 2
+    Portes vitrées", or a lone "4.2 1 Porte") ranks nothing, as its article's ranks do
+    not run from 1 to 2, and no rank gives the number of an article the document heads.
     """
     texts = [clean_text(line) for line in lines]
     headed = {m.group(1) for text in texts if (m := _HEADS_LINE.match(text))}
@@ -111,17 +111,27 @@ def ranked_entries(lines: Iterable[str]) -> set[tuple[str, str]]:
     return {
         (number, str(rank))
         for number, found in ranks.items()
-        if all(r in (1, last + 1) for last, r in zip([0, *found[:-1]], found, strict=True))
+        if max(found) >= 2
+        and all(r in (1, last + 1) for last, r in zip([0, *found[:-1]], found, strict=True))
         for rank in found
         if f"{number}.{rank}" not in headed
     }
 
 
+# The size a ranked entry's title gives the opening it prices: "155 x 210 cm", "1,20 x
+# 2,15", "largeur 300 cm". A sheet's gauge ("inox 30/10") or a count is no size.
+_SIZE = re.compile(
+    r"\d+(?:[.,]\d+)?\s*(?:mm|cm|m)?\s*[x×]\s*\d+|\d+(?:[.,]\d+)?\s*(?:mm|cm|m)\b",
+    re.IGNORECASE,
+)
+
+
 def _ranked_heading(number: str, rank: str, title: str, ranked: Ranked) -> Heading | None:
     """An article's ranked entry as a heading one level under it: "8.3.1 2 Fenêtre …"
-    is entry 8.3.1.2, so its price line finds it by number."""
+    is entry 8.3.1.2, so its price line finds it by number. Its title gives the size of
+    the opening it prices: a line with none is a part or a clause of the article."""
     title = title.strip().rstrip(" :.-–")
-    if (number, rank) not in ranked or not title:
+    if (number, rank) not in ranked or not title or not _SIZE.search(title):
         return None
     entry = f"{number}.{rank}"
     return Heading(level=entry.count(".") + 1, number=entry, title=title)
@@ -168,8 +178,11 @@ class _LineGrouper:
         self.last_bottom: float | None = None
         self.last_height: float | None = None
         self.pending: tuple[str, BBox | None] | None = None  # a lone number awaiting its title
+        # the lines of the last block, while it is a paragraph just flushed
+        self.flushed: tuple[list[str], list[BBox | None]] | None = None
 
     def flush(self) -> None:
+        self.flushed = None
         if self.buffer:
             text = clean_text(" ".join(self.buffer))
             if text:
@@ -177,6 +190,7 @@ class _LineGrouper:
                 self.blocks.append(
                     Block(kind=kind, text=text, page=self.page, bbox=_union(self.boxes))
                 )
+                self.flushed = (self.buffer, self.boxes)
         self.buffer, self.boxes = [], []
 
     def heading(self, heading: Heading, box: BBox | None) -> None:
@@ -190,6 +204,7 @@ class _LineGrouper:
                 heading_level=heading.level,
             )
         )
+        self.flushed = None
         self.last_bottom = box.y1 if box else None
         if heading.rest:
             self.buffer.append(heading.rest)
@@ -218,7 +233,54 @@ class _LineGrouper:
                 del self.buffer[start:], self.boxes[start:]
                 self.heading(found, box)
                 return
+        elif self.title_flushed(line, box):
+            return
         self.pending = (line, box)
+
+    def title_flushed(self, line: str, box: BBox | None) -> bool:
+        """A ranked entry's number and rank level with the first line of a title that
+        went into the paragraph above, as its last line opened with a dash: "Ensemble
+        vitré à deux vantaux" / "- 380 x 220 cm", then "8.2.1 2"."""
+        if self.flushed is None or len(self.buffer) > 1 or not _RANKED.match(line):
+            return False
+        lines, boxes = self.flushed
+        start = next((k for k in range(len(lines)) if _same_row(boxes[k], box)), None)
+        if start is None:
+            return False
+        found = self.numbered(line, " ".join([*lines[start:], *self.buffer]))
+        if found is None:
+            return False
+        self.blocks.pop()
+        self.buffer, self.boxes = lines[:start], boxes[:start]  # the text above it stays
+        self.heading(found, box)
+        return True
+
+    def ranked_wrap(self, line: str, box: BBox | None) -> bool:
+        """Join a ranked entry whose title wraps onto this short line with its size, the
+        number and rank printed first: "6.2.1 3 Châssis fixe … - 300 x" / "250 cm"."""
+        if not self.buffer or len(line) > 40 or not _SIZE.search(line):
+            return False
+        for start in (len(self.buffer) - 1, len(self.buffer) - 2):
+            m = _RANKED.match(self.buffer[start]) if start >= 0 else None
+            if m is None:
+                continue
+            rest = self.buffer[start + 1 :]
+            if m["title"] is not None and not rest:
+                title = f"{m['title']} {line}"
+            elif m["title"] is None and len(rest) == 1:  # level with its title's first line
+                if not _same_row(self.boxes[start], self.boxes[start + 1]):
+                    return False
+                title = f"{rest[0]} {line}"
+            else:
+                return False
+            found = _ranked_heading(m["number"], m["rank"], title, self.ranked)
+            if found is None:
+                return False
+            heading_box = _union([*self.boxes[start:], box])
+            del self.buffer[start:], self.boxes[start:]
+            self.heading(found, heading_box)
+            return True
+        return False
 
     def take_pending(self, line: str, box: BBox | None) -> bool:
         """Join a pending number to this line when they form a heading on one row."""
@@ -267,7 +329,7 @@ class _LineGrouper:
         if _LONE_NUMBER.match(line):
             self.lone_number(line, box)
             return
-        if self.take_pending(line, box):
+        if self.take_pending(line, box) or self.ranked_wrap(line, box):
             return
         heading = detect_heading(line) or _number_last(line, self.opened) or self.ranked_line(line)
         if heading is not None and self.goes_on(heading):

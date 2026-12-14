@@ -317,6 +317,33 @@ def test_an_article_s_ranked_entries_are_headings_under_it() -> None:
     ], headings
 
 
+def test_a_ranked_entry_gives_a_size_wherever_its_title_wraps() -> None:
+    lines = [
+        _line("Portes du bâtiment B 6.4.1", 100),
+        # the number and rank first, the size on the title's next line
+        _line("6.4.1 1 Bloc-porte vitré à 2 vantaux égaux - 160 x", 130),
+        _line("220 cm", 142),
+        _line("Serrure trois points.", 160),
+        # the title's last line opens with a dash; its number and rank come after it
+        _line("Ensemble menuisé porte et châssis fixe latéral", 190),
+        _line("- 280 x 230 cm", 202),
+        _line("6.4.1 2", 190),
+        _line("Ferme-porte à bras compas.", 220),
+        # a line with no size is a part of the article: a sheet's gauge is no size
+        _line("6.4.1 3 Bavette en aluminium plié 20/10", 250),
+        # one entry alone is counted, not ranked
+        _line("6.5 Portes de service", 280),
+        _line("6.5 1 Porte pleine à âme pleine - 93 x 215 cm", 300),
+    ]
+    headings = [b.text for b in _blocks_from_lines(lines, 14) if b.kind.value == "heading"]
+    assert headings == [
+        "6.4.1 Portes du bâtiment B",
+        "6.4.1.1 Bloc-porte vitré à 2 vantaux égaux - 160 x 220 cm",
+        "6.4.1.2 Ensemble menuisé porte et châssis fixe latéral - 280 x 230 cm",
+        "6.5 Portes de service",
+    ], headings
+
+
 def test_a_title_cut_over_lines_is_joined() -> None:
     blocks = _blocks_from_lines(
         [
