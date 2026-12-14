@@ -42,6 +42,10 @@ F = SpecField
         ("5.2 Store avec coffre", ItemKind.SHUTTER),
         ("5.3 Volets roulants avec moteur radio", ItemKind.SHUTTER),
         ("7.4.2 Ensemble menuisé avec bloc-porte", ItemKind.DOOR),
+        # a roller shutter by its initials, unless the heading names the window
+        ("6.4.1 VR à manœuvre par sangle", ItemKind.SHUTTER),
+        ("6.4.2 Fenêtre 2 vantaux + VR", ItemKind.WINDOW),
+        ("6.5 Travaux VRD", None),
     ],
 )
 def test_kind_of_a_heading(heading: str, kind: ItemKind | None) -> None:

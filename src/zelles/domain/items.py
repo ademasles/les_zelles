@@ -41,6 +41,8 @@ class ItemKind(StrEnum):
     SHUTTER = "shutter"
 
 
+# A roller shutter's initials, with its drive's ("VRE", "VRM")
+_ROLLER_INITIALS = r"(?-i:\bVR[EM]?\b)"
 # Checked in this order: "Porte-fenêtre" is a window, "Façades vitrées et baies d'accès"
 # a facade, "Volet roulant électrique" a shutter even though it sits on a window.
 _KINDS: tuple[tuple[ItemKind, re.Pattern[str]], ...] = (
@@ -77,6 +79,9 @@ _KINDS: tuple[tuple[ItemKind, re.Pattern[str]], ...] = (
             _I,
         ),
     ),
+    # a roller shutter by its initials ("VR à manœuvre électrique"), when the heading names
+    # nothing else: "Fenêtre + VR" is a window
+    (ItemKind.SHUTTER, re.compile(_ROLLER_INITIALS)),
 )
 # "Menuiseries aluminium" names a family, not an item: an item only when nothing under
 # it or beside it describes an item more precisely. The family word leads the heading:
@@ -173,14 +178,14 @@ _OWN_ONLY = frozenset({F.OPENING_TYPE, F.FINISH})
 _SHUTTER_INHERITS = frozenset({F.SHUTTERS, F.COLOR, F.FINISH})
 _SHUTTER_WORDS = re.compile(
     r"\bvolets?\b|\bstores?\b|\bcoffres?\b|\btabliers?\b|brise[- ]?soleil|\bBSO\b|"
-    r"persiennes?|\bgrilles?\b|\brideaux?\b",
+    rf"persiennes?|\bgrilles?\b|\brideaux?\b|{_ROLLER_INITIALS}",
     _I,
 )
 # Kinds of sun protection. A clause on one kind binds the windows unless the tender
 # describes that kind as items of their own: "BSO" apart, the windows keep their
 # roller shutters.
 _SUN_KINDS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("roller", re.compile(r"volets?\s+roulants?", _I)),
+    ("roller", re.compile(rf"volets?\s+roulants?|{_ROLLER_INITIALS}", _I)),
     ("bso", re.compile(r"\bBSO\b|brise[- ]?soleil|lames?\s+orientables?|v[ée]nitiens?", _I)),
     ("blind", re.compile(r"\bstores?\b(?!\s+v[ée]nitiens?)|\btoiles?\b|\bscreens?\b", _I)),
     ("swing", re.compile(r"volets?\s+(?:battants?|pliants?|coulissants?)|persiennes?", _I)),
