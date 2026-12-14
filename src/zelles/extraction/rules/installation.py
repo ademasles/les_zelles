@@ -277,8 +277,16 @@ RULES: list[Rule] = [
         ),
         0.6,
         inside_once=True,
-        # a glass set in its rebate, or a blind fitted on the joinery, is no frame's fitting
-        excludes=re.compile(rf"{_SHUTTER_SUBJECT.pattern}|{_GLASS_SUBJECT.pattern}|parcloses?", _I),
+        # a glass set in its rebate, a blind or its box, a closer or hinges are no frame's
+        # fitting
+        excludes=re.compile(
+            rf"{_SHUTTER_SUBJECT.pattern}|{_GLASS_SUBJECT.pattern}|parcloses?|coffres?"
+            r"|fermes?-?\s?portes?|paumelles?|charnières?|pivots?",
+            _I,
+        ),
+        heading_excludes=re.compile(
+            r"coffres?|volets?|stores?|brise[- ]?soleil|fermes?-?\s?portes?|paumelles?", _I
+        ),
         before_excludes=re.compile(
             rf"(?:{_HARDWARE_SUBJECT.pattern}|verrous?|fermes-?\s?portes?|équipements?)[^.;:\n]*$",
             _I,

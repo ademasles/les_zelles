@@ -2928,3 +2928,12 @@ def test_the_lot_s_temporary_cylinders_are_a_part() -> None:
     )
     assert not _values(reqs, F.HARDWARE)
 
+
+def test_a_frame_s_position_is_no_closer_s_nor_hinges_fitting() -> None:
+    def install(body: str, heading: str = "4.1 Mise en oeuvre") -> set[str]:
+        return _values(_extract(body, heading=heading), F.INSTALLATION)
+
+    assert not install("Ferme-porte hydraulique posé en applique sur la face intérieure.")
+    assert not install("Paumelles à visser, fixées en feuillure.")
+    assert not install("Posés en tableau contre le voile béton.", heading="6.2 Coffres de volets")
+
