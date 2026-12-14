@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from zelles.domain.documents import Chunk, is_price_head
+from zelles.domain.documents import Block, BlockKind, Chunk, ParsedDocument, is_price_head
 from zelles.domain.items import ItemKind, JoineryItem, build_items, code_of, kind_of
 from zelles.domain.spec import SpecField, SpecSheet
 from zelles.extraction.rules import extract_with_rules
@@ -71,6 +71,32 @@ def _read(text: str) -> tuple[SpecSheet, list[Chunk]]:
     reqs = extract_with_rules(chunks)
     sheet = SpecSheet(document_id="d", filename="cctp.md", model="rules", requirements=reqs)
     return sheet, chunks
+
+
+def test_a_sized_entry_takes_the_kind_its_article_names() -> None:
+    def heading(text: str, level: int) -> Block:
+        return Block(kind=BlockKind.HEADING, text=text, heading_level=level)
+
+    document = ParsedDocument(
+        filename="cctp.pdf",
+        media_type="application/pdf",
+        blocks=[
+            heading("8 Menuiseries extérieures", 1),
+            heading("8.2 Brise-soleil fixe", 2),
+            Block(text="Brise-soleil en aluminium laqué."),
+            heading("8.2.1 Lames horizontales - 300 x 40 cm", 3),
+            Block(text="Lames en aluminium extrudé."),
+            # a part of the article stays none
+            heading("8.2.2 Habillage de rive - 300 x 20 cm", 3),
+            Block(text="Tôle pliée."),
+        ],
+    )
+    chunks = chunk_document(document)
+    sheet = SpecSheet(
+        document_id="d", filename="cctp.pdf", model="rules", requirements=extract_with_rules(chunks)
+    )
+    items = [(i.name, i.kind) for i in build_items(sheet, chunks).items]
+    assert items == [("8.2.1 Lames horizontales - 300 x 40 cm", ItemKind.SHUTTER)], items
 
 
 def test_a_title_with_no_text_names_an_item_only_with_a_mark_or_a_size() -> None:

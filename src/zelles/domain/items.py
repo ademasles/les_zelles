@@ -471,6 +471,32 @@ class ItemBook(BaseModel):
 _NUMBER = re.compile(r"^\s*(\d+(?:\.\d+)*)\.?\s")
 
 
+# An opening's size in an entry's title: "120 x 135 cm".
+_ENTRY_SIZE = re.compile(r"\d+(?:[.,]\d+)?\s*(?:mm|cm|m)?\s*[x×]\s*\d+", _I)
+
+
+def _entry_kinds(scopes: set[str], outline: dict[str, list[str]]) -> dict[str, ItemKind]:
+    """The kind of the sized entries an article lists without naming it again: under
+    "8.2 Brise-soleil fixe", "8.2.1 Lames horizontales - 300 x 40 cm" is a sun shade.
+    A part or a general heading stays none."""
+    kinds: dict[str, ItemKind] = {}
+    for scope in scopes:
+        path = outline.get(scope, [])
+        if scope not in path or path.index(scope) == 0 or not _ENTRY_SIZE.search(scope):
+            continue
+        if _GENERAL.search(scope) or _ACCESSORY.search(scope) or _OTHER_TRADE.search(scope):
+            continue
+        article = path[path.index(scope) - 1]
+        own, above = _NUMBER.match(scope), _NUMBER.match(article)
+        if own is None or above is None or not own.group(1).startswith(f"{above.group(1)}."):
+            continue
+        if own.group(1).count(".") != above.group(1).count(".") + 1:
+            continue
+        if (kind := kind_of(article)) is not None:
+            kinds[scope] = kind
+    return kinds
+
+
 def _below(
     scopes: set[str], outline: dict[str, list[str]], lots: dict[str, str | None]
 ) -> dict[str, set[str]]:
@@ -697,6 +723,8 @@ def build_items(
             outline.setdefault(req.scope, place.path(req))
     scopes = set(outline)
     named = {s for s in scopes if kind_of(s) is not None and not _OTHER_TRADE.search(s)}
+    entry_kinds = _entry_kinds(scopes - named, outline)
+    named |= set(entry_kinds)
     below = _below(scopes, outline, lots)
     stated: dict[str, set[SpecField]] = {}  # the fields each heading's own text states
     for req in reqs:
@@ -713,7 +741,10 @@ def build_items(
         if scope in candidates and scope not in parents:
             group = path[path.index(scope) - 1] if scope in path and path.index(scope) else None
             items[scope] = JoineryItem(
-                name=scope, group=group, codes=_codes(scope), kind=kind_of(scope) or ItemKind.WINDOW
+                name=scope,
+                group=group,
+                codes=_codes(scope),
+                kind=kind_of(scope) or entry_kinds.get(scope) or ItemKind.WINDOW,
             )
     texts = _read_texts(items, chunks or ())
     _note_priced_apart(items, outline, chunks or ())
