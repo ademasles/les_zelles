@@ -2,6 +2,7 @@
 
 import pytest
 
+from zelles.domain.contents import contents_entries
 from zelles.domain.documents import BBox, Block, BlockKind, Chunk, ParsedDocument
 from zelles.domain.spec import SpecField
 from zelles.extraction.rules import extract_with_rules
@@ -572,6 +573,28 @@ def test_contents_lines_and_lot_titles_get_no_chunk_of_their_own() -> None:
         "3.1 Fenêtres\nOuvrants à la française.",
         "3.2 Portes\nPortes vitrées.",
     ]
+
+
+def test_a_contents_line_that_wraps_is_a_contents_entry() -> None:
+    doc = ParsedDocument(
+        filename="cctp.pdf",
+        media_type="application/pdf",
+        blocks=[
+            _heading("3.1.1 Fenêtre 1 vantail - 60 x 95 cm 4", 3),
+            _heading("3.1.2 Porte vitrée 2 vantaux - 180 x 215 cm avec", 3),
+            _paragraph("imposte vitrée 6"),
+            _heading("3.1.3 Châssis fixe - 120 x 60 cm 7", 3),
+            _heading("3.1.1 Fenêtre 1 vantail - 60 x 95 cm", 3),
+            _paragraph("Ouvrant à la française."),
+            _heading("3.1.2 Porte vitrée 2 vantaux - 180 x 215 cm avec imposte vitrée", 3),
+            _paragraph("Porte en aluminium."),
+            _heading("3.1.3 Châssis fixe - 120 x 60 cm", 3),
+            _paragraph("Vitrage feuilleté."),
+        ],
+    )
+    chunks = chunk_document(doc)
+    contents = [chunks[i].heading for i in sorted(contents_entries(chunks))]
+    assert contents == ["3.1.2 Porte vitrée 2 vantaux - 180 x 215 cm avec"], contents
 
 
 @pytest.mark.parametrize(

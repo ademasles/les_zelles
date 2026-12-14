@@ -14,6 +14,9 @@ _PAGED = re.compile(r"^(?P<label>.*[a-z])\s+(?P<page>\d{1,3})$")
 _CONTENTS_RUN = re.compile(r"[^\W\d_]{2,}\s+\d{1,3}\s+\d{1,2}(?:\.\d{1,2})+(?!\d)")
 # A word that ends a sentence: running text, not contents lines.
 _PROSE = re.compile(r"[^\W\d_]{2,}\.(?:\s|$)")
+# The end of a contents line that wraps, read as the text under its heading: "imposte
+# vitrée 31" under "8.3.1 Porte vitrée - 180 x 215 cm avec".
+_WRAPPED_END = re.compile(r"[^\n]{1,60}\s\d{1,3}")
 
 
 def contents_entries(chunks: Sequence[Chunk]) -> set[int]:
@@ -24,15 +27,22 @@ def contents_entries(chunks: Sequence[Chunk]) -> set[int]:
     the text under it is more contents lines, joined: titles and page numbers that
     require nothing. A heading on a page number is a contents line when another heading
     says it without the number, when the text under it runs on with more contents lines,
-    or when it stands beside a contents line and points to a later page. Text with
-    sentences under it is never a contents page.
+    or when it stands beside a contents line and points to a later page. A contents line
+    that wraps has its page number on the short line under it. Text with sentences
+    under it is never a contents page.
     """
     labels = {_label_key(label) for chunk in chunks for label in chunk.section_path}
     paged: dict[int, tuple[re.Match[str], str]] = {}
     for index, chunk in enumerate(chunks):
         below = _below_heading(chunk)
-        if (line := _PAGED.match(_label_key(chunk.heading))) and not _PROSE.search(below):
+        if _PROSE.search(below):
+            continue
+        if line := _PAGED.match(_label_key(chunk.heading)):
             paged[index] = (line, below)
+        elif _WRAPPED_END.fullmatch(below.strip()) and (
+            line := _PAGED.match(_label_key(f"{chunk.heading} {below}"))
+        ):
+            paged[index] = (line, "")
     contents = {
         index
         for index, (line, below) in paged.items()
