@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import html
 import io
 import re
+from pathlib import Path
 
 import pytest
 from openpyxl import load_workbook
@@ -215,3 +217,26 @@ def test_a_line_held_for_a_question_says_why_in_french() -> None:
     for field in [*_ONE_VALUE, None]:
         note = _held_asked(RecapValue(value="RAL 7016", field=field)).check
         assert reword_note(note, "fr") in FRENCH.values()
+
+
+STATIC = Path(__file__).parents[1] / "src" / "zelles" / "web" / "static"
+# The script's literals that are no text a person reads: headers, keys, graph link types.
+_NOT_TEXT = {"CONFLICTS_WITH", "Content-Type", "EN", "Enter", "Escape", "FR", "POST", "REFERS_TO"}
+_NOT_TEXT |= {"Accept-Language", "X-API-Key"}
+
+
+def test_every_text_the_web_app_shows_is_in_french() -> None:
+    page = (STATIC / "index.html").read_text(encoding="utf-8")
+    script = (STATIC / "app.js").read_text(encoding="utf-8")
+    shown = {html.unescape(m) for m in re.findall(r'data-i18n(?:-\w+)?="([^"]*)"', page)}
+    # what the script writes: each capitalised literal, and what it counts or looks up
+    shown |= set(re.findall(r'"([A-Z][^"]*)"', script)) - _NOT_TEXT
+    shown |= set(re.findall(r'\bt\("([^"]*)"', script))
+    shown |= {
+        text for pair in re.findall(r'count\([^,]+, "([^"]*)", "([^"]*)"', script) for text in pair
+    }
+    assert len(shown) > 90
+    assert not shown - FRENCH.keys()
+    # a text marked in the page is the one it shows until the catalogue is read
+    for key, text in re.findall(r'\bdata-i18n="([^"]*)"[^>]*>([^<]*)<', page):
+        assert " ".join(text.split()) == html.unescape(key)
