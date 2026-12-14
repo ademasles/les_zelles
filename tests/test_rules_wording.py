@@ -1757,6 +1757,20 @@ def test_a_colour_said_by_another_or_left_to_a_choice_is_read() -> None:
     assert colour("Teinte RAL 8019, aspect mat ou satiné au choix de l'architecte.") == {"RAL 8019"}
 
 
+def test_every_ral_code_of_a_list_is_read() -> None:
+    def colour(body: str) -> set[str]:
+        return _values(_extract(body), F.COLOR)
+
+    assert colour("Coloris des lames et des coulisses RAL 8004 ou 8003.") == {
+        "RAL 8004",
+        "RAL 8003",
+    }
+    assert colour("Teinte RAL 9010/7016.") == {"RAL 9010", "RAL 7016"}
+    assert colour("Teintes RAL 9006, 7016 et 7022.") == {"RAL 9006", "RAL 7016", "RAL 7022"}
+    # a size after a code is no code
+    assert colour("Teinte RAL 7016 et 1200 mm de large.") == {"RAL 7016"}
+
+
 def test_a_joinery_set_and_a_blind_s_slats_give_their_material() -> None:
     def frame(body: str, heading: str = "2.1 Menuiseries extérieures") -> set[str]:
         return _values(_extract(body, heading), F.FRAME_MATERIAL)

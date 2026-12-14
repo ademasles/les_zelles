@@ -482,6 +482,17 @@ RULES: list[Rule] = [
         heading_excludes=_FILM_ARTICLE,
         normalize=_chosen,
     ),
+    Rule(  # a RAL code listed by its number after another: "RAL 8004 ou 8003", "RAL 9010/7016"
+        F.COLOR,
+        re.compile(r"\b\d{4}\b(?![.,]\d|\s*(?:mm|cm|m\b|kg|€|x\b|\d))", _I),
+        0.6,
+        before_requires=re.compile(
+            r"\bRAL\s*\d{4}(?:\s*(?:,|/|ou|et)\s*\d{4})*\s*(?:,|/|ou|et)\s*$", _I
+        ),
+        excludes=_NOT_THE_FRAME_NOR_FILM,
+        heading_excludes=_FILM_ARTICLE,
+        normalize=lambda m: f"RAL {m.group(0)}",
+    ),
     Rule(  # a joinery set by its material: "Ensemble menuisé en acier thermolaqué"
         F.FRAME_MATERIAL,
         re.compile(
