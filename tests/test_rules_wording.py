@@ -1962,3 +1962,8 @@ def test_a_door_s_access_control_is_read_only_when_the_lot_supplies_it() -> None
     ):
         hardware = _values(_extract(other), F.HARDWARE)
         assert not any("bouton" in v or "lecteur" in v for v in hardware), other
+
+
+def test_tierce_without_its_accent_divides_a_door_only_beside_it() -> None:
+    assert not _values(_extract("Une tierce entreprise réalisera les essais."), F.OPENING_TYPE)
+    assert "Porte tierce" in _values(_extract("Porte tierce vitrée."), F.OPENING_TYPE)
