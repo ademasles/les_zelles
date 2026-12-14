@@ -115,6 +115,12 @@ _INLET_WORK = re.compile(
     _I,
 )
 
+# What a box is finished with, said after its kind: "coffre tunnel thermolaqué".
+_BOX_FINISH = (
+    r"(?:\s+(?:thermo)?laqués?|\s+anodisés?|\s+isolés?|\s+en\s+(?:aluminium|alu|PVC|acier)\b)*"
+)
+
+
 RULES: list[Rule] = [
     Rule(
         F.SHUTTERS,
@@ -400,7 +406,7 @@ RULES: list[Rule] = [
         re.compile(
             r"\bmanivelles?(?:\s+(?:amovibles?|de\s+secours|décrochables?|coudées?))?\b"
             r"|\bcoffres?\s+(?:tunnels?|demi[- ]linteaux?|extérieurs?|intérieurs?|rénovation|isolés?"
-            r"|pans?\s+coupés?|quarts?\s+de\s+rond)\b",
+            rf"|pans?\s+coupés?|quarts?\s+de\s+rond)\b{_BOX_FINISH}",
             _I,
         ),
         0.65,
