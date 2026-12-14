@@ -567,6 +567,8 @@ def extract_with_rules(chunks: list[Chunk]) -> list[Requirement]:
                 ):
                     continue
                 value = _value_of(rule, body, match)
+                if len(value.split()) < rule.min_words:
+                    continue
                 check = validate(rule.field, value)
                 if not check.ok:
                     continue

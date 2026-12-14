@@ -122,15 +122,16 @@ RULES: list[Rule] = [
             rf"{_PART_OF}{_NOT_IN_BOX}\bvolets?\s+roulants?\b(?!{_STATED})"
             rf"(?:(?![,\s]+(?:seront\s+munis|devr(?:a|ont)|choisis|ne|le\s+cas)\b|{_STATEMENT})[^.;\n]){{0,120}}"
             rf"|\bstores?\s+(?:intérieurs?|extérieurs?|occultants?|vénitiens?|bannes?|à\s+projection|à\s+descente\s+verticale|à\s+l'italienne|enrouleurs?|enroulables?|de\s+toiture|screens?){_STORE}{{0,80}}(?:{_MODEL})?"
-            r"|\bmanivelles?(?:\s+(?:amovibles?|de\s+secours|décrochables?|coudées?))?\b"
-            rf"|\bpersiennes?\b{_RUN}{{0,80}}|\bvolets?\s+battants?{_RUN}{{0,60}}|\bBSO\b"
-            rf"|\bbrises?[- ]soleils?{_MAKER_STOP}{{0,40}}|\brideaux?\s+métalliques?{_MAKER_STOP}{{0,60}}"
-            r"|\bcoffre\s+(?![-–]|afin\b|de\s+serrure|avec\s+cylindre|en\s+tôle)[^.;,\n]{2,40}",
+            rf"|\bpersiennes?\b{_RUN}{{0,80}}|\bvolets?\s+battants?{_RUN}{{0,60}}"
+            rf"|\bbrises?[- ]soleils?{_MAKER_STOP}{{0,40}}|\brideaux?\s+métalliques?{_MAKER_STOP}{{0,60}}",
             _I,
         ),
         0.65,
         excludes=re.compile(r"\b(?:Sw|Uw|Ug|TLw)\b", _I),  # a performance line, not a shutter spec
         before_excludes=_ONLY_NAMED,
+        # a kind named alone ("stores intérieurs", "volets roulants") is named in passing:
+        # what the tender asks of it follows its name
+        min_words=3,
     ),
     Rule(  # box form and drive anywhere in a shutter sentence, even past the clause window
         F.SHUTTERS,
@@ -393,5 +394,16 @@ RULES: list[Rule] = [
             _I,
         ),
         0.6,
+    ),
+    Rule(  # a crank and a box, named with what makes them: "manivelle amovible", "coffre tunnel"
+        F.SHUTTERS,
+        re.compile(
+            r"\bmanivelles?(?:\s+(?:amovibles?|de\s+secours|décrochables?|coudées?))?\b"
+            r"|\bcoffre\s+(?![-–]|afin\b|de\s+serrure|avec\s+cylindre|en\s+tôle)[^.;,\n]{2,40}",
+            _I,
+        ),
+        0.65,
+        excludes=re.compile(r"\b(?:Sw|Uw|Ug|TLw)\b", _I),
+        before_excludes=_ONLY_NAMED,
     ),
 ]

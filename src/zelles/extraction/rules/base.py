@@ -45,6 +45,9 @@ class Rule:
     # hold no place among the field's other values in the article ("Teinte RAL au choix de
     # l'architecte", then "teintes RAL au choix de l'architecte")
     said: Callable[[str], str] | None = None
+    # a value of fewer words names a kind in passing ("BSO", "volets roulants"), not what
+    # the tender asks of it
+    min_words: int = 0
     name: str = ""  # "<field>.<n>", given by ``_named``; carried by every value it finds
 
 

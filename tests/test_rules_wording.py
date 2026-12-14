@@ -285,6 +285,17 @@ def test_shutter_drive_words_need_a_shutter_subject() -> None:
     assert not _values(reqs, F.SHUTTERS)
 
 
+def test_a_shutter_named_in_two_words_is_named_in_passing() -> None:
+    def shutters(body: str) -> set[str]:
+        return _values(_extract(body, "4.2 Occultations"), F.SHUTTERS)
+
+    assert not shutters("Les BSO des bureaux recevront une commande groupée.") & {"BSO"}
+    assert "volets roulants" not in shutters("Les volets roulants seront posés après enduit.")
+    assert "Volets roulants à lames aluminium double paroi" in shutters(
+        "Volets roulants à lames aluminium double paroi."
+    )
+
+
 def test_generic_heads_keep_distinct_values_in_one_article() -> None:
     reqs = _extract(
         "Les baies du rez-de-chaussée recevront des volets battants à lames.\n\n"
@@ -1434,7 +1445,7 @@ def test_no_air_inlet_from_a_box_without_one_or_a_facade_rating() -> None:
         (
             "Fourniture de stores vénitiens de chez ACME modèle ORION.",
             "5.4 Stores intérieurs",
-            {"stores vénitiens", "ACME", "ORION"},
+            {"ACME", "ORION"},
         ),
         (
             "Les volets seront posés sur gonds et pentures à l'ancienne.",
