@@ -207,15 +207,17 @@ def explain(
     reasons: list[str] = []
     kept: list[tuple[str, str]] = []
     for rule in (r for r in RULES if r.field == exp.field):
+        # only a rule whose words are on the value's line has a reason to give
+        here = [m for m in rule.pattern.finditer(body) if m.end() > start and m.start() < end]
+        if not here:
+            continue
         if rule.heading_excludes is not None and rule.heading_excludes.search(headings):
             reasons.append(f"{rule.name} heading excluded")
             continue
         if rule.heading_requires is not None and not rule.heading_requires.search(headings):
             reasons.append(f"{rule.name} heading lacks a word")
             continue
-        for match in rule.pattern.finditer(body):
-            if match.end() <= start or match.start() >= end:
-                continue
+        for match in here:
             if match.start() < skip and not (rule.in_heading or rule.heading_only):
                 reasons.append(f"{rule.name} heading line")
                 continue
