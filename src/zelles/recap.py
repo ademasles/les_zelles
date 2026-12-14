@@ -345,11 +345,12 @@ def distinct[T](
 
     A value that a longer line of the same cell already says is left out, even the
     item's own: "remplissage argon" beside "double vitrage 4/16/4 à remplissage argon",
-    an item's "pose en tunnel" beside its parent's "pose en tunnel sur précadre".
+    an item's "pose en tunnel" beside its parent's "pose en tunnel sur précadre", "au
+    choix du maître d'oeuvre" beside "RAL au choix du maître d'œuvre".
     The item scores count the same lines (``zelles.evaluation.items``).
     """
     ordered = sorted(values, key=lambda v: (inherited(v), -len(text(v))))
-    keys = [comparable(text(v)) for v in ordered]
+    keys = [_spelt_out(comparable(text(v))) for v in ordered]
     return [
         value
         for i, (key, value) in enumerate(zip(keys, ordered, strict=True))
@@ -359,6 +360,11 @@ def distinct[T](
             if j != i
         )
     ]
+
+
+def _spelt_out(text: str) -> str:
+    """A tied letter written out, as tenders write it either way: "maître d'œuvre"."""
+    return text.replace("œ", "oe").replace("æ", "ae")
 
 
 def _distinct(values: list[RecapValue]) -> list[RecapValue]:

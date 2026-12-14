@@ -83,6 +83,14 @@ def test_a_value_said_by_a_longer_one_is_left_out() -> None:
         "double vitrage 4/16/4 à remplissage argon (p. 2)",
         "↑ intercalaire warm edge (p. 5)",
     ]
+    # a tied letter is the same as written out
+    lines = _distinct(
+        [
+            RecapValue(value="au choix du Maître d'oeuvre", page=4),
+            RecapValue(value="RAL au choix du Maître d'Œuvre", page=4),
+        ]
+    )
+    assert [v.value for v in lines] == ["RAL au choix du Maître d'Œuvre"]
 
 
 def test_columns_are_general_clauses_then_items_in_order() -> None:
