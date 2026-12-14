@@ -567,6 +567,12 @@ def test_a_part_named_for_its_upkeep_is_no_part_spec() -> None:
         "Maintenance des ferme-portes pendant l'année de parfait achèvement.",
     ):
         assert not _values(_extract(body), F.HARDWARE), body
+    # a part that serves the upkeep is still a part
+    served = _extract(
+        "Programmateur à boutons avec relevé des défauts pour la maintenance.",
+        "3.2 Porte automatique du hall",
+    )
+    assert any(v.startswith("Programmateur") for v in _values(served, F.HARDWARE))
 
 
 def test_how_a_part_moves_is_no_opening_type() -> None:
