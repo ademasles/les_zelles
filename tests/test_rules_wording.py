@@ -540,6 +540,26 @@ def test_a_shutter_only_mentioned_is_no_shutter_spec() -> None:
     )
 
 
+def test_a_part_s_description_goes_on_past_a_comma_ou_or_avec() -> None:
+    def hardware(body: str) -> set[str]:
+        return _values(_extract(body), F.HARDWARE)
+
+    # what is done to it, its finish, the same part told two ways, a component of it
+    assert hardware("Paumelles à visser réglables, anti-dégondage.") == {
+        "Paumelles à visser réglables, anti-dégondage"
+    }
+    assert hardware("Poignées de tirage en inox, finition brossée, sur chaque vantail.") == {
+        "Poignées de tirage en inox, finition brossée"
+    }
+    assert hardware("Crémone à 2 ou 3 points selon la hauteur.") == {"Crémone à 2 ou 3 points"}
+    assert hardware("Ferme-porte avec arrêt à 90°.") == {"Ferme-porte avec arrêt à 90°"}
+    # another part after the comma is a value of its own
+    assert hardware("Paumelles en acier, poignées en aluminium.") == {
+        "Paumelles en acier",
+        "poignées en aluminium",
+    }
+
+
 def test_a_stop_on_a_shutter_slat_is_not_window_hardware() -> None:
     reqs = _extract("Une butée caoutchouc limite la course du tablier en position haute.")
     assert not _values(reqs, F.HARDWARE)

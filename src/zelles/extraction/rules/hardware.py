@@ -21,15 +21,29 @@ from zelles.extraction.rules.base import (
 # "… ou équivalent", "… suivant tableau"). A component of the part itself ("… avec bras
 # à compas", "… avec son coffre de serrure") or another material ("en inox ou laiton")
 # goes on. A note in brackets is read whole; a closing bracket alone ends the part.
-_COMPONENT = r"(?:bras|barres?|coffres?\s+de\s+serrure|renvois?\s+d['’]angles?)"
+_COMPONENT = (
+    r"(?:(?:une?|son|sa|ses|leurs?)\s+)?(?:bras|barres?|coffres?\s+de\s+serrure|"
+    r"renvois?\s+d['’]angles?|arrêts?|blocages?|verrouillages?|bagues?|rosaces?|capots?|"
+    r"amortisseurs?|temporisations?|retardateurs?|réglages?|fonctions?)"
+)
 _OTHER_MATERIAL = (
     r"(?:en\s+)?(?:acier|alu(?:minium)?|inox(?:ydable)?|laiton|zamak|bronze|fonte|polyamide)"
 )
 # "haut et bas", "en partie haute et basse": both ends of one part, not a second part.
 _BOTH_ENDS = r"\s+(?:en\s+)?bas(?:se)?s?\b"
+# A comma that goes on describing the same part: what is done to it, its finish, its
+# model or maker ("… réglables, renforcées anti-dégondage", "… à bras compas, finition
+# inox"). A comma before another part, a place or a clause ends it.
+_SAME_PART = (
+    r",[ \t]*(?=(?:anti-?\s?(?!panique)\w+|renforcée?s?|réglables?|invisibles?|encastrée?s?|"
+    r"laquée?s?|anodisée?s?|chromée?s?|satinée?s?|brossée?s?|zinguée?s?|bichromatée?s?|"
+    rf"{_OTHER_MATERIAL}|finition|modèle|marque|réf(?:érence)?|de\s+(?:type|marque|chez)|type)\b)"
+)
+# "2 ou 3 points", "à bras compas ou à glissière": the same part, told in two ways.
+_SAME_ALTERNATIVE = rf"\s+(?:{_OTHER_MATERIAL}|\d|à)\b"
 _HW = (
-    rf"(?:(?!\s+(?:avec(?!\s+{_COMPONENT}\b)|ou(?!\s+{_OTHER_MATERIAL}\b)|et(?!{_BOTH_ENDS})|pour|"
-    r"suivant|selon|compris)\b)(?:[^.;,\n()]|\([^.;,\n()]{0,30}\)))"
+    rf"(?:(?!\s+(?:avec(?!\s+{_COMPONENT}\b)|ou(?!{_SAME_ALTERNATIVE})|et(?!{_BOTH_ENDS})|pour|"
+    rf"suivant|selon|compris)\b)(?:[^.;,\n()]|\([^.;,\n()]{{0,30}}\)|{_SAME_PART}))"
 )
 # Parts whose product a tender names: the key keeps the part with it.
 _NAMED_PART = (
