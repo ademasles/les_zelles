@@ -15,9 +15,12 @@ from dataclasses import dataclass
 from zelles.corpus.boamp import Lot
 from zelles.domain.documents import Chunk
 
-# Below this share of the text, a "joinery lot" is more likely a stray heading
-# ("Lot 05 : voir CCTP menuiseries") than the chapter itself.
+# Below this share of the text and this length, a "joinery lot" is more likely a stray
+# heading ("Lot 05 : voir CCTP menuiseries") than the chapter itself. A chapter of a few
+# pages is the chapter however long the CCTP around it: in a CCTP for every trade, the
+# joinery chapter can be under 3% of the text.
 MIN_SHARE = 0.03
+MIN_CHARS = 5_000  # about two pages
 
 
 @dataclass(frozen=True)
@@ -40,7 +43,7 @@ def focus_on_joinery(chunks: Sequence[Chunk]) -> Focus:
         return whole
     size = sum(len(c.text) for c in chunks) or 1
     joinery_size = sum(len(c.text) for c in chunks if c.lot in keep)
-    if joinery_size / size < MIN_SHARE:
+    if joinery_size / size < MIN_SHARE and joinery_size < MIN_CHARS:
         return whole
     kept = [c for c in chunks if c.lot is None or c.lot in keep]
     return Focus(kept, keep, len(chunks) - len(kept))
