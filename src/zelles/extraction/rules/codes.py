@@ -43,6 +43,13 @@ def _date_text(match: re.Match[str]) -> str:
     return f"{match.group(1)} du {match.group(2)}"
 
 
+# The line above ends a dated text: "… du 12 mars 2001" (one item of a list of them).
+_DATED_LINE_ABOVE = re.compile(
+    r"\b(?:arrêtés?|décrets?|circulaires?|ordonnances?|lois?)\b[^\n]*\b\d{4}\b[^\n]*\n[^\n]*$",
+    _I,
+)
+
+
 # The DTU alias of an AFNOR code just named: "NF P 85-210 (DTU 44.1)".
 _AFNOR_ALIAS = re.compile(
     r"\b(?:NF|XP|FD)\s*\.?\s*[A-Z]\s*\.?\s?\d{2}\s?[.\-]\s?\d{3}(?:-\d+)*\s*\(\s*$", _I
@@ -378,6 +385,9 @@ RULES: list[Rule] = [
         ),
         0.85,
         normalize=_date_text,
+        # a copied list of dated texts: only its first item, the rest restate the
+        # general regulations rather than bind the joinery
+        before_excludes=_DATED_LINE_ABOVE,
     ),
     Rule(
         F.REGULATION,

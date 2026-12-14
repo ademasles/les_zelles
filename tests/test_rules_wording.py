@@ -2854,3 +2854,12 @@ def test_classes_run_together_a_product_word_in_a_build_up_and_a_colour_by_indic
     reqs = _extract("Profilés laqués, teinte selon les directives du maître d'oeuvre.")
     assert _values(reqs, F.COLOR) == {"teinte selon les directives du maître d'oeuvre"}
 
+
+def test_a_list_of_dated_texts_gives_its_first_item_only() -> None:
+    reqs = _extract(
+        "Textes de référence :\n"
+        "- Décret du 4 avril 1999 relatif aux bâtiments ;\n"
+        "- Arrêté du 9 octobre 2004 relatif aux portes ;\n"
+        "- Arrêté du 2 juin 1996 relatif aux façades."
+    )
+    assert _values(reqs, F.REGULATION) == {"Décret du 4 avril 1999"}
