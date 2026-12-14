@@ -2937,3 +2937,14 @@ def test_a_frame_s_position_is_no_closer_s_nor_hinges_fitting() -> None:
     assert not install("Paumelles à visser, fixées en feuillure.")
     assert not install("Posés en tableau contre le voile béton.", heading="6.2 Coffres de volets")
 
+
+def test_another_lot_s_list_of_parts_is_not_this_lot_s() -> None:
+    reqs = _extract(
+        "Répartition des fournitures :\n\n"
+        "- Le lot cloisons et portes intérieures :\n"
+        "- fournit les cylindres définitifs de l'opération ;\n"
+        "- Le présent lot :\n"
+        "- fournit des cylindres provisoires pour les portes d'entrée.",
+        heading="5.3 Quincaillerie",
+    )
+    assert _values(reqs, F.HARDWARE) == {"cylindres provisoires"}

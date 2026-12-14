@@ -130,6 +130,13 @@ _NO_SPEC_HEADING = re.compile(
 # A table-of-contents line: "3.6 Volets bois extérieurs ........ 36".
 _CONTENTS_LINE = re.compile(r"\.{5,}|…{3,}")
 _PART_FIELDS = frozenset({F.HARDWARE, F.SHUTTERS})
+# A list led by another lot's name says what that lot supplies: "Le lot menuiseries
+# intérieures :" (not "Le présent lot :").
+_OTHER_LOT_LEAD = re.compile(
+    r"^\s*(?:[-–•*]\s*)?(?:le\s+|au\s+|à\s+la\s+charge\s+du\s+)?lot\b"
+    r"(?![^\n]*\b(?:présent|titulaire|nos|notre)\b)[^:\n]{1,60}:\s*$",
+    _I,
+)
 # The handle's position is an accessibility rule, not a hardware spec.
 _HANDLE_POSITION = re.compile(r"\bpositionn[ée]|\bréglementation|\bconformément", _I)
 # A part as the subject of a general statement ("les ferrures seront dissimulées …", "le
@@ -308,6 +315,7 @@ def _keep(
     if rule.field in _PART_FIELDS and (
         _REMOVAL_LIST.search(body[line_start : match.start()])
         or _REMOVAL_LEAD.search(lead_in(body, match.start()))
+        or _OTHER_LOT_LEAD.search(lead_in(body, match.start()))
     ):
         return False
     if rule.field in _DESCRIPTIVE and _CONTENTS_LINE.search(line):
