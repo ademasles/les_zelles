@@ -697,6 +697,19 @@ def test_a_device_named_by_a_compound_word_is_no_bare_part() -> None:
     assert {"ferme-porte", "anti-pince-doigts"} <= hardware
 
 
+def test_a_compound_device_described_elsewhere_or_a_maker_in_capitals_is_a_bare_name() -> None:
+    text = (
+        "# 2 Menuiseries extérieures\n\n## 2.1 Portes\n\n"
+        "Porte équipée d'une serrure 3 points et d'un ferme-porte. Fabricants de référence : "
+        "ROTO-MARTIN ou équivalent.\n\n## 2.2 Quincaillerie\n\n"
+        "Ferme-porte hydraulique à bras compas, réglable en force.\n"
+    )
+    document, _ = parse_document(text.encode(), "cctp.md")
+    hardware = _values(extract_with_rules(chunk_document(document)), F.HARDWARE)
+    assert "Ferme-porte hydraulique à bras compas, réglable en force" in hardware
+    assert not {"ferme-porte", "ROTO-MARTIN"} & hardware
+
+
 def test_a_part_cut_by_its_window_keeps_its_measure_and_no_dangling_word() -> None:
     hardware = _values(
         _extract("Crémone à 2 points de fermeture en partie basse, 3 points au-delà de 2,40 m."),

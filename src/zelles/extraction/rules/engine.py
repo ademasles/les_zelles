@@ -742,13 +742,24 @@ def _drop_bare_parts(reqs: list[Requirement]) -> list[Requirement]:
     An article that specifies "serrure à larder 3 points" names other parts in
     passing ("gâches", "poignée"); the bare word adds no requirement there, unless the
     text says the part is supplied ("il sera prévu une crémone"). A device named by a
-    compound word ("ferme-porte", "anti-pince-doigts") is no bare name.
+    compound word ("ferme-porte", "anti-pince-doigts") is no bare name, unless the tender
+    describes it at more length elsewhere ("ferme-porte à bras compas") or the word is a
+    maker's name in capitals.
     """
-    described = {
-        r.citation.chunk_id
+    longer = [
+        r
         for r in reqs
         if r.field == F.HARDWARE and r.citation is not None and len(r.value.split()) > 1
-    }
+    ]
+    described = {r.citation.chunk_id for r in longer if r.citation is not None}
+    said = [comparable(r.value) for r in longer]
+
+    def bare(value: str) -> bool:
+        if "-" not in value or value.isupper():
+            return True
+        word = re.compile(rf"(?<!\w){re.escape(comparable(value))}(?!\w)")
+        return any(word.search(other) for other in said)
+
     return [
         r
         for r in reqs
@@ -756,8 +767,8 @@ def _drop_bare_parts(reqs: list[Requirement]) -> list[Requirement]:
             r.field == F.HARDWARE
             and r.citation is not None
             and len(r.value.split()) == 1
-            and "-" not in r.value
             and r.citation.chunk_id in described
+            and bare(r.value)
             and not re.search(rf"{_SUPPLIED}{re.escape(r.value)}\b", r.citation.quote, _I)
         )
     ]
