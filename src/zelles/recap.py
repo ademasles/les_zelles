@@ -784,10 +784,10 @@ def _compete(field: SpecField, values: list[RecapValue]) -> bool:
     return True
 
 
-# work on joinery that stays: a repair prices no new frame, glass or colour
+# work on joinery that stays: a repair or an adaptation prices no new frame, glass or colour
 _REPAIR = re.compile(
     r"\b(?:r[ée]fections?|remises?\s+en\s+(?:[ée]tat|jeu)|r[ée]parations?|r[ée]visions?"
-    r"|entretien)\b",
+    r"|entretien|adaptations?)\b",
     re.IGNORECASE,
 )
 _SOLID = re.compile(r"\b(?:panneaux?|remplissages?)\b[^.;]{0,30}?\b(?:pleins?|opaques?)\b", re.I)
@@ -896,9 +896,10 @@ def gaps(recap: Recap) -> list[RecapGap]:
     its form: its frame material, a window's glazing and Uw (a door set's with fixed lights
     too), its colour. One per row and what the other items of the chapter, or an item
     with its title, say for it, with the items it is on. A line held to check fills the
-    cell, as does a line the estimator added; a line removed does not. A repair needs
-    none; nor do solid panels glass, an indoor frame a Uw, a temporary door a colour or a
-    blind in fabric or inside the glass a frame material.
+    cell, as does a line the estimator added; a line removed does not. A repair or an
+    adaptation of joinery that stays needs none; nor do solid panels glass, an indoor
+    frame a Uw, a temporary door a colour or a blind in fabric or inside the glass a frame
+    material.
     """
     rows = recap.template.rows()
     found: dict[tuple[str, str, tuple[str, ...]], RecapGap] = {}

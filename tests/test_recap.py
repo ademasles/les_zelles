@@ -666,13 +666,14 @@ def test_an_empty_cell_is_asked_only_of_the_items_that_need_it() -> None:
         "Fenêtres fixes, vitrage feuilleté 44.2, Uw ≤ 1,4 W/m².K.\n\n"
         "### 5.2.6 Châssis du local de stockage\n\n"
         "Châssis fixe à remplissage par panneaux pleins.\n\n"
+        "### 5.2.7 Adaptation des fenêtres de la cuisine\n\nReprise des pièces d'appui.\n\n"
         "### 5.2.8 Fenêtres de la salle\n\n"
         "Fenêtres à soufflet sur allège en panneau plein, Uw ≤ 1,3 W/m².K.\n\n"
         "## 5.3 Ensemble vitré avec porte\n\nEnsemble à un vantail.\n"
     )
     # no Uw for an indoor frame, no glass for solid panels by their title or their text,
-    # nothing for a repair; a window's solid spandrel leaves its glass asked; a safety
-    # glass is a glazing; a door set with fixed lights needs glass and a Uw
+    # nothing for a repair or an adaptation; a window's solid spandrel leaves its glass
+    # asked; a safety glass is a glazing; a door set with fixed lights needs glass and a Uw
     assert [(gap.row, gap.items) for gap in gaps(recap)] == [
         ("Glazing composition", ["5.2.8 Fenêtres de la salle"]),
         ("Glazing composition", ["5.3 Ensemble vitré avec porte"]),
