@@ -2184,3 +2184,19 @@ def test_the_glass_s_light_and_solar_figures_are_text_under_its_type() -> None:
     }
     assert "TL ≥ 0,55" not in figures  # the window's, beside its Uw and Sw
     assert _numbers(reqs, F.SW) == {0.36}
+
+
+def test_a_list_item_takes_its_context_from_the_list_s_lead_in() -> None:
+    reqs = _extract(
+        "Porte coulissante automatique à deux vantaux, fourniture et pose y compris :\n\n"
+        "- détection d'ouverture et sécurités de présence ;\n"
+        "- sélecteur de programmes à clé.\n\n"
+        "Châssis pare-flammes, compris :\n\n"
+        "- vitrage et cadre E 30 ;",
+        "3.2 Porte du hall",
+    )
+    assert _values(reqs, F.HARDWARE) >= {
+        "détection d'ouverture et sécurités de présence",
+        "sélecteur de programmes à clé",
+    }
+    assert "E 30" in _values(reqs, F.FIRE_RATING)

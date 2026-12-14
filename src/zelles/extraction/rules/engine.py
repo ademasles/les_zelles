@@ -267,7 +267,7 @@ def _keep(
     if rule.excludes is not None and rule.excludes.search(sentence):
         return False
     if rule.context_requires is not None and not rule.context_requires.search(
-        f"{sentence} {headings}"
+        f"{sentence} {headings} {lead_in(body, match.start())}"  # a list item's lead-in too
     ):
         return False
     if rule.near_requires is not None and not rule.near_requires.search(
