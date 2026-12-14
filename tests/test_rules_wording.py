@@ -2076,3 +2076,12 @@ def test_a_blind_motor_s_sensors_are_the_blind_s_and_a_plus_sign_parts_two_parts
         "sélecteur mural à clé",
         "Détecteurs de mouvement et présence",
     }
+
+
+def test_a_part_named_to_place_another_or_handed_back_is_none_to_supply() -> None:
+    reqs = _extract(
+        "Dépose des serrures existantes, remise des cylindres au maître d'ouvrage.\n\n"
+        "Le contact sera fixé à l'aplomb de la poignée. Renfort au droit des paumelles.\n\n"
+        "Poignée de tirage en inox brossé."
+    )
+    assert _values(reqs, F.HARDWARE) == {"Poignée de tirage en inox brossé"}

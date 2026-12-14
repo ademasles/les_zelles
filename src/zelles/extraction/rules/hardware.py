@@ -41,6 +41,14 @@ _ABSENT = re.compile(
     r"|\b(?:sans|aucune?s?|ni)\s+(?:une?\s+|la\s+|les\s+)?$",
     _I,
 )
+# Nor is a part named to place something else: "à l'aplomb de la poignée", "au droit des
+# paumelles", "au niveau de la serrure".
+_PLACE = (
+    r"\b(?:à\s+l['’]\s*aplomb|au\s+droit|au\s+niveau|à\s+(?:la\s+)?hauteur|au-?\s?dessus|"
+    r"au-?\s?dessous|en\s+(?:dessous|dessus|face)|à\s+proximité|près)\s+"
+    r"(?:de\s+(?:la\s+|l['’]\s*|ces?\s+|cette\s+|chaque\s+)?|du\s+|des\s+|d['’]\s*)$"
+)
+_NOT_SUPPLIED = re.compile(rf"{_ABSENT.pattern}|{_PLACE}", _I)
 # A part name that starts a word, also as a list item ("-serrure"), but not the end of a
 # compound ("demi-cylindre").
 _START = r"(?<!\w)(?<!\w-)"
@@ -134,7 +142,7 @@ RULES: list[Rule] = [
             _I,
         ),
         0.6,
-        before_excludes=_ABSENT,
+        before_excludes=_NOT_SUPPLIED,
     ),
     Rule(  # further hardware named in a fitting list
         F.HARDWARE,
@@ -149,7 +157,7 @@ RULES: list[Rule] = [
             r"|\bstores?\b|\bbannes?\b",
             _I,
         ),
-        before_excludes=_ABSENT,
+        before_excludes=_NOT_SUPPLIED,
     ),
     Rule(  # a part's product, named with the part: "serrure à larder type X ou équivalent"
         F.HARDWARE,
@@ -235,6 +243,6 @@ RULES: list[Rule] = [
             _I,
         ),
         heading_excludes=_FITTED_ARTICLE,
-        before_excludes=_ABSENT,
+        before_excludes=_NOT_SUPPLIED,
     ),
 ]

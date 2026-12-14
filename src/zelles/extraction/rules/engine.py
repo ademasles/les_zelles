@@ -141,9 +141,10 @@ _CHOICE = re.compile(r"\W*(?:[a-z]\s?[/)]\s*)?[^:;.\n]{2,60}\bou\b[^:;.\n]{1,60}
 # A part the text says is supplied is a requirement even when named alone: "il sera
 # prévu une crémone selon le nuancier".
 _SUPPLIED = r"(?:mise?s?\s+en\s+(?:œ|oe)uvre|prévue?s?|fournie?s?|posée?s?)\s+(?:une?|des|deux)\s+"
-# A part removed or put back is none to supply: "dépose des volets", "dépose / repose des stores".
+# A part removed, put back or handed over is none to supply: "dépose des volets", "dépose /
+# repose des stores", "remise des cylindres au maître d'ouvrage".
 _REMOVED_BEFORE = re.compile(
-    r"\b(?:dépose|repose)s?\s*(?:/\s*(?:dépose|repose)\s*)?"
+    r"\b(?:dépose|repose|remise)s?(?:\s+en\s+place)?\s*(?:/\s*(?:dépose|repose)\s*)?"
     r"(?:(?:de\s+)?(?:l['’]|la|le|les|des|du|d['’])\s*)?(?:(?:anciens?|anciennes?)\s+)?$",
     _I,
 )
