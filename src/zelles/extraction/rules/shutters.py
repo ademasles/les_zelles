@@ -401,12 +401,14 @@ RULES: list[Rule] = [
         ),
         0.6,
     ),
-    Rule(  # a crank, and a box named by its kind: "manivelle amovible", "coffre tunnel"
+    Rule(  # a crank, and a box named by its kind or material: "coffre tunnel", "coffre en PVC"
         F.SHUTTERS,
         re.compile(
             r"\bmanivelles?(?:\s+(?:amovibles?|de\s+secours|décrochables?|coudées?))?\b"
             r"|\bcoffres?\s+(?:tunnels?|demi[- ]linteaux?|extérieurs?|intérieurs?|rénovation|isolés?"
-            rf"|pans?\s+coupés?|quarts?\s+de\s+rond)\b{_BOX_FINISH}",
+            rf"|pans?\s+coupés?|quarts?\s+de\s+rond|autoportants?)\b{_BOX_FINISH}"
+            r"|\bcoffres?\s+(?:\(?autoportants?\)?\s+)?(?:et\s+coulisses?\s+)?"
+            rf"en\s+(?:aluminium|alu|PVC|acier)\b{_BOX_FINISH}",
             _I,
         ),
         0.65,

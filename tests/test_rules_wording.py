@@ -303,6 +303,8 @@ def test_a_shutter_box_is_read_by_its_kind_and_once_in_its_shutter() -> None:
 
     assert boxes("Chaque volet motorisé aura une manivelle de secours.") == {"manivelle de secours"}
     assert boxes("Coffre intérieur anodisé sous le linteau.") == {"Coffre intérieur anodisé"}
+    assert boxes("Coffres et coulisses en PVC blanc.") == {"Coffres et coulisses en PVC"}
+    assert boxes("Coffre (autoportant) en acier laqué.") == {"Coffre (autoportant) en acier laqué"}
     # a box named with no kind is no box spec
     assert not boxes("Le coffre recevra la lame finale du tablier.")
     # the box of a shutter's own clause is read with that shutter, not again alone
