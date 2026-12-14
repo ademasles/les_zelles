@@ -946,20 +946,21 @@ def _lines_for(column: RecapColumn, at: list[int], need: _Need) -> bool:
 def _said_by_others(
     recap: Recap, column: RecapColumn, at: list[int], need: _Need
 ) -> list[tuple[RecapValue, str]]:
-    """The values other items of the same kind state for a need, in their own text: the
-    sister article of the chapter that gives its glazing for all of them, or the article
-    with its title that a variant repeats."""
+    """The values other items of the same kind state for a need: in its own text, the
+    sister article of the chapter that gives its glazing for all of them; in its own text
+    or its chapter's, the article with its title that a variant repeats."""
     title = _bare_title(column.title)
     said: dict[str, tuple[RecapValue, str]] = {}
     for other in recap.columns:
         if other is column or other.kind is not column.kind:
             continue
         sister = column.group is not None and other.group == column.group
-        if not sister and _bare_title(other.title) != title:
+        twin = _bare_title(other.title) == title
+        if not sister and not twin:
             continue
         for i in at:
             for v in _shown(other.cells[i]):
-                if v.field in need.fields and not v.inherited:
+                if v.field in need.fields and (twin or not v.inherited):
                     said.setdefault(comparable(v.value), (v, _item_ref(other.title)))
     # one line per value: "4/16/4" is said by "double vitrage 4/16/4 argon"
     return distinct(said.values(), lambda s: s[0].value, lambda s: False)[:_SAID_AT_MOST]

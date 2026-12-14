@@ -696,11 +696,13 @@ def test_a_variant_s_empty_cell_is_offered_the_values_of_the_article_it_repeats(
     recap = _sisters_recap(
         "# 3 Menuiseries extérieures\n\n"
         "## 3.1 Fenêtres\n\n"
+        "Nota : les fenêtres de ce chapitre auront un Uw ≤ 1,3 W/m².K.\n\n"
         "### 3.1.1 Fenêtres des bureaux\n\n"
-        "Fenêtres en bois, double vitrage 4/16/4, Uw ≤ 1,3 W/m².K, teinte RAL 9010.\n\n"
+        "Fenêtres en bois, double vitrage 4/16/4, teinte RAL 9010.\n\n"
         "## 3.8 Variante\n\n"
         "### 3.8.1 Fenêtres des bureaux\n\nFenêtres en aluminium, double vitrage 4/16/4.\n"
     )
+    # what the article says, or its chapter says of it
     assert [gap.text for gap in gaps(recap)] == [
         "Which Uw? None was read for it; 3.1.1 has Uw ≤ 1,3 W/m2.K.",
         "Which colour? None was read for it; 3.1.1 has RAL 9010.",
