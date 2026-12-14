@@ -1390,8 +1390,8 @@ def test_no_bare_radio_and_no_size_as_a_heading_kind() -> None:
             "teintes aux choix de l'architecte",
         ),
         (
-            "Teinte RAL, couleur au choix de l'architecte.",
-            "Teinte RAL, couleur au choix de l'architecte",
+            "Teinte RAL, coloris au choix du maître d'œuvre.",
+            "Teinte RAL, coloris au choix du maître d'œuvre",
         ),
         # a colour named before it is another part's
         (
@@ -1529,8 +1529,8 @@ def test_accessibility_reads_force_marking_and_threshold_profiles() -> None:
     assert access("Porte d'entrée PMR, passage utile de 0,90 m.") == {
         "PMR, passage utile de 0,90 m"
     }
-    assert access("Hauteur du garde-corps vitré 1,00 m.") == set()
-    assert access("Hauteur de protection de 1.00 m au droit des allèges basses.") == set()
+    assert access("Hauteur des garde-corps de terrasse : 1,10 m.") == set()
+    assert access("Hauteur de la protection vitrée : 1.10 m.") == set()
     assert access("La force de manipulation des ouvrants restera sous 30 N.") == {
         "force de manipulation des ouvrants restera sous 30 N"
     }
