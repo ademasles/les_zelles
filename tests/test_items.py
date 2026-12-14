@@ -310,6 +310,17 @@ def test_annex_clauses_bind_their_chapter_and_contents_lines_make_no_item() -> N
     assert not annex & inherited
 
 
+def test_a_contents_line_worded_unlike_its_article_makes_no_item() -> None:
+    sheet, chunks = _read(
+        "# Sommaire\n\n## 3.1 Fenêtres 4\n\n## 3.2 Volets roulants manuels 6\n\n"
+        "Volets roulants à manivelle 6 3.2.1 Coffres 7\n\n## 3.3 Stores intérieurs 8\n\n"
+        "# 3 Menuiseries extérieures\n\n## 3.1 Fenêtres\n\nFenêtres en bois.\n\n"
+        "## 3.2 Volets roulants\n\nVolets roulants à lames en aluminium.\n"
+    )
+    names = [i.name for i in build_items(sheet, chunks).items]
+    assert names == ["3.1 Fenêtres", "3.2 Volets roulants"], names
+
+
 REVISIONS = (
     "# MODIFICATIONS\n\n"
     "Indice B : mise à jour des performances, Uw ≤ 1,7 W/m².K supprimé.\n\n"

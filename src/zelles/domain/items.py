@@ -22,6 +22,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from zelles.domain.colours import colour_said
+from zelles.domain.contents import contents_entries
 from zelles.domain.documents import Chunk, is_price_head
 from zelles.domain.qualifiers import kinds_named, line_kinds, names_fire
 from zelles.domain.qualifiers import label as label_of
@@ -669,7 +670,7 @@ def build_items(
     place = _Place(chunks)
     reqs = sorted(sheet.requirements, key=place.position)
     priced = _price_list(chunks or ())
-    bare = _bare_titles(chunks or ()) | priced
+    bare = _bare_titles(chunks or ()) | priced | _contents_titles(chunks or ())
     # every heading of the outline, with its path, in reading order
     outline: dict[str, list[str]] = {}
     lots: dict[str, str | None] = {}
@@ -865,6 +866,16 @@ def _bare_titles(chunks: Sequence[Chunk]) -> set[str]:
     bare -= {c.scope for c in chunks if c.scope and c.text != c.heading}
     bare |= _cover_lines(chunks)
     return {s for s in bare if s and not _CODE.search(s) and not _SIZED_TITLE.search(s)}
+
+
+def _contents_titles(chunks: Sequence[Chunk]) -> set[str]:
+    """Contents lines read as headings ("4.2 Volets roulants 12"): an article's entry in
+    the table of contents names no item, whatever its words; the article does."""
+    ordered = sorted(chunks, key=lambda c: c.index)
+    entries = contents_entries(ordered)
+    titles = {c.scope for i, c in enumerate(ordered) if i in entries and c.scope == c.heading}
+    titles -= {c.scope for i, c in enumerate(ordered) if i not in entries}
+    return {t for t in titles if t}
 
 
 # The most words a cover line has below it: an index, a date ("Indice B", "MARS 2026").
