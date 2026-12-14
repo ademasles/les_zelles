@@ -162,7 +162,7 @@ _REMOVAL_LEAD = re.compile(r"^[-–•*\s]*(?:la\s+)?(?:dépose|démontage|enlè
 _GENERIC_HEADS = frozenset(
     {"volet", "pose", "posé", "posée", "ral"}  # "RAL 8004 ou … RAL 8003": two colours
     | {"lame"}  # a shutter's slats and its bottom slat: "lames aluminium", "lame finale"
-    | {"caisson", "coffre"}  # a box's make apart from its access: "caisson étanche", "… visitable"
+    | {"caisson"}  # a box's make apart from its access: "caisson étanche", "caisson visitable"
     | {"dan", "sur"}  # location items: "dans les coffres …", "dans les traverses …"
 )
 _FILLERS = frozenset({"en", "de", "du", "des", "la", "le", "les", "l", "d", "sur", "à", "par"})

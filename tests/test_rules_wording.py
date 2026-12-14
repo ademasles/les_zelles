@@ -2115,3 +2115,12 @@ def test_fitting_into_the_external_insulation_and_frames_set_before_the_floor() 
         "Montage intégré dans l'isolation par l'extérieur",
         "posées sur dalle brute avant carrelage",
     }
+
+
+def test_a_blind_article_keeps_one_of_its_box_wordings() -> None:
+    reqs = _extract(
+        "Coffre tunnel en PVC isolé. Coffre pour support de l'enduit extérieur.",
+        "3.4 Volets roulants",
+    )
+    boxes = {v for v in _values(reqs, F.SHUTTERS) if v.lower().startswith("coffre")}
+    assert len(boxes) == 1, boxes
