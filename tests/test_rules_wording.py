@@ -1990,6 +1990,17 @@ def test_a_fabric_is_read_beside_the_word_toile_or_with_its_range_before_its_mak
     assert said == {"Store occultant de type Velarix 86", "Ferrari"}
 
 
+def test_a_fabric_ends_with_its_range_and_is_never_a_profile() -> None:
+    reqs = _extract("Type Lumera 7 de Mermet ou équivalent.", "2.6 Équipements")
+    assert _values(reqs, F.SHUTTERS) == {"Type Lumera 7 de Mermet"}
+    assert not _values(reqs, F.PROFILE_SYSTEM)
+    said = _values(
+        _extract("Stores en Soltis 86 sur la face extérieure.", "2.6 Stores"), F.SHUTTERS
+    )
+    assert "Soltis 86" in said
+    assert not any(v.startswith("Soltis 86 sur") for v in said), said
+
+
 def test_fitting_said_with_mise_en_place_or_a_verb_and_removal_of_what_exists() -> None:
     def fitting(body: str) -> set[str]:
         return _values(_extract(body, "2.3 Mise en oeuvre"), F.INSTALLATION)

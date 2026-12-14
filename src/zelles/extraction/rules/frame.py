@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 from zelles.extraction.rules.base import (
+    _FABRIC_MAKERS,
     _GLASS_SUBJECT,
     _HARDWARE_SUBJECT,
     _I,
@@ -80,7 +81,8 @@ _SHUTTER_ARTICLE = re.compile(
 _SEAL_SUBJECT = re.compile(r"\bjoints?\b|\bmousses?\b|\bbandes?\b|calfeutrement|compriband", _I)
 _PRODUCT_NOT_PROFILE = re.compile(
     rf"{_GLASS_SUBJECT.pattern}|{_SHUTTER_SUBJECT.pattern}|{_HARDWARE_SUBJECT.pattern}|"
-    rf"{_SEAL_SUBJECT.pattern}|entr[ée]es?\s+d'air|grilles?|isolation|isolants?|laine|panneaux?",
+    rf"{_SEAL_SUBJECT.pattern}|entr[ée]es?\s+d'air|grilles?|isolation|isolants?|laine|panneaux?|"
+    rf"\btoiles?\b|{_FABRIC_MAKERS}",
     _I,
 )
 

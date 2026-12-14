@@ -107,6 +107,9 @@ _TYPE_X = (
     r"ou\s+(?:techniquement\s+)?(?:équivalent|similaire)"
 )
 _GLASS_SUBJECT = re.compile(r"\bvitrages?\b|\bverres?\b|\bglaces?\b", _I)
+# The makers of blind fabrics, whose name in a joinery CCTP is a blind's fabric: never a
+# frame's profile.
+_FABRIC_MAKERS = r"(?:Soltis|(?:Serge\s+)?Ferrari|Dickson|Sattler|Mermet|Copaco|Verosol)\b"
 _SHUTTER_SUBJECT = re.compile(
     r"\bvolets?\b|\bcoffres?\b|\bstores?\b|\btabliers?\b|brises?[- ]soleils?|\bBSO\b|persiennes?|"
     r"rideaux?\s+métalliques?",

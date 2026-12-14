@@ -6,6 +6,7 @@ import re
 
 from zelles.extraction.rules.base import (
     _BOX_DB,
+    _FABRIC_MAKERS,
     _GLASS_SUBJECT,
     _HARDWARE_SUBJECT,
     _I,
@@ -22,6 +23,8 @@ _SHUTTER_NEAR = re.compile(
     r"occultations?|rideaux?\s+métalliques?|\bVR\b",
     _I,
 )
+# A word of a fabric's range after its maker: "Velarix 86", "PERFORM 92".
+_RANGE = r"(?:\s+(?-i:[A-Z0-9À-Ý])[^\s.;,:()]*)"
 # The sizes of a priced line: "1200 x 1500", "2,40 m x 1,60 m".
 _PAIR = r"\d+(?:[.,]\d+)?\s*(?:m\s*)?[xX×]\s*\d+"
 # Where a shutter's description ends: its sentence's verb, or a dash before another item
@@ -307,19 +310,26 @@ RULES: list[Rule] = [
         0.6,
         near_requires=_SHUTTER_NEAR,
     ),
-    Rule(  # a blind's fabric by its maker, which prices it: "toile Dickson Velarix 86",
-        # "type Lumera 7 de Mermet"; up to "de chez" or "modèle", which other rules read
-        # apart, and once, when a longer shutter value already says it
+    Rule(  # a blind's fabric by its maker and range, which price it: "toile Dickson Velarix 86",
+        # "Soltis 92"; not the maker another rule reads after "de chez"
         F.SHUTTERS,
         re.compile(
-            r"\b(?:toiles?\s+(?:de\s+)?(?:(?:type|marque)\s+)?"
-            r"|(?:toiles?\s+(?:de\s+)?)?type\s+[^\s.;,:()]+(?:\s+[^\s.;,:()]+){0,2}?\s+de\s+)?"
-            r"(?:Soltis|(?:Serge\s+)?Ferrari|Dickson|Sattler|Mermet|Copaco|Verosol)\b"
-            rf"(?:(?!\s+(?:de\s+chez|modèle)\b){_SH}){{0,40}}",
+            rf"\b(?:toiles?\s+(?:de\s+)?(?:(?:type|marque)\s+)?{_FABRIC_MAKERS}{_RANGE}{{0,3}}"
+            rf"|(?<!chez\s){_FABRIC_MAKERS}{_RANGE}{{1,3}})",
             _I,
         ),
         0.6,
         near_requires=re.compile(rf"{_SHUTTER_NEAR.pattern}|\btoiles?\b", _I),
+        inside_once=True,
+    ),
+    Rule(  # a fabric named by its range, then its maker: "type Lumera 7 de Mermet"
+        F.SHUTTERS,
+        re.compile(
+            r"\b(?:toiles?\s+(?:de\s+)?)?type\s+[^\s.;,:()]+(?:\s+[^\s.;,:()]+){0,2}?\s+de\s+"
+            rf"{_FABRIC_MAKERS}{_RANGE}{{0,2}}",
+            _I,
+        ),
+        0.6,
         inside_once=True,
     ),
 ]
