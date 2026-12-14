@@ -148,9 +148,10 @@ Settled while keying the 12 train tenders. Each one is now a rule.
   finish. The label is keyed when an article asks for the finish it certifies.
   A wood label (`PEFC`, `FSC`) is keyed when the lot's joinery or its parts are
   made of wood, each label offered as its own entry.
-- **Trade bodies.** A trade body is keyed under `certifications` only as a
-  label or mark the products carry (`joints labellisés SNJF`), not when the
-  text cites its rules or directives (`règles professionnelles du SNJF`).
+- **Labelling bodies.** A body that labels the lot's products (`SNJF` for
+  sealants, `EWAA` for anodising) is keyed under `certifications` wherever the
+  text cites it, its rules or directives included: they ask for the labelled
+  product.
 - **Types named in general text.** A type or part named only in general text
   that no article uses is not keyed; a heading that titles one of the lot's
   articles counts as an article.
@@ -358,7 +359,7 @@ the recap test set (five train tenders) and for any tender whose recap is checke
   colours left to the architect, the fire regulation's technical
   instructions, a plain light transmission, window films, the colour choices
   of what the lot supplies, sealing and fixings, a shutter's end slat, ranges
-  of codes and a code in two notations, wood labels and trade bodies.
+  of codes and a code in two notations, wood labels and labelling bodies.
 - **2026-12-12:** questions for the question agent (`questions.json`).
 - **2026-12-11:** item keys (`items.json`) for the recap test set.
 - **2026-12-11:** the source note says who reads the public tenders: a cloud
