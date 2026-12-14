@@ -1747,6 +1747,11 @@ def test_a_colour_said_by_another_or_left_to_a_choice_is_read() -> None:
     }
     assert not colour("Joints de teinte identique aux profilés.")  # a joint's, no frame's
     assert not colour("Vitrophanie, teinte de la gamme du fabricant au choix du maître d'œuvre.")
+    film = _extract("Modèle et couleur au choix de la maîtrise d'œuvre.", "2.5.3 Vitrophanie")
+    assert not _values(film, F.COLOR)  # the film's, by its article's title
+    assert colour("Modèle et couleur au choix de la maîtrise d'œuvre.") == {
+        "au choix de la maîtrise d'œuvre"
+    }
     # a RAL code is given: what is left to choose is the aspect, or nothing
     assert colour("Thermolaquage, teinte RAL 7016 selon choix de l'architecte.") == {"RAL 7016"}
     assert colour("Teinte RAL 8019, aspect mat ou satiné au choix de l'architecte.") == {"RAL 8019"}

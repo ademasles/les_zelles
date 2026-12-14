@@ -67,6 +67,10 @@ _PART_BEFORE = re.compile(
 _SEALING_ARTICLE = re.compile(
     r"(?:^|>\s)[^>]*(?:[ée]tanch[ée]it[ée]|calfeutrements?|\bjoints?\b|\bmastics?\b)[^>]*$", _I
 )
+# An article on window films or stickers: the colours it leaves to choose are theirs.
+_FILM_ARTICLE = re.compile(
+    r"(?:^|>\s)[^>]*(?:vitrophanies?|\bfilms?\b|adh[ée]sifs?|stickers?)[^>]*$", _I
+)
 _SEAL_SUBJECT = re.compile(r"\bjoints?\b|\bmousses?\b|\bbandes?\b|calfeutrement|compriband", _I)
 _PRODUCT_NOT_PROFILE = re.compile(
     rf"{_GLASS_SUBJECT.pattern}|{_SHUTTER_SUBJECT.pattern}|{_HARDWARE_SUBJECT.pattern}|"
@@ -458,6 +462,7 @@ RULES: list[Rule] = [
         ),
         0.6,
         excludes=_NOT_THE_FRAME_NOR_FILM,
+        heading_excludes=_FILM_ARTICLE,
         normalize=lambda m: " ".join(m.group("ref").split()),
     ),
     Rule(  # a colour left to a choice, with words between: "teintes du nuancier RAL au choix
@@ -474,6 +479,7 @@ RULES: list[Rule] = [
         ),
         0.6,
         excludes=_NOT_THE_FRAME_NOR_FILM,
+        heading_excludes=_FILM_ARTICLE,
         normalize=_chosen,
     ),
     Rule(  # a joinery set by its material: "Ensemble menuisé en acier thermolaqué"
