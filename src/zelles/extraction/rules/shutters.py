@@ -20,7 +20,7 @@ from zelles.extraction.rules.base import (
 # A shutter named in the sentence or in the article's own headings (not a lot's title).
 _SHUTTER_NEAR = re.compile(
     r"\bvolets?\b|\bstores?\b|brises?[- ]soleils?|\bBSO\b|persiennes?|protections?\s+solaires?|"
-    r"occultations?|rideaux?\s+métalliques?|\bVR\b",
+    r"occultations?|rideaux?\s+métalliques?|\bVR\b|\btabliers?\b",
     _I,
 )
 # A word of a fabric's range after its maker: "Velarix 86", "PERFORM 92".
@@ -52,6 +52,12 @@ _STORE = rf"(?:(?!{_MODEL}){_MAKER_STOP})"
 _SH = (
     r"(?:(?!\s+(?:avec|et|ou|pour|permettant|située?s?|suivant|selon|compris)\b"
     rf"|{_SHUTTER_END})(?:[^.;,\n]|(?<=\d)[.,](?=\d)))"
+)
+# One character of a box's description: its insulation goes with it ("caisson étanche
+# avec isolation …").
+_SH_BOX = (
+    r"(?:(?!\s+(?:avec(?!\s+(?:isolation|isolant|mousse))|et|ou|pour|permettant|située?s?|"
+    rf"suivant|selon|compris)\b|{_SHUTTER_END})(?:[^.;,\n]|(?<=\d)[.,](?=\d)))"
 )
 # A size on a priced line: "2,40 x 1,60", "1200 mm", "4 m".
 _SIZE = r"\d+(?:[.,]\d+)?\s*(?:[xX×]|(?:mm|cm|m)\b)"
@@ -110,7 +116,8 @@ RULES: list[Rule] = [
         0.6,
         # under a shutter's heading, or a lead-in that names it inside a window's article
         lead_requires=re.compile(
-            r"volets?|stores?|brise-?\s?soleil|BSO|persiennes?|protections?\s+solaires?|occultations?",
+            r"volets?|stores?|brise-?\s?soleil|BSO|persiennes?|protections?\s+solaires?|occultations?"
+            r"|\bVR\b",
             _I,
         ),
         normalize=lambda m: m.group(1).strip(" ;:,"),
@@ -251,7 +258,8 @@ RULES: list[Rule] = [
             r"rigides?|souples?|ajourées?|perforées?|isolées?|thermolaquées?|laquées?|"
             rf"(?:en\s+)?(?:alu\w*|acier|PVC|bois)\b){_SH}{{0,40}}"
             rf"|\bcaissons?\s+(?:de\s+volets?\s+roulants?\s+)?(?:R\s*=|isolés?|PVC|alu\w*|monoblocs?|"
-            rf"tunnels?|demi[- ]linteaux?|intégrés?){_SH}{{0,40}}"
+            r"tunnels?|demi[- ]linteaux?|intégrés?|étanches?|démontables?|visitables?|"
+            rf"en\s+(?:tôle|acier|alu\w*|PVC|bois)){_SH_BOX}{{0,80}}"
             rf"|\bbo[iî]tiers?\s+supérieurs?{_SH}{{0,30}}"
             r"|\b(?:gonds?|pentures?|espagnolettes?|lambrequins?)\b",
             _I,
@@ -331,5 +339,16 @@ RULES: list[Rule] = [
         ),
         0.6,
         inside_once=True,
+    ),
+    Rule(  # the solar factor of the bay with its blind down, the shutter's own figure:
+        # "facteur solaire de la baie protégée ≤ 0,12"
+        F.SHUTTERS,
+        re.compile(
+            r"\bfacteur\s+solaire\s+(?:de\s+la\s+)?baie\s+(?:protégée|occultée|équipée"
+            r"|avec\s+(?:sa\s+|la\s+|une\s+)?protection(?:\s+solaire)?)\s*"
+            r"(?:[≤<=:]|(?:est\s+)?inférieure?\s+(?:ou\s+égale?\s+)?à)\s*\d+(?:[.,]\d+)?",
+            _I,
+        ),
+        0.6,
     ),
 ]

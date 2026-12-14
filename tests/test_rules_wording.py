@@ -2085,3 +2085,20 @@ def test_a_part_named_to_place_another_or_handed_back_is_none_to_supply() -> Non
         "Poignée de tirage en inox brossé."
     )
     assert _values(reqs, F.HARDWARE) == {"Poignée de tirage en inox brossé"}
+
+
+def test_a_blind_box_its_curtain_and_the_protected_bay_s_solar_factor_are_read() -> None:
+    box = _extract(
+        "Caisson étanche avec isolation acoustique de 25 mm d'épaisseur.\n\n"
+        "Caisson visitable en sous-face pour l'entretien.",
+        "3.5 Fenêtres avec VR intégrés",
+    )
+    assert _values(box, F.SHUTTERS) >= {
+        "Caisson étanche avec isolation acoustique de 25 mm d'épaisseur",
+        "Caisson visitable en sous-face",
+    }
+    # the curtain names the shutter its slats belong to
+    curtain = _extract("Tablier : lames à double paroi en aluminium laqué.", "6.1 Généralités")
+    assert "lames à double paroi en aluminium laqué" in _values(curtain, F.SHUTTERS)
+    bay = _extract("Facteur solaire de la baie protégée ≤ 0,12 pour les bureaux exposés.")
+    assert "Facteur solaire de la baie protégée ≤ 0,12" in _values(bay, F.SHUTTERS)
