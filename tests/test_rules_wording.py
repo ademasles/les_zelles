@@ -2214,3 +2214,10 @@ def test_the_fire_regulation_s_instructions_and_articles_are_regulation() -> Non
 def test_xp_and_fd_codes_written_without_their_letter() -> None:
     reqs = _extract("Essais selon les normes XP 47-118/119 et FD 47 120.")
     assert _values(reqs, F.STANDARDS) >= {"XP 47-118", "XP 47-119", "FD 47 120"}
+
+
+def test_the_glass_s_plain_words_in_the_plural() -> None:
+    reqs = _extract(
+        "Vitrages : verres dépolis pour les sanitaires, vitrages peu émissifs ailleurs."
+    )
+    assert _values(reqs, F.GLAZING_TYPE) >= {"verres dépolis", "peu émissifs"}
