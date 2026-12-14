@@ -2954,3 +2954,16 @@ def test_a_text_s_number_split_by_a_space_is_whole() -> None:
     reqs = _extract("Décret n° 72 418 du 12 mai 1972 relatif aux portes.")
     assert _values(reqs, F.REGULATION) == {"Décret n° 72 418 du 12 mai 1972"}
 
+
+def test_a_blind_s_cloth_and_its_box_with_what_prices_them() -> None:
+    def blinds(body: str) -> set[str]:
+        return _values(_extract(body, heading="7.1 Stores extérieurs"), F.SHUTTERS)
+
+    assert "Toile micro-perforée en polyester et fibre de verre" in blinds(
+        "Toile micro-perforée en polyester et fibre de verre, coloris au choix."
+    )
+    assert "toile acrylique enduite" in blinds("Store banne à toile acrylique enduite.")
+    assert "Coffre rond en aluminium extrudé de 110 mm" in blinds(
+        "Coffre rond en aluminium extrudé de 110 mm, joues moulées."
+    )
+    assert not any("oile" in v for v in blinds("Toile de verre à peindre sur les murs du hall."))

@@ -408,13 +408,28 @@ RULES: list[Rule] = [
             r"\bmanivelles?(?:\s+(?:amovibles?|de\s+secours|décrochables?|coudées?))?\b"
             r"|\bcoffres?\s+(?:tunnels?|demi[- ]linteaux?|extérieurs?|intérieurs?|rénovation|isolés?"
             rf"|pans?\s+coupés?|quarts?\s+de\s+rond|autoportants?)\b{_BOX_FINISH}"
-            r"|\bcoffres?\s+(?:\(?autoportants?\)?\s+)?(?:et\s+coulisses?\s+)?"
-            rf"en\s+(?:aluminium|alu|PVC|acier)\b{_BOX_FINISH}",
+            # its shape or place before the material, its size after: "coffre carré en
+            # aluminium extrudé de 90 mm"
+            r"|\bcoffres?\s+(?:(?:\(?autoportants?\)?|carrés?|ronds?|de\s+protection|supérieurs?"
+            r"|hauts?)\s+)*(?:et\s+coulisses?\s+)?"
+            rf"en\s+(?:aluminium|alu|PVC|acier)\b{_BOX_FINISH}(?:\s+(?:de\s+)?\d{{2,3}}\s*mm\b)?",
             _I,
         ),
         0.65,
         excludes=re.compile(r"\b(?:Sw|Uw|Ug|TLw)\b", _I),
         before_excludes=_ONLY_NAMED,
         inside_once=True,  # the box in "volets roulants …, coffre tunnel …" is that shutter's
+    ),
+    Rule(  # a blind's cloth by what it is made of, coated with or weighs, which price it:
+        # "toile screen en PVC et fibre de verre", "toile PVC enduite, occultante"
+        F.SHUTTERS,
+        re.compile(
+            r"\btoiles?\b(?:[^.;:\n]{0,50}?\b(?:fibres?\s+de\s+verre|polyester|PVC|acrylique"
+            r"|enduite?s?|occultantes?|micro-?perforée?s?|\d{3}\s*g\s*/\s*m[²2]))+",
+            _I,
+        ),
+        0.6,
+        near_requires=re.compile(rf"{_SHUTTER_NEAR.pattern}|\btoiles?\b", _I),
+        heading_excludes=re.compile(r"peinture|revêtements?\s+muraux|plafonds?", _I),
     ),
 ]
