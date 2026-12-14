@@ -510,6 +510,29 @@ def test_a_part_named_by_one_word_needs_the_words_that_describe_it() -> None:
     }
 
 
+def test_a_shutter_only_mentioned_is_no_shutter_spec() -> None:
+    def shutters(body: str) -> set[str]:
+        return _values(_extract(body), F.SHUTTERS)
+
+    # the subject of a statement, what a price covers, a removal, a rating, another lot's work
+    for body in (
+        "Les volets roulants sont à la charge du lot électricité pour leur raccordement.",
+        "Les volets roulants des chambres seront conformes à la norme.",
+        "Le prix comprend la fourniture des volets roulants et de leurs coulisses.",
+        "Dépose et évacuation des stores vénitiens.",
+        "Classement au vent des volets roulants : classe 4.",
+    ):
+        assert not shutters(body), body
+    # what it is made of or how it works still describes it, up to a statement
+    assert "volets roulants seront à lames aluminium" in shutters(
+        "Les volets roulants seront à lames aluminium."
+    )
+    assert "Volets roulants électriques à lames aluminium double paroi" in shutters(
+        "Volets roulants électriques à lames aluminium double paroi, qui seront conformes à la "
+        "norme."
+    )
+
+
 def test_a_stop_on_a_shutter_slat_is_not_window_hardware() -> None:
     reqs = _extract("Une butée caoutchouc limite la course du tablier en position haute.")
     assert not _values(reqs, F.HARDWARE)

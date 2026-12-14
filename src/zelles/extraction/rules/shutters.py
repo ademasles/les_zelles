@@ -63,6 +63,34 @@ _SH_BOX = (
 _SIZE = r"\d+(?:[.,]\d+)?\s*(?:[xX×]|(?:mm|cm|m)\b)"
 # One character of a run of persiennes or hinged shutters, up to its sentence's verb.
 _RUN = rf"(?:(?!{_SHUTTER_END})[^.;\n])"
+# A verb that makes a shutter the subject of a statement rather than of its description
+# ("les volets roulants sont à la charge du lot …", "… seront conformes à la norme"); what
+# it is made of or how it works still describes it ("seront à lames aluminium",
+# "seront motorisés").
+_STATING = (
+    r"(?:ne\s+|n['’]\s*)?(?:sont|seront|est|sera|devront|devra|doivent|doit|pourront|pourra|"
+    r"peuvent|peut|comprend|comprennent|comprendront|font|feront|auront|ont|restent|resteront|"
+    r"relèvent|relève|incombent|incombe|répondront|répondent|bénéficieront)\b"
+)
+_DESCRIBING = (
+    r"\s+(?:en\s+(?:alu\w*|PVC|acier|bois|lames?|tôle|composite)|à\s+(?:lames?|manœuvre|"
+    r"commande|moteur|motorisation|enroulement|coffre|tablier|treuil|sangle|tringle|manivelle)|"
+    r"de\s+(?:type|marque|chez|couleur|teinte)|du\s+type|motoris\w*|électriques?|manuel(?:le)?s?|"
+    r"équipée?s?|munie?s?|réalisée?s?|fabriquée?s?|constituée?s?|composée?s?|pourvue?s?|"
+    r"dotée?s?|commandée?s?|manœuvrée?s?|actionnée?s?|intégrée?s?|isolée?s?|monoblocs?|"
+    r"laquée?s?|thermolaquée?s?)\b"
+)
+_STATEMENT = rf"(?:[,\s]+(?:et|ou|qui))?[,\s]+{_STATING}(?!{_DESCRIBING})"
+# The subject of such a statement, a few words before its verb: no shutter spec.
+_STATED = rf"(?:\s+(?!{_STATING})[\w'’-]+){{0,3}}?{_STATEMENT}"
+# A shutter named in what a price covers, in its removal, its rating or the lot it falls
+# to is only mentioned: "le prix comprend la fourniture des volets roulants", "dépose et
+# évacuation des stores", "classement au vent des volets".
+_ONLY_NAMED = re.compile(
+    r"(?:(?:\b(?:le|du|au|ce|les|des|aux)\s+prix\b|\bdépose|\bdémontage|\bclassement)"
+    r"[^.;:,\n]{0,50}|[àa]\s+la\s+charge\b[^.;\n]{0,60})$",
+    _I,
+)
 # The inlets themselves, and what the lot does with them: supplied, fitted, slotted for.
 _INLET = r"(?:grilles?\s+d['’]\s*)?entr[ée]es?\s+d['’]\s*air"
 _INLET_SUBJECT = re.compile(rf"{_INLET}|grilles?\s+de\s+ventilation|bouches?\s+d['’]\s*air", _I)
@@ -80,7 +108,8 @@ RULES: list[Rule] = [
     Rule(
         F.SHUTTERS,
         re.compile(
-            rf"{_PART_OF}{_NOT_IN_BOX}\bvolets?\s+roulants?(?:(?![,\s]+(?:seront\s+munis|devr(?:a|ont)|choisis|ne|le\s+cas)\b)[^.;\n]){{0,120}}"
+            rf"{_PART_OF}{_NOT_IN_BOX}\bvolets?\s+roulants?\b(?!{_STATED})"
+            rf"(?:(?![,\s]+(?:seront\s+munis|devr(?:a|ont)|choisis|ne|le\s+cas)\b|{_STATEMENT})[^.;\n]){{0,120}}"
             rf"|\bstores?\s+(?:intérieurs?|extérieurs?|occultants?|vénitiens?|bannes?|à\s+projection|à\s+descente\s+verticale|à\s+l'italienne|enrouleurs?|enroulables?|de\s+toiture|screens?){_STORE}{{0,80}}(?:{_MODEL})?"
             r"|\bmanivelles?(?:\s+(?:amovibles?|de\s+secours|décrochables?|coudées?))?\b"
             rf"|\bpersiennes?\b{_RUN}{{0,80}}|\bvolets?\s+battants?{_RUN}{{0,60}}|\bBSO\b"
@@ -90,6 +119,7 @@ RULES: list[Rule] = [
         ),
         0.65,
         excludes=re.compile(r"\b(?:Sw|Uw|Ug|TLw)\b", _I),  # a performance line, not a shutter spec
+        before_excludes=_ONLY_NAMED,
     ),
     Rule(  # box form and drive anywhere in a shutter sentence, even past the clause window
         F.SHUTTERS,
