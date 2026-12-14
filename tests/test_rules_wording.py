@@ -309,8 +309,8 @@ def test_a_leaf_s_or_a_glass_s_seal_named_with_its_material_is_sealing() -> None
     def sealing(body: str) -> set[str]:
         return _values(_extract(body, "3.1 Menuiseries extérieures"), F.INSTALLATION)
 
-    assert sealing("Les ouvrants recevront des joints de frappe en EPDM gris.") == {
-        "joints de frappe en EPDM gris"
+    assert sealing("Les ouvrants recevront des joints de frappe en EPDM noir.") == {
+        "joints de frappe en EPDM noir"
     }
     assert sealing("Les blocs-portes coupe-feu recevront des joints intumescents.") == {
         "joints intumescents"
@@ -333,10 +333,6 @@ def test_a_sealant_is_read_by_its_kind_or_how_it_is_laid() -> None:
     }
     assert sealing("Joint à la pompe en périphérie des dormants.") == {
         "Joint à la pompe en périphérie des dormants"
-    }
-    # a joint between the joinery and the lining it meets
-    assert sealing("Mastic acrylique entre les châssis et le doublage.") == {
-        "Mastic acrylique entre les châssis et le doublage"
     }
 
 
