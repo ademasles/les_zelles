@@ -52,7 +52,7 @@ class Finding:
 
 
 def _words(match: re.Match[str] | None) -> str:
-    return "" if match is None else f": {match.group(0).strip().lower()[:30]}"
+    return "" if match is None else f": {' '.join(match.group(0).split()).lower()[:30]}"
 
 
 def why_dropped(rule: Rule, match: re.Match[str], body: str, headings: str) -> str:
@@ -299,6 +299,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             out.write("case\tfield\tvalue\treason\tdetail\tline\n")
             for f in findings:
                 cells = [f.case, f.field, f.value, f.reason, f.detail, f.line[:300]]
+                cells = [" ".join(c.split()) for c in cells]
                 out.write("\t".join(c.replace("\t", " ") for c in cells) + "\n")
         print(f"wrote {len(findings)} findings to {args.out}")
     return 0
