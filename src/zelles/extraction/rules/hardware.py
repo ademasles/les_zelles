@@ -25,9 +25,11 @@ _COMPONENT = r"(?:bras|barres?|coffres?\s+de\s+serrure|renvois?\s+d['’]angles?
 _OTHER_MATERIAL = (
     r"(?:en\s+)?(?:acier|alu(?:minium)?|inox(?:ydable)?|laiton|zamak|bronze|fonte|polyamide)"
 )
+# "haut et bas", "en partie haute et basse": both ends of one part, not a second part.
+_BOTH_ENDS = r"\s+(?:en\s+)?bas(?:se)?s?\b"
 _HW = (
-    rf"(?:(?!\s+(?:avec(?!\s+{_COMPONENT}\b)|ou(?!\s+{_OTHER_MATERIAL}\b)|et|pour|suivant|selon|"
-    r"compris)\b)(?:[^.;,\n()]|\([^.;,\n()]{0,30}\)))"
+    rf"(?:(?!\s+(?:avec(?!\s+{_COMPONENT}\b)|ou(?!\s+{_OTHER_MATERIAL}\b)|et(?!{_BOTH_ENDS})|pour|"
+    r"suivant|selon|compris)\b)(?:[^.;,\n()]|\([^.;,\n()]{0,30}\)))"
 )
 # Parts whose product a tender names: the key keeps the part with it.
 _NAMED_PART = (
@@ -117,7 +119,7 @@ _PARTS = "|".join(
 
 # Parts named by one word. Named alone, in passing, they are no requirement ("le plan de
 # clés des serrures", "les verrous et pièces de rechange", "fourniture des ferrures"): the
-# words that describe the part make it one.
+# words that describe the part make it one, as does a count or the system it belongs to.
 _WORD_PARTS = "|".join(
     [
         r"serrures?",
@@ -139,6 +141,9 @@ _WORD_PARTS = "|".join(
     ]
 )
 _DESCRIBED = r"(?![ \t]*(?:[,.;:)\n]|$|(?:et|ou|avec|pour|suivant|selon|compris)\b))"
+# A count or the system a part belongs to, said before it: "3 ventouses de 500 daN",
+# "système de condamnation par clé".
+_LEAD = r"(?:(?<![\d.,])(?:\d{1,2}|deux|trois|quatre)\s+|systèmes?\s+(?:de\s+|d['’]\s*)?)"
 
 
 # The rest of a sentence, or of a clause: a point or comma between two digits is a
@@ -162,7 +167,8 @@ RULES: list[Rule] = [
     Rule(  # further hardware named in a fitting list
         F.HARDWARE,
         re.compile(
-            rf"{_START}(?:(?:{_PARTS})\b|(?:{_WORD_PARTS})\b{_DESCRIBED}){_HW}{{0,60}}",
+            rf"{_START}(?:{_LEAD}(?:{_PARTS}|{_WORD_PARTS})\b|(?:{_PARTS})\b"
+            rf"|(?:{_WORD_PARTS})\b{_DESCRIBED}){_HW}{{0,60}}",
             _I,
         ),
         0.6,

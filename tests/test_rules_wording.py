@@ -497,6 +497,15 @@ def test_a_part_named_by_one_word_needs_the_words_that_describe_it() -> None:
     assert not hardware("Plan de clés commun aux serrures, aux cylindres et aux verrous.")
     assert not hardware("Les verrous et pièces de rechange.")
     assert hardware("Gâches électriques à rupture.") == {"Gâches électriques à rupture"}
+    # both ends of one part, a count and the system it belongs to are the part's own words
+    assert hardware("Verrous à levier en partie haute et basse.") == {
+        "Verrous à levier en partie haute et basse"
+    }
+    assert hardware("Gâches haut et bas en inox.") == {"Gâches haut et bas en inox"}
+    assert hardware("Porte de hall avec 3 ventouses de 500 daN.") == {"3 ventouses de 500 daN"}
+    assert hardware("Système de condamnation par clé sur chaque vantail.") == {
+        "Système de condamnation par clé sur chaque vantail"
+    }
 
 
 def test_a_stop_on_a_shutter_slat_is_not_window_hardware() -> None:
