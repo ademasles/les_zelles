@@ -2690,6 +2690,13 @@ def test_a_door_s_useful_or_nominal_passage_is_read() -> None:
     assert "passage nominal de 93cm" in access("Porte d'entrée, passage nominal de 93cm.")
 
 
+def test_a_threshold_ends_before_the_next_line_s_item() -> None:
+    reqs = _extract(
+        "Porte d'entrée avec seuil pour accès handicapés Serrure avec cylindre sur organigramme."
+    )
+    assert _values(reqs, F.ACCESSIBILITY) == {"seuil pour accès handicapés"}
+
+
 def test_an_accessibility_height_is_a_reach_from_the_floor() -> None:
     def access(body: str) -> set[str]:
         return _values(_extract(body), F.ACCESSIBILITY)

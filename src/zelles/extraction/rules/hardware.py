@@ -244,7 +244,9 @@ RULES: list[Rule] = [
         re.compile(
             # "PMR" opens a value only when a figure follows it: "PMR, passage utile 0,90 m"
             rf"\bPMR\b(?={_RUN}{{0,60}}?\d\s*(?:cm|mm|m|N)\b){_RUN}{{0,60}}"
-            rf"|\b(?:profilés?\s+(?:de\s+)?)?seuil{_CLAUSE}{{0,60}}"
+            # a threshold's words end where a capitalised word starts the next line's item
+            # ("seuil pour accès handicapés Serrure à cylindre")
+            rf"|\b(?:profilés?\s+(?:de\s+)?)?seuil(?:(?!\s(?-i:[A-ZÀ-Ý][a-zà-ÿ])){_CLAUSE}){{0,60}}"
             rf"|\beffort de man(?:œ|oe)uvre{_CLAUSE}{{0,40}}"
             r"|\b(?:hauteur|poignées?|organes?\s+de\s+man(?:œ|oe)uvre|commandes?|man(?:œ|oe)uvres?)\b"
             # a guard rail's or a sill's height keeps no one from reaching a handle
