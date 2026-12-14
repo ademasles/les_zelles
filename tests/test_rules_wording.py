@@ -2875,3 +2875,15 @@ def test_a_list_of_dated_texts_gives_its_first_item_only() -> None:
     assert "Décret du 4 avril 1999" in _values(reqs, F.REGULATION)
     assert "Arrêté du 9 octobre 2004" not in _values(reqs, F.REGULATION)
 
+
+def test_a_sealant_keeps_its_class_and_its_backing() -> None:
+    def install(body: str) -> set[str]:
+        return _values(_extract(body, heading="3.2 Pose"), F.INSTALLATION)
+
+    assert install("Mastic polyuréthane de 1ère catégorie sur fond de joint en mousse.") == {
+        "Mastic polyuréthane de 1ère catégorie sur fond de joint en mousse"
+    }
+    assert "Calfeutrement par mastic acrylique blanc, classe 12,5P, sur fond de joint" in install(
+        "Calfeutrement par mastic acrylique blanc, classe 12,5P, sur fond de joint, au pourtour."
+    )
+    assert not install("Verre posé sur mastic silicone sur fond de joint.")

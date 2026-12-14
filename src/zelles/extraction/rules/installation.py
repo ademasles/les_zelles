@@ -108,14 +108,16 @@ RULES: list[Rule] = [
             # how it is laid: "cordon souple à la pompe", "ruban adhésif"
             r"|(?<![-\w])(?:joints?|cordons?)\s+(?:(?:souples?|extrudés?|élastiques?)\s+)?à\s+la\s+pompe"
             r"|\brubans?\s+(?:adhésifs?|butyles?|d['’]étanchéité|expansifs?))"
-            # "Joints d'étanchéité : Les matériaux …" leads in to a sentence
-            r"(?!\s*:\s*(?-i:[A-ZÀ-ÖØ-Þ]))[^.;,\n]{0,120}",
+            # "Joints d'étanchéité : Les matériaux …" leads in to a sentence; a comma goes on
+            # to the sealant's class or its backing ("mastic silicone, classe 25E, sur fond …")
+            r"(?!\s*:\s*(?-i:[A-ZÀ-ÖØ-Þ]))(?:[^.;,\n]|(?<=\d)[.,](?=\d)|,\s*(?=(?:de\s+)?(?:classes?|catégorie|1(?:ère|re)"
+            r"\s+catégorie|labels?|label(?:lisé|isé)s?|SNJF|sur\s+fond|type)\b)){0,120}",
             _I,
         ),
         0.6,
         requires=re.compile(
             r"calfeutr|dormants?|maçonnerie|gros[\s-]+œuvre|\bbaies?\b|\bappuis?\b|tableaux?|"
-            r"linteaux?|support|périph",
+            r"linteaux?|support|périph|fond\s+de\s+joint",
             _I,
         ),
         excludes=re.compile(
