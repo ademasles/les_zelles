@@ -180,8 +180,16 @@ _LEAD = r"(?:(?<![\d.,])(?:\d{1,2}|deux|trois|quatre)\s+|systèmes?\s+(?:de\s+|d
 # decimal one ("à 1.10 ml du sol", "ressaut de 2,5 cm"), not the end of the value.
 _RUN = r"(?:[^.;\n]|(?<=\d)\.(?=\d))"
 _CLAUSE = r"(?:[^.;,\n]|(?<=\d)[.,](?=\d))"
-# What a height protects from or bears on, not what a user reaches: a guard rail, a sill.
-_GUARD = r"garde-?\s?corps|\bprotections?\b|\ballèges?\b|\bchutes?\b|barres?\s+d['’]appui"
+# What a height protects from or bears on, not what a user reaches: a guard rail, a
+# handrail, a sill; and a part's length or width is no height.
+_GUARD = (
+    r"garde-?\s?corps|\bprotections?\b|\ballèges?\b|\bchutes?\b|barres?\s+d['’]appui"
+    r"|mains?\s+courantes?|\blongueurs?\b|\blargeurs?\b|\bentraxes?\b"
+)
+# A height a user reaches, from a low pull handle's 0,40 m to a door marking's 1,60 m, and
+# the floor it is measured from.
+_REACH = r"\b(?:0[.,][4-9]\d|1[.,][0-6]\d)\s*ml?\b"
+_FROM_FLOOR = r"(?:\s+(?:du|au-dessus\s+du|par\s+rapport\s+au)\s+sol(?:\s+fini)?\b)?"
 
 
 RULES: list[Rule] = [
@@ -240,13 +248,16 @@ RULES: list[Rule] = [
             r"|\b(?:hauteur|poignées?|organes?\s+de\s+man(?:œ|oe)uvre|commandes?|man(?:œ|oe)uvres?)\b"
             # a guard rail's or a sill's height keeps no one from reaching a handle
             rf"(?:(?!{_GUARD})[^.;\n]){{0,50}}?"
-            r"\b[01][.,]\d{2}\s*ml?\b(?:\s*(?:et|à|-)\s*[01][.,]\d{2}\s*ml?\b)?",
+            rf"{_REACH}(?:\s*(?:et|à|-)\s*{_REACH})?{_FROM_FLOOR}"
+            r"(?!\s*(?:de\s+)?(?:long|larg|d['’]\s*entraxe))",
             _I,
         ),
         0.65,
         excludes=re.compile(
             r"\b(?:NF\s+)?EN\s?\d{4,5}\b", _I
         ),  # a standard's title, not a requirement
+        # a handrail's height, said before its figure, is no reach
+        before_excludes=re.compile(r"mains?\s+courantes?[^.;\n]*$", _I),
     ),
     Rule(  # clear passage for wheelchair users: "ouverture ≥ 80 cm"
         F.ACCESSIBILITY,

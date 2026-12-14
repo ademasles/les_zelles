@@ -1848,7 +1848,9 @@ def test_accessibility_reads_force_marking_and_threshold_profiles() -> None:
     assert access("Profilé de seuil plat en aluminium, ressaut de 2 cm au plus.") == {
         "Profilé de seuil plat en aluminium"
     }
-    assert access("Poignées placées à 1,10 ml du sol fini.") == {"Poignées placées à 1,10 ml"}
+    assert access("Poignées placées à 1,10 ml du sol fini.") == {
+        "Poignées placées à 1,10 ml du sol fini"
+    }
     # "PMR" opens a value only with a figure after it, and a guard rail's height is none
     assert (
         access("Ensemble conforme à la réglementation PMR en vigueur pour les escaliers.") == set()
@@ -2633,6 +2635,20 @@ def test_the_fire_regulation_s_instructions_and_articles_are_regulation() -> Non
 def test_xp_and_fd_codes_written_without_their_letter() -> None:
     reqs = _extract("Essais selon les normes XP 47-118/119 et FD 47 120.")
     assert _values(reqs, F.STANDARDS) >= {"XP 47-118", "XP 47-119", "FD 47 120"}
+
+
+def test_an_accessibility_height_is_a_reach_from_the_floor() -> None:
+    def access(body: str) -> set[str]:
+        return _values(_extract(body), F.ACCESSIBILITY)
+
+    assert access("Les commandes seront placées à 1,20 m au-dessus du sol.") == {
+        "commandes seront placées à 1,20 m au-dessus du sol"
+    }
+    # a sign's lettering, a handrail and a handle's length are no reach
+    assert access("Hauteur du lettrage de la signalétique : 1,85 m.") == set()
+    assert access("Main courante fixée à une hauteur de 0,90 m.") == set()
+    assert access("Poignée de tirage de 1,20 m de longueur.") == set()
+    assert access("Poignée de tirage en inox, longueur 1,20 m.") == set()
 
 
 def test_the_glass_s_plain_words_in_the_plural() -> None:
