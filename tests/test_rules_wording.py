@@ -1810,8 +1810,14 @@ def test_the_usual_ways_of_opening_are_read() -> None:
     assert kind("Porte à frappe un vantail.", "2.5 Portes") == {"Porte à frappe"}
     assert kind("Fenêtres à guillotine en bois.") == {"Fenêtres à guillotine"}
     assert kind("Baie oscillo-coulissante.") == {"oscillo-coulissante"}
-    assert kind("Vantail semi-fixe.", "2.5 Portes") == {"Vantail semi-fixe"}
     assert kind("Fenêtre 2 vantaux.") == {"Fenêtre 2 vantaux"}
+    # leaves are read with how they open, as an estimator writes the type
+    assert "Fenêtres 2 vantaux ouvrants à la française" in kind(
+        "Fenêtres 2 vantaux ouvrants à la française."
+    )
+    assert "Porte à deux vantaux ouvrant à la française" in kind(
+        "Porte à deux vantaux ouvrant à la française.", "2.5 Portes"
+    )
     assert kind("Baie vitrée fixe.") == {"Baie vitrée fixe"}
     assert kind("Fenêtre de toit à rotation.") == {"Fenêtre de toit à rotation"}
     # a schedule's shorthand is the same value as the words it stands for
@@ -1822,6 +1828,11 @@ def test_the_usual_ways_of_opening_are_read() -> None:
     # fixed parts in general, and the windows a blind is fitted to, are no item's type
     assert not kind("Les menuiseries seront composées d'ouvrants et de parties fixes.")
     assert not kind("Pose devant les châssis vitrés OB du séjour.", "2.6 Volets roulants")
+    # a sensor names the openings it watches; a half-fixed leaf is a part of a door
+    assert "oscillo-battant" not in kind("Détecteur d'ouverture sur les châssis OB du séjour.")
+    assert "Vantail semi-fixe" not in kind(
+        "Vantail semi-fixe avec verrou haut et bas.", "2.5 Portes"
+    )
     # a hinge, a floor pivot, a part's scope, a removal or a fastening opens nothing
     assert not kind("Fiches pivotantes en acier.")
     assert not kind("Les portes seront équipées de pivots de sol.", "2.5 Portes")

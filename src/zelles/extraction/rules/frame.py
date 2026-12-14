@@ -132,6 +132,12 @@ _LEAVES = (
     r"(?:un|1)\s+vantail\b|(?:deux|trois|quatre|[234])\s+vantaux\b"
     r"|(?:simples?|doubles?)\s+vanta(?:il|ux)\b"
 )
+# How the leaves open, said right after them: "2 vantaux ouvrant à la française" is one
+# opening type, as an estimator writes it.
+_LEAVES_OPEN = (
+    r"(?:(?:ouvrant(?:e|s|es)?[ \t]+)?à[ \t]+la[ \t]+française"
+    r"|oscillo[- ]?battant(?:e|s|es)?|coulissant(?:e|s|es)?)\b"
+)
 # Joinery said to open in some way; without it a pivot or a fold is a hardware part
 # ("pivots de sol").
 _OPENS = (
@@ -292,7 +298,8 @@ RULES: list[Rule] = [
             # into its first sentence is read from the sentence's door
             r"(?<![\w-])(?:blocs?-?)?portes?(?:[ \t]+(?!à\b|(?:blocs?-?)?portes?\b)[^\s.;,:()]+){0,4}?"
             r"[ \t]+(?:à[ \t]+)?"
-            rf"(?:{_LEAVES})(?:\s+(?:égaux|inégaux|tiercés|battants?|ouvrants?|vitrés?|pleins?))?"
+            rf"(?:{_LEAVES})(?:\s+(?:égaux|inégaux|tiercés|battants?|{_LEAVES_OPEN}|ouvrants?|vitrés?"
+            r"|pleins?))?"
             rf"|\b(?:simples?|doubles?)\s+vanta(?:il|ux)\b(?:\s+(?:égaux|inégaux|tiercés))?"
             rf"|\b(?:(?:deux|trois|[23])\s+)?vantaux\s+(?:égaux|inégaux|tiercés)\b",
             _I,
@@ -445,18 +452,20 @@ RULES: list[Rule] = [
         excludes=re.compile(rf"\b(?:NF\s+)?(?:DTU|EN)\s?\d|\bdépose|\banciens?\b|{_MAY}", _I),
     ),
     Rule(  # the other usual ways of opening, said of the joinery: "châssis pivotant",
-        # "porte à frappe", "fenêtre à guillotine", "vantail semi-fixe", "fenêtre 2 vantaux"
+        # "porte à frappe", "fenêtre à guillotine", "fenêtre 2 vantaux ouvrant à la française"
         F.OPENING_TYPE,
         re.compile(
             rf"(?<![\w-]){_OPENS}(?:[ \t]+(?:vitrée?s?|de[ \t]+toit))?[ \t]+(?:"
             rf"pivotant(?:e|s|es)?(?:[ \t]+(?:à[ \t]+axe[ \t]+)?{_AXIS})?"
             rf"|à[ \t]+pivots?(?:[ \t]+{_AXIS})?|(?:à[ \t]+)?guillotine|à[ \t]+frappe"
             r"|pliante?s?|repliables?|(?:en[ \t]+)?accordéon|à[ \t]+l['’]italienne"
-            r"|(?:à|par)[ \t]+rotation|semi-?[ \t]?fixes?|sectionnelles?|tournantes?"
+            r"|(?:à|par)[ \t]+rotation|sectionnelles?|tournantes?"
             r"|(?:à[ \t]+)?tambour)\b"
-            # a window's leaves (a door's, and equal or unequal ones, are read above)
+            # a window's leaves, with how they open (a door's, and equal or unequal ones, are
+            # read above)
             r"|(?<![\w-])(?:ch[âa]ssis|portes?-fen[êe]tres?|fen[êe]tres?)(?:[ \t]+vitrée?s?)?"
             rf"[ \t]+(?:à[ \t]+)?(?:{_LEAVES})(?![ \t]+(?:égaux|inégaux|tiercés))"
+            rf"(?:[ \t]+{_LEAVES_OPEN})?"
             r"|\b(?:fen[êe]tres?|baies?)(?:[ \t]+vitrée?s?)?[ \t]+fixes?\b"
             r"|\bfen[êe]tres?[ \t]+de[ \t]+désenfumage\b",
             _I,
@@ -477,7 +486,12 @@ RULES: list[Rule] = [
         requires=re.compile(
             r"fen[êe]tres?|ch[âa]ssis|ouvrants?|vantaux|vantail|menuiseries?|baies?", _I
         ),
-        excludes=re.compile(rf"\b(?:NF\s+)?(?:DTU|EN)\s?\d|\bdépose|\banciens?\b|{_MAY}", _I),
+        # a sensor's sentence names the openings it watches, not the joinery's types
+        excludes=re.compile(
+            rf"\b(?:NF\s+)?(?:DTU|EN)\s?\d|\bdépose|\banciens?\b|\bcontacts?\b|\bdétect\w*"
+            rf"|\bcapteurs?\b|{_MAY}",
+            _I,
+        ),
         heading_excludes=_SHUTTER_ARTICLE,
         inside_once=True,  # the "OF" of a door's "porte d'entrée OF 2 vantaux"
         normalize=lambda m: "oscillo-battant" if m.group(1) == "B" else "ouvrant à la française",
