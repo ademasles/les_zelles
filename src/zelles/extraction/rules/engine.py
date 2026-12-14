@@ -674,8 +674,8 @@ def _take_slot(
 # What makes an installation value specific: a size, a material, a sealant.
 _INSTALL_DETAIL = tolerant(
     re.compile(
-        r"\d|\balu|acier|galva|inox|\bpvc\b|\bbois\b|tôle|élastom|silicon|polyur|acryl|epdm|butyl|"
-        r"mastic|mousse|bande|compri",
+        r"\d|\balu|acier|galva|inox|\bpvc\b|\bbois\b|tôle|zinc|cuivre|plomb|laiton|élastom|silicon|"
+        r"polyur|acryl|epdm|butyl|mastic|mousse|bande|compri",
         _I,
     )
 )

@@ -296,6 +296,15 @@ def test_a_shutter_named_in_two_words_is_named_in_passing() -> None:
     )
 
 
+def test_an_installation_part_named_with_its_metal_is_the_article_s() -> None:
+    reqs = _extract(
+        "Les bavettes seront remplacées par des matériaux neufs.\n\n"
+        "Bavettes en zinc naturel sur les appuis existants.",
+        heading="3.2 Pose des menuiseries",
+    )
+    assert _values(reqs, F.INSTALLATION) == {"Bavettes en zinc naturel sur les appuis existants"}
+
+
 def test_generic_heads_keep_distinct_values_in_one_article() -> None:
     reqs = _extract(
         "Les baies du rez-de-chaussée recevront des volets battants à lames.\n\n"
