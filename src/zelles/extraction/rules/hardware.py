@@ -263,7 +263,8 @@ RULES: list[Rule] = [
     Rule(  # clear passage for wheelchair users: "ouverture ≥ 80 cm"
         F.ACCESSIBILITY,
         re.compile(
-            r"\b(?:ouverture|passage(?:\s+libre)?|largeur)\s*(?:de\s+|≥\s*|d'au\s+moins\s+|minimale?\s+de\s+)?\d{2,3}\s*cm\b",
+            r"\b(?:ouverture|passage(?:\s+(?:libre|utile|nominal))?|largeur)\s*"
+            r"(?:de\s+|≥\s*|d'au\s+moins\s+|minimale?\s+de\s+)?\d{2,3}\s*cm\b",
             _I,
         ),
         0.65,

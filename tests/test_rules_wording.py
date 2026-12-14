@@ -2682,6 +2682,14 @@ def test_a_threshold_is_an_accessibility_item_by_its_own_words() -> None:
     }
 
 
+def test_a_door_s_useful_or_nominal_passage_is_read() -> None:
+    def access(body: str) -> set[str]:
+        return _values(_extract(body), F.ACCESSIBILITY)
+
+    assert access("Passage utile de 90 cm.") == {"Passage utile de 90 cm"}
+    assert "passage nominal de 93cm" in access("Porte d'entrée, passage nominal de 93cm.")
+
+
 def test_an_accessibility_height_is_a_reach_from_the_floor() -> None:
     def access(body: str) -> set[str]:
         return _values(_extract(body), F.ACCESSIBILITY)
