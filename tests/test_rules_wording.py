@@ -1482,6 +1482,15 @@ def test_accessibility_reads_force_marking_and_threshold_profiles() -> None:
         "Profilé de seuil plat en aluminium"
     }
     assert access("Poignées placées à 1,10 ml du sol fini.") == {"Poignées placées à 1,10 ml"}
+    # "PMR" opens a value only with a figure after it, and a guard rail's height is none
+    assert (
+        access("Ensemble conforme à la réglementation PMR en vigueur pour les escaliers.") == set()
+    )
+    assert access("Porte d'entrée PMR, passage utile de 0,90 m.") == {
+        "PMR, passage utile de 0,90 m"
+    }
+    assert access("Hauteur du garde-corps vitré 1,00 m.") == set()
+    assert access("Hauteur de protection de 1.00 m au droit des allèges basses.") == set()
     assert access("La force de manipulation des ouvrants restera sous 30 N.") == {
         "force de manipulation des ouvrants restera sous 30 N"
     }

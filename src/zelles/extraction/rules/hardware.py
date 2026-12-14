@@ -134,6 +134,8 @@ _PARTS = "|".join(
 # decimal one ("à 1.10 ml du sol", "ressaut de 2,5 cm"), not the end of the value.
 _RUN = r"(?:[^.;\n]|(?<=\d)\.(?=\d))"
 _CLAUSE = r"(?:[^.;,\n]|(?<=\d)[.,](?=\d))"
+# What a height protects from or bears on, not what a user reaches: a guard rail, a sill.
+_GUARD = r"garde-?\s?corps|\bprotections?\b|\ballèges?\b|\bchutes?\b|barres?\s+d['’]appui"
 
 
 RULES: list[Rule] = [
@@ -182,9 +184,14 @@ RULES: list[Rule] = [
     Rule(
         F.ACCESSIBILITY,
         re.compile(
-            rf"\bPMR\b{_RUN}{{0,60}}|\b(?:profilés?\s+(?:de\s+)?)?seuil{_CLAUSE}{{0,60}}"
+            # "PMR" opens a value only when a figure follows it: "PMR, passage utile 0,90 m"
+            rf"\bPMR\b(?={_RUN}{{0,60}}?\d\s*(?:cm|mm|m|N)\b){_RUN}{{0,60}}"
+            rf"|\b(?:profilés?\s+(?:de\s+)?)?seuil{_CLAUSE}{{0,60}}"
             rf"|\beffort de man(?:œ|oe)uvre{_CLAUSE}{{0,40}}"
-            r"|\b(?:hauteur|poignées?|organes?\s+de\s+man(?:œ|oe)uvre|commandes?|man(?:œ|oe)uvres?)\b[^.;\n]{0,50}?\b[01][.,]\d{2}\s*ml?\b(?:\s*(?:et|à|-)\s*[01][.,]\d{2}\s*ml?\b)?",
+            r"|\b(?:hauteur|poignées?|organes?\s+de\s+man(?:œ|oe)uvre|commandes?|man(?:œ|oe)uvres?)\b"
+            # a guard rail's or a sill's height keeps no one from reaching a handle
+            rf"(?:(?!{_GUARD})[^.;\n]){{0,50}}?"
+            r"\b[01][.,]\d{2}\s*ml?\b(?:\s*(?:et|à|-)\s*[01][.,]\d{2}\s*ml?\b)?",
             _I,
         ),
         0.65,
