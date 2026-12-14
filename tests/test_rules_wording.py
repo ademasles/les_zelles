@@ -2730,7 +2730,7 @@ def test_a_safety_glass_named_in_passing_is_no_requirement() -> None:
 
     # the subject of its conformity, a quoted term, a metal's temper
     assert not safety("Les vitrages feuilletés seront conformes aux normes en vigueur.")
-    assert not safety("Glace trempée : conformes à la norme de référence.")
+    assert not safety("Verre trempé : dimensions conformes à la norme de référence.")
     assert not safety('Les termes " vitrage feuilleté " et " vitrage trempé " sont définis.')
     assert not safety("Profilés en aluminium trempé, assemblés par équerres.")
     # a glass the text asks for, even with its standard

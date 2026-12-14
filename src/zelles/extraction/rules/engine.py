@@ -348,11 +348,11 @@ def _keep(
 
 
 # A glass named only as the subject of its conformity ("les vitrages feuilletés seront
-# conformes aux normes …", "Glace trempée : conformes à la norme …"), or as a quoted term
-# that a definition explains.
+# conformes aux normes …", "Verre trempé : dimensions conformes à la norme …"), or as a
+# quoted term that a definition explains.
 _CONFORMS_AFTER = re.compile(
-    r"\w*\s*(?::\s*|(?:seront|sera|sont|est|doivent|devront|doit|devra)\s+(?:être\s+)?)?"
-    r"conformes?\s+(?:aux?|à)\b",
+    r"\w*\s*(?::\s*(?:[\w'’-]+\s+){0,2}|(?:seront|sera|sont|est|doivent|devront|doit|devra)"
+    r"\s+(?:être\s+)?)?conformes?\s+(?:aux?|à)\b",
     re.IGNORECASE,
 )
 _QUOTE_BEFORE = re.compile(r"[\"«“]\s*$")
