@@ -294,8 +294,8 @@ RULES: list[Rule] = [
             r"|Acotherm(?:\s+AC\s?[1-4]?(?:\s*[-/]?\s*Th\s?\d{1,2})?)?"
             r"|AC\s?[1-4]\s*[-/]?\s*Th\s?(?:[5-9]|1[0-2])|marque\s+NF(?:\s+Fermetures?)?|PEFC|FSC"
             r"|NF\s+Fermetures?|(?:NF\s*[/-]\s*)?CSTB[aâ]t|certification\s+QB|C\.?E\.?R\.?F\.?F"
-            r"|S\.?N\.?J\.?F|NF\s?\.?\s?CTB|NF\s+Habitat(?:\s+HQE)?|VEMCROS|label\s+NF\s?Q"
-            r"|ECCA|E\.?\s?W\.?\s?A\.?\s?A|NF\s*-?\s*CSTB\s+certified)\b",
+            r"|NF\s?\.?\s?CTB|NF\s+Habitat(?:\s+HQE)?|VEMCROS|label\s+NF\s?Q"
+            r"|ECCA|NF\s*-?\s*CSTB\s+certified)\b",
             _I,
         ),
         0.85,
@@ -326,6 +326,17 @@ RULES: list[Rule] = [
         ),
         0.7,
         normalize=lambda m: m.group(1) or m.group(2),
+    ),
+    Rule(  # a trade body's label, not the body: "joints labellisés SNJF", "marque de qualité
+        # EWAA", but not "les règles professionnelles du SNJF"
+        F.CERTIFICATIONS,
+        re.compile(
+            r"\b(?:label\w*|marqu\w*|certifi\w*|agré\w*)\s+(?:[\w'’-]+\s+){0,2}?"
+            r"(S\.?N\.?J\.?F|E\.?\s?W\.?\s?A\.?\s?A)\b",
+            _I,
+        ),
+        0.85,
+        normalize=lambda m: m.group(1),
     ),
     Rule(  # fire resistance: "EI 30", "E30", "(EI / 60)" in a fire context
         F.FIRE_RATING,

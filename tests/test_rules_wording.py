@@ -698,6 +698,16 @@ def test_a_certification_said_in_full_elsewhere_is_said_once() -> None:
     assert "Avis Technique" not in found
 
 
+def test_a_trade_body_is_a_certification_only_as_its_label() -> None:
+    def certifications(body: str) -> set[str]:
+        return _values(_extract(body), F.CERTIFICATIONS)
+
+    assert certifications("Les menuiseries seront titulaires du label SNJF.") == {"SNJF"}
+    assert certifications("Anodisation de 15 microns, marque de qualité EWAA.") == {"EWAA"}
+    assert not certifications("Mise en œuvre selon les règles professionnelles du SNJF.")
+    assert not certifications("Contrôle de l'anodisation selon les directives EWAA.")
+
+
 def test_a_device_named_by_a_compound_word_is_no_bare_part() -> None:
     hardware = _values(
         _extract(
