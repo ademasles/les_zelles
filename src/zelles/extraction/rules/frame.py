@@ -281,7 +281,8 @@ RULES: list[Rule] = [
             # "tierce" without its accent is the adjective ("une tierce entreprise") unless
             # it follows the leaves or the door it divides: "porte tierce vitrée"
             r"|(?:fenêtres?\s+|ouvrants?\s+|ch[âa]ssis\s+)?tierc[é](?:e|s|es)?"
-            r"|(?:fenêtres?|ouvrants?|ch[âa]ssis|portes?|portails?|vantaux)\s+tierces?"
+            r"|(?:fenêtres?|ouvrants?|ch[âa]ssis|portes?|portails?|(?:(?:\d|deux|trois)\s+)?vantaux)"
+            r"\s+tierces?"
             r"|ouvrants?\s+cachés?"
             r"|(?:simple|double)\s+action|portes?\s+d['’]entrée|portes?\s+battantes?\s+motorisées?|soufflets?)\b",
             _I,

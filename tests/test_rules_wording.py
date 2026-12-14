@@ -1965,3 +1965,4 @@ def test_a_door_s_access_control_is_left_to_the_electrician() -> None:
 def test_tierce_without_its_accent_divides_a_door_only_beside_it() -> None:
     assert not _values(_extract("Une tierce entreprise réalisera les essais."), F.OPENING_TYPE)
     assert "Porte tierce" in _values(_extract("Porte tierce vitrée."), F.OPENING_TYPE)
+    assert "2 vantaux tierce" in _values(_extract("Portail de 2 vantaux tierce."), F.OPENING_TYPE)
