@@ -222,11 +222,11 @@ RULES: list[Rule] = [
         0.85,
         in_heading=True,
     ),
-    Rule(  # other bodies' codes: "DIN 18055", "ENV 13050", "UTE C 73.897", "IT 249", "CM 66"
+    Rule(  # other bodies' codes: "DIN 18055", "ENV 13050", "UTE C 73.897", "CM 66"
         F.STANDARDS,
         re.compile(
             r"\bDIN\s+(?:EN\s+)?\d{3,5}(?:-\d+)*\b|\bENV\s?\d{3,5}(?:-\d+)*\b"
-            r"|\bUTE\s+C\s?\d{2}\s?[.\-]\s?\d{3}\b|\bIT\s?2\d{2}\b|\bCM\s?66\b"
+            r"|\bUTE\s+C\s?\d{2}\s?[.\-]\s?\d{3}\b|\bCM\s?66\b"
         ),
         0.8,
         in_heading=True,
@@ -368,5 +368,21 @@ RULES: list[Rule] = [
             _I,
         ),
         0.85,
+    ),
+    Rule(  # the fire regulation's technical instructions and its façade rule, keyed with
+        # the regulation's articles: "IT 249", "règle du C+D"
+        F.REGULATION,
+        re.compile(
+            r"\bI\.?T\.?\s?2\d{2}\b|\b[Rr]ègle\s+(?:dite\s+)?(?:du\s+)?«?\s*C\s*\+\s*D\b\s*»?"
+        ),
+        0.8,
+    ),
+    Rule(  # an article of the fire regulation for public buildings: "article CO 48"
+        F.REGULATION,
+        re.compile(r"\bCO\s?\.?\s?\d{2,3}\b(?!\s*(?:%|ppm|mg|g\b|kg))"),
+        0.7,
+        context_requires=re.compile(
+            r"\bERP\b|établissements?\s+recevant|incendie|\bsécurité\b|règlement|\barticles?\b", _I
+        ),
     ),
 ]

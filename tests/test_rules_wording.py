@@ -2200,3 +2200,12 @@ def test_a_list_item_takes_its_context_from_the_list_s_lead_in() -> None:
         "sélecteur de programmes à clé",
     }
     assert "E 30" in _values(reqs, F.FIRE_RATING)
+
+
+def test_the_fire_regulation_s_instructions_and_articles_are_regulation() -> None:
+    reqs = _extract(
+        "Les façades respecteront l'IT 249 et la règle du C+D. "
+        "Les portes du hall seront conformes à l'article CO 48 du règlement de sécurité."
+    )
+    assert _values(reqs, F.REGULATION) >= {"IT 249", "règle du C+D", "CO 48"}
+    assert "IT 249" not in _values(reqs, F.STANDARDS)
