@@ -586,6 +586,42 @@ def test_how_a_part_moves_is_no_opening_type() -> None:
     ) == {"coulissantes"}
 
 
+def test_a_part_keeps_its_size_force_count_and_alternatives() -> None:
+    def hardware(body: str) -> set[str]:
+        return _values(_extract(body), F.HARDWARE)
+
+    for body, want in (
+        (
+            "Ferme-porte à glissière, de force 3 à 5, pour les portes du hall.",
+            "Ferme-porte à glissière, de force 3 à 5",
+        ),
+        ("Poignée de tirage en inox, entraxe 300 mm.", "Poignée de tirage en inox, entraxe 300 mm"),
+        (
+            "Crémone à hauteur de manœuvre fixe ou variable.",
+            "Crémone à hauteur de manœuvre fixe ou variable",
+        ),
+        ("Butoir mural ou au sol en inox.", "Butoir mural ou au sol en inox"),
+        (
+            "Barre anti-panique avec fermetures haute et basse.",
+            "Barre anti-panique avec fermetures haute et basse",
+        ),
+        (
+            "Paumelles réglables et renforcées, en inox.",
+            "Paumelles réglables et renforcées, en inox",
+        ),
+        ("Trois paumelles par vantail.", "Trois paumelles par vantail"),
+        ("Bâton de tirage en inox brossé.", "Bâton de tirage en inox brossé"),
+    ):
+        assert hardware(body) == {want}, body
+    # a choice said after a set of parts is the set's, not its last part's
+    assert not any(
+        "choix" in v
+        for v in hardware(
+            "Rosace ronde pour bouton moleté côté intérieur, modèle au choix du maître d'œuvre."
+        )
+    )
+
+
 def test_a_stop_on_a_shutter_slat_is_not_window_hardware() -> None:
     reqs = _extract("Une butée caoutchouc limite la course du tablier en position haute.")
     assert not _values(reqs, F.HARDWARE)
@@ -1005,7 +1041,11 @@ def test_installation_keeps_the_value_that_names_a_material() -> None:
         ),
         ("Ferrure oscillo-battante invisible.", "Ferrure oscillo-battante invisible"),
         ("Demi-cylindre côté rue et bouton moleté côté local.", "bouton moleté côté local"),
-        ("Serrure de sûreté, 4 points de verrouillage.", "4 points de verrouillage"),
+        ("Fermeture par 4 points de verrouillage.", "4 points de verrouillage"),
+        (
+            "Serrure de sûreté, 4 points de verrouillage.",
+            "Serrure de sûreté, 4 points de verrouillage",
+        ),
         ("Sélecteur de fermeture pour les portes à deux vantaux.", "Sélecteur de fermeture"),
         ("Ouverture depuis la rue par carré pompier.", "carré pompier"),
         ("Joint anti-pince-doigts côté paumelles.", "Joint anti-pince-doigts côté paumelles"),

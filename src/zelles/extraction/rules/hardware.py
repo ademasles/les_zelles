@@ -24,26 +24,40 @@ from zelles.extraction.rules.base import (
 _COMPONENT = (
     r"(?:(?:une?|son|sa|ses|leurs?)\s+)?(?:bras|barres?|coffres?\s+de\s+serrure|"
     r"renvois?\s+d['’]angles?|arrêts?|blocages?|verrouillages?|bagues?|rosaces?|capots?|"
-    r"amortisseurs?|temporisations?|retardateurs?|réglages?|fonctions?)"
+    r"amortisseurs?|temporisations?|retardateurs?|réglages?|fonctions?|fermetures?|"
+    r"dispositifs?|axes?|cl[ée]f?s?)"
 )
 _OTHER_MATERIAL = (
     r"(?:en\s+)?(?:acier|alu(?:minium)?|inox(?:ydable)?|laiton|zamak|bronze|fonte|polyamide)"
 )
 # "haut et bas", "en partie haute et basse": both ends of one part, not a second part.
 _BOTH_ENDS = r"\s+(?:en\s+)?bas(?:se)?s?\b"
-# A comma that goes on describing the same part: what is done to it, its finish, its
-# model or maker ("… réglables, renforcées anti-dégondage", "… à bras compas, finition
-# inox"). A comma before another part, a place or a clause ends it.
-_SAME_PART = (
-    r",[ \t]*(?=(?:anti-?\s?(?!panique)\w+|renforcée?s?|réglables?|invisibles?|encastrée?s?|"
-    r"laquée?s?|anodisée?s?|chromée?s?|satinée?s?|brossée?s?|zinguée?s?|bichromatée?s?|"
-    rf"{_OTHER_MATERIAL}|finition|modèle|marque|réf(?:érence)?|de\s+(?:type|marque|chez)|type)\b)"
+# What is done to a part or its finish, said after it: "réglables", "renforcées",
+# "anti-dégondage", "laquées".
+_QUALIFIER = (
+    r"anti-?\s?(?!panique)\w+|renforcée?s?|réglables?|invisibles?|encastrée?s?|laquée?s?|"
+    r"anodisée?s?|chromée?s?|satinée?s?|brossée?s?|zinguée?s?|bichromatée?s?|modulaires?"
 )
-# "2 ou 3 points", "à bras compas ou à glissière": the same part, told in two ways.
-_SAME_ALTERNATIVE = rf"\s+(?:{_OTHER_MATERIAL}|\d|à)\b"
+# A comma that goes on describing the same part: what is done to it, its finish, size,
+# model or maker ("… réglables, renforcées anti-dégondage", "… à bras compas, finition
+# inox", "…, entraxe 150 mm"). A comma before another part, a place, a clause or a choice
+# left to someone ("…, modèle au choix de …", said of the whole set) ends it.
+_SAME_PART = (
+    r",[ \t]*(?![^.;,\n]*\bchoix\b)(?=(?:"
+    rf"{_QUALIFIER}|{_OTHER_MATERIAL}|finition|modèle|marque|réf(?:érence)?|"
+    r"de\s+(?:type|marque|chez|force)|type|à\s+(?:bras|fixations?)|entraxe|"
+    r"longueur|gamme|\d+\s+points?)\b)"
+)
+# "2 ou 3 points", "à bras compas ou à glissière", "fixe ou variable", "mural ou au sol":
+# the same part, told in two ways.
+_SAME_ALTERNATIVE = (
+    rf"\s+(?:{_OTHER_MATERIAL}|\d|à|variable|laquée?s?|anodisée?s?|chromée?s?|au\s+sol|"
+    r"mura(?:l|ux)|A2P)\b"
+)
 _HW = (
-    rf"(?:(?!\s+(?:avec(?!\s+{_COMPONENT}\b)|ou(?!{_SAME_ALTERNATIVE})|et(?!{_BOTH_ENDS})|pour|"
-    rf"suivant|selon|compris)\b)(?:[^.;,\n()]|\([^.;,\n()]{{0,30}}\)|{_SAME_PART}))"
+    rf"(?:(?!\s+(?:avec(?!\s+{_COMPONENT}\b)|ou(?!{_SAME_ALTERNATIVE})"
+    rf"|et(?!{_BOTH_ENDS}|\s+(?:{_QUALIFIER})\b)|pour|suivant|selon|compris)\b)"
+    rf"(?:[^.;,\n()]|\([^.;,\n()]{{0,30}}\)|{_SAME_PART}))"
 )
 # Parts whose product a tender names: the key keeps the part with it.
 _NAMED_PART = (
@@ -86,7 +100,7 @@ _PARTS = "|".join(
     [
         r"demi-cylindres?",
         r"barres?\s+(?:anti-?\s?paniques?|de\s+tirage)",
-        r"bâtons?\s+de\s+maréchal",
+        r"bâtons?\s+de\s+(?:maréchal|tirage)",
         r"doubles?\s+béquill(?:es?|ages?)",
         r"(?:ferrage\s+(?:par\s+)?|paumelles\s+ou\s+)fiches",
         r"fiches\s+(?:bichromat\w+|réglables|laquées)",
@@ -172,7 +186,7 @@ RULES: list[Rule] = [
     Rule(
         F.HARDWARE,
         re.compile(
-            rf"{_START}(?:crémone(?:-serrure)?{_HW}{{0,60}}|(?:\d\s+(?:à\s+\d\s+)?)?paumelles?{_HW}{{0,50}}|fermes?-?\s?portes?{_HW}{{0,60}}|poignées?{_HW}{{0,50}}|renvois?\s+d'angle{_HW}{{0,30}}|barres?\s+de\s+man(?:œ|oe)uvre{_HW}{{0,30}}|(?:système\s+|quincaillerie\s+)?(?:Winkhaus|Roto|Siegenia|Ferco|Maco|Sobinco|Hoppe|Assa\s+Abloy|Dormakaba|Dorma|Vachette|GEZE|Bricard)\b{_HW}{{0,30}})",
+            rf"{_START}(?:crémone(?:-serrure)?{_HW}{{0,60}}|(?:(?:\d|deux|trois|quatre)\s+(?:(?:à|ou)\s+(?:\d|deux|trois|quatre)\s+)?)?paumelles?{_HW}{{0,50}}|fermes?-?\s?portes?{_HW}{{0,60}}|poignées?{_HW}{{0,50}}|renvois?\s+d'angle{_HW}{{0,30}}|barres?\s+de\s+man(?:œ|oe)uvre{_HW}{{0,30}}|(?:système\s+|quincaillerie\s+)?(?:Winkhaus|Roto|Siegenia|Ferco|Maco|Sobinco|Hoppe|Assa\s+Abloy|Dormakaba|Dorma|Vachette|GEZE|Bricard)\b{_HW}{{0,30}})",
             _I,
         ),
         0.6,
