@@ -43,6 +43,11 @@ def _date_text(match: re.Match[str]) -> str:
     return f"{match.group(1)} du {match.group(2)}"
 
 
+# A regulation text and its date: "Arrêté … du 12 mars 2001".
+_DATED_TEXT = re.compile(
+    r"\b(arrêtés?|décrets?|circulaires?|ordonnances?)\b[^.;\n]{0,70}?\bdu\s+(\d{1,2}(?:er)?\s+[a-zéû]+\s+\d{4})\b",
+    _I,
+)
 # A line above starts with a regulation text ("- Décret … du 12 mars 2001"): an earlier item
 # of a list of them, whose titles may run over several lines.
 _DATED_LINE_ABOVE = re.compile(
@@ -380,10 +385,7 @@ RULES: list[Rule] = [
     ),
     Rule(
         F.REGULATION,
-        re.compile(
-            r"\b(arrêtés?|décrets?|circulaires?|ordonnances?)\b[^.;\n]{0,70}?\bdu\s+(\d{1,2}(?:er)?\s+[a-zéû]+\s+\d{4})\b",
-            _I,
-        ),
+        _DATED_TEXT,
         0.85,
         normalize=_date_text,
         # a copied list of dated texts: only its first item, the rest restate the
@@ -414,5 +416,13 @@ RULES: list[Rule] = [
         context_requires=re.compile(
             r"\bERP\b|établissements?\s+recevant|incendie|\bsécurité\b|règlement|\barticles?\b", _I
         ),
+    ),
+    Rule(  # a dated text of a list that binds the joinery's thermal performance, which a key
+        # keeps while it skips the list's other texts
+        F.REGULATION,
+        _DATED_TEXT,
+        0.8,
+        requires=re.compile(r"caractéristiques\s+thermiques|performances?\s+énergétiques?", _I),
+        normalize=_date_text,
     ),
 ]

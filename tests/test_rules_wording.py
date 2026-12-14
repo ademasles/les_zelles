@@ -2887,3 +2887,14 @@ def test_a_sealant_keeps_its_class_and_its_backing() -> None:
         "Calfeutrement par mastic acrylique blanc, classe 12,5P, sur fond de joint, au pourtour."
     )
     assert not install("Verre posé sur mastic silicone sur fond de joint.")
+
+
+def test_a_listed_text_on_the_building_s_thermal_performance_is_kept() -> None:
+    reqs = _extract(
+        "Textes de référence :\n"
+        "- Arrêté du 5 mars 2003 relatif aux bâtiments recevant du public ;\n"
+        "- Arrêté du 8 avril 2007 relatif aux caractéristiques thermiques des bâtiments ;\n"
+        "- Arrêté du 1er juillet 1998 relatif au bruit."
+    )
+    assert _values(reqs, F.REGULATION) == {"Arrêté du 5 mars 2003", "Arrêté du 8 avril 2007"}
+
