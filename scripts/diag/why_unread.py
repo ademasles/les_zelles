@@ -32,7 +32,7 @@ from zelles.domain.spec import Requirement, SpecField
 from zelles.domain.validators import validate
 from zelles.evaluation.harness import SOURCE_NAMES, Expected, matches
 from zelles.extraction.rules import engine as E  # noqa: N812
-from zelles.extraction.rules.base import _BEFORE, _LEAD, _SHUTTER_SUBJECT, Rule
+from zelles.extraction.rules.base import _BEFORE, _SHUTTER_SUBJECT, Rule, lead_in
 from zelles.extraction.rules.catalog import RULES
 from zelles.extraction.scope import focus_on_joinery
 from zelles.pipeline import read_chunks
@@ -77,7 +77,7 @@ def why_dropped(rule: Rule, match: re.Match[str], body: str, headings: str) -> s
         return "rule requires a nearby word"
     if rule.lead_requires is not None and not (
         rule.lead_requires.search(headings)
-        or rule.lead_requires.search(body, max(0, match.start() - _LEAD), match.start())
+        or rule.lead_requires.search(lead_in(body, match.start()))
     ):
         return "lead-in lacks a word"
     if rule.before_excludes is not None and (m := rule.before_excludes.search(before)):

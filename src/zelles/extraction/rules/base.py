@@ -34,8 +34,8 @@ class Rule:
     heading_requires: re.Pattern[str] | None = None
     # the sentence or its two nearest headings must match this (not a lot's title)
     near_requires: re.Pattern[str] | None = None
-    # the section headings or the text just before the match must match this: a list
-    # under a lead-in that names its subject ("Volets roulants comprenant : - tablier …")
+    # the section headings or the list's lead-in must match this: the line ending on a
+    # colon above the match names its subject ("Volets roulants comprenant : - tablier …")
     lead_requires: re.Pattern[str] | None = None
     # a value inside a longer one of its field in the article is that one read again
     inside_once: bool = False
@@ -81,6 +81,17 @@ def tolerant(pattern: re.Pattern[str]) -> re.Pattern[str]:
 
 _BEFORE = 80  # characters looked at by ``before_excludes``
 _LEAD = 600  # characters looked at by ``lead_requires``: a lead-in and the list under it
+_LEAD_IN = re.compile(r"[^\n]*:[ \t]*$", re.MULTILINE)
+
+
+def lead_in(body: str, start: int) -> str:
+    """The line ending on a colon that the list a match is in starts under, within
+    ``_LEAD`` characters above it: "Volets roulants intégrés comprenant :". Empty when
+    there is none: a shutter named in a paragraph above leads in no window's list."""
+    line = body.rfind("\n", 0, start) + 1
+    leads = _LEAD_IN.findall(body, max(0, line - _LEAD), line)
+    return str(leads[-1]) if leads else ""
+
 
 # Fragments and subjects that rules of several families share.
 DB = r"\s*d\s?\(?B\)?(?:\s*\(?A\)?)?"  # "dB", "dB(A)", "d(B)"

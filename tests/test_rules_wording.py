@@ -1937,8 +1937,14 @@ def test_a_shutter_s_listed_parts_are_read_under_a_lead_in_that_names_it() -> No
     assert {"tablier en lames d'aluminium double paroi", "moteur radio avec fin de course"} <= (
         _values(_extract(body, "2.2 Fenêtres aluminium"), F.SHUTTERS)
     )
-    # a window's own list names no shutter
+    # a window's own list names no shutter, even under a paragraph that does
     assert not _values(
         _extract("Fenêtres en aluminium comprenant :\n- commandes à levier\n", "2.2 Fenêtres"),
         F.SHUTTERS,
     )
+    body = (
+        "Les volets seront posés après les fenêtres.\n\n"
+        "Les fenêtres comprendront :\n- commandes à levier\n- lames de ventilation\n"
+    )
+    said = _values(_extract(body, "2.2 Fenêtres"), F.SHUTTERS)
+    assert not said & {"commandes à levier", "lames de ventilation"}
