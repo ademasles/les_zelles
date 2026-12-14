@@ -97,9 +97,9 @@ def ranked_entries(lines: Iterable[str]) -> set[tuple[str, str]]:
     """The ranked entries of a document's articles, as (number, rank).
 
     An article heads a line of its own ("8.3.1 Fenêtres", or "Fenêtres 8.3.1") and ranks
-    its entries 1, 2, 3 … in reading order, two at least. A count before a title ("4.2 2
-    Portes vitrées", or a lone "4.2 1 Porte") ranks nothing, as its article's ranks do
-    not run from 1 to 2, and no rank gives the number of an article the document heads.
+    its entries 1, 2, 3 … in reading order. A count before a title ("4.2 2 Portes
+    vitrées") ranks nothing, as its article's ranks do not run from 1, and no rank gives
+    the number of an article the document heads.
     """
     texts = [clean_text(line) for line in lines]
     headed = {m.group(1) for text in texts if (m := _HEADS_LINE.match(text))}
@@ -111,8 +111,7 @@ def ranked_entries(lines: Iterable[str]) -> set[tuple[str, str]]:
     return {
         (number, str(rank))
         for number, found in ranks.items()
-        if max(found) >= 2
-        and all(r in (1, last + 1) for last, r in zip([0, *found[:-1]], found, strict=True))
+        if all(r in (1, last + 1) for last, r in zip([0, *found[:-1]], found, strict=True))
         for rank in found
         if f"{number}.{rank}" not in headed
     }

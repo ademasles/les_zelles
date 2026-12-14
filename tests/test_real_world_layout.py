@@ -332,7 +332,7 @@ def test_a_ranked_entry_gives_a_size_wherever_its_title_wraps() -> None:
         _line("Ferme-porte à bras compas.", 220),
         # a line with no size is a part of the article: a sheet's gauge is no size
         _line("6.4.1 3 Bavette en aluminium plié 20/10", 250),
-        # one entry alone is counted, not ranked
+        # an article may price one entry alone
         _line("6.5 Portes de service", 280),
         _line("6.5 1 Porte pleine à âme pleine - 93 x 215 cm", 300),
     ]
@@ -342,6 +342,7 @@ def test_a_ranked_entry_gives_a_size_wherever_its_title_wraps() -> None:
         "6.4.1.1 Bloc-porte vitré à 2 vantaux égaux - 160 x 220 cm",
         "6.4.1.2 Ensemble menuisé porte et châssis fixe latéral - 280 x 230 cm",
         "6.5 Portes de service",
+        "6.5.1 Porte pleine à âme pleine - 93 x 215 cm",
     ], headings
 
 
