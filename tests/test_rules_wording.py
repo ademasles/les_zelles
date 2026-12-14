@@ -686,6 +686,12 @@ def test_a_finish_said_in_full_elsewhere_is_said_once() -> None:
     assert not {"label Qualicoat", "thermolaqué"} & finish
 
 
+def test_a_management_system_is_a_certification_and_a_german_iso_code_is_whole() -> None:
+    reqs = _extract("Le fabricant sera certifié ISO 14001. Calcul selon DIN ISO 10077-2.")
+    assert "ISO 14001" in _values(reqs, F.CERTIFICATIONS)
+    assert _values(reqs, F.STANDARDS) == {"DIN ISO 10077-2"}
+
+
 def test_a_certification_said_in_full_elsewhere_is_said_once() -> None:
     text = (
         "# 2 Menuiseries extérieures\n\n## 2.1 Généralités\n\n"

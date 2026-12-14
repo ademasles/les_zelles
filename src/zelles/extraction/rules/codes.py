@@ -154,7 +154,10 @@ RULES: list[Rule] = [
         F.STANDARDS,
         re.compile(
             r"\b(?<!NF )(?<!FD )(?<!XP )(?<!PR )D\.?\s?T\.?\s?U\.?\s*(?:N°\s*)?\d+(?:\.\d+)?(?:-\d{1,2}\b)?"
-            r"(?:\s*/\s*\d+(?:\.\d+)?)*(?:\s+P\s?\d(?:-\d)?\b)?|\bEurocode\s?\d\b|\b(?<!EN )(?<!NF )ISO\s?\d{3,5}(?:-\d+)*\b",
+            r"(?:\s*/\s*\d+(?:\.\d+)?)*(?:\s+P\s?\d(?:-\d)?\b)?|\bEurocode\s?\d\b"
+            # an ISO standard, in its German notation too; a management system's is a
+            # certification, not a product standard
+            r"|(?:\bDIN\s+)?\b(?<!EN )(?<!NF )ISO\s?(?!(?:9001|14001|45001|50001)\b)\d{3,5}(?:-\d+)*\b",
             _I,
         ),
         0.9,
@@ -326,6 +329,11 @@ RULES: list[Rule] = [
         ),
         0.7,
         normalize=lambda m: m.group(1) or m.group(2),
+    ),
+    Rule(  # a management system's certification named alone: "entreprise certifiée ISO 9001"
+        F.CERTIFICATIONS,
+        re.compile(r"\bISO\s?(?:9001|14001|45001|50001)\b", _I),
+        0.7,
     ),
     Rule(  # fire resistance: "EI 30", "E30", "(EI / 60)" in a fire context
         F.FIRE_RATING,
