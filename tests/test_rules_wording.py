@@ -2003,3 +2003,19 @@ def test_fitting_said_with_mise_en_place_or_a_verb_and_removal_of_what_exists() 
     }
     # what the new frames replace is said elsewhere: no removal without the existing ones
     assert not fitting("Dépose et enlèvement des fenêtres en bois.")
+
+
+def test_fitting_said_after_its_subject_and_not_on_into_the_next_sentence() -> None:
+    def fitting(body: str) -> set[str]:
+        return _values(_extract(body, "2.3 Mise en oeuvre"), F.INSTALLATION)
+
+    assert fitting(
+        "La mise en place, sur appui fourni par le lot maçonnerie, se fera en applique extérieure."
+    ) == {"se fera en applique extérieure"}
+    assert fitting("La mise en place se fera en tunnel.") == {"mise en place se fera en tunnel"}
+    # a PDF dropped the point: the value stops before the next sentence
+    assert "pose en applique sur parois avec doublage" in fitting(
+        "Fenêtres en pose en applique sur parois avec doublage Les joints seront traités."
+    )
+    # a part fixed to the leaf is no fitting of the frame
+    assert not fitting("Le verrou, dont la pose est décrite ci-après, se fera en applique.")

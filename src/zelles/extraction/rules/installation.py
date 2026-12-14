@@ -37,9 +37,11 @@ RULES: list[Rule] = [
     Rule(
         F.INSTALLATION,
         re.compile(
-            # "posées en applique", "la pose se fera en applique", "mise en place en tunnel"
-            r"\b(?:pos(?:e|ée?s?)(?:\s+(?:se\s+fera|sera\s+(?:réalisée|faite)|est\s+prévue))?"
-            r"|mise\s+en\s+place)\s+en\s+(?:applique|tunnel|rénovation)[^.;,\n]{0,40}|\bdépose\s+(?:des?\s+)?(?:menuiseries|châssis|fenêtres|ouvrages)\s+existant(?:e?s)?\b|\bdépose\s+(?:du\s+ou\s+des|des?|du)\s+(?:vantaux|ouvrants?|dormants?)\b|\b(?:menuiseries?|fenêtres?|châssis)\s+(?:PVC\s+|aluminium\s+|bois\s+)?de\s+rénovation\b|\bdépose\s+totale\b[^.;,\n]{0,40}|\bsur\s+dormant\s+existant\b",
+            # "posées en applique", "la pose se fera en applique", "mise en place en tunnel";
+            # not on into the next sentence where a PDF dropped its point ("… intérieur Les")
+            r"\b(?:pos(?:e|ée?s?)|mise\s+en\s+place)"
+            r"(?:\s+(?:se\s+fera|sera\s+(?:réalisée|faite)|est\s+prévue))?"
+            r"\s+en\s+(?:applique|tunnel|rénovation)(?:(?!\s(?-i:[A-ZÀ-Ý][a-zà-ÿ]))[^.;,\n]){0,40}|\bdépose\s+(?:des?\s+)?(?:menuiseries|châssis|fenêtres|ouvrages)\s+existant(?:e?s)?\b|\bdépose\s+(?:du\s+ou\s+des|des?|du)\s+(?:vantaux|ouvrants?|dormants?)\b|\b(?:menuiseries?|fenêtres?|châssis)\s+(?:PVC\s+|aluminium\s+|bois\s+)?de\s+rénovation\b|\bdépose\s+totale\b[^.;,\n]{0,40}|\bsur\s+dormant\s+existant\b",
             _I,
         ),
         0.75,
@@ -196,6 +198,24 @@ RULES: list[Rule] = [
         ),
         excludes=re.compile(
             rf"{_GLASS_SUBJECT.pattern}|toitures?|terrasses?|{_NO_INSTALL_SPEC.pattern}", _I
+        ),
+    ),
+    Rule(  # the fitting said after its subject: "la mise en place, sur appui …, se fera en applique"
+        F.INSTALLATION,
+        re.compile(
+            r"\b(?:se\s+fera|sera\s+(?:réalisée|faite|exécutée))\s+en\s+(?:applique|tunnel|rénovation)"
+            r"(?:(?!\s(?-i:[A-ZÀ-Ý][a-zà-ÿ]))[^.;,\n]){0,40}",
+            _I,
+        ),
+        0.7,
+        before_requires=re.compile(
+            r"\b(?:pose|mise\s+en\s+(?:place|œuvre|oeuvre))\b[^.;:\n]*$", _I
+        ),
+        # right after its subject, the rule above reads it; a part fixed to the leaf is none
+        before_excludes=re.compile(
+            r"\b(?:pos(?:e|ée?s?)|mise\s+en\s+place)\s+$"
+            rf"|(?:{_HARDWARE_SUBJECT.pattern}|verrous?|fermes-?\s?portes?|équipements?)[^.;:\n]*$",
+            _I,
         ),
     ),
 ]
