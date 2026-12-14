@@ -122,9 +122,10 @@ RULES: list[Rule] = [
             _I,
         ),
         0.6,
+        # what it seals: the frame against the structure, or the joinery's own joints
         requires=re.compile(
             r"calfeutr|dormants?|maçonnerie|gros[\s-]+œuvre|\bbaies?\b|\bappuis?\b|tableaux?|"
-            r"linteaux?|support|périph",
+            r"linteaux?|support|périph|menuiser|ch[âa]ssis|fen[êe]tres?|doublages?|isolants?",
             _I,
         ),
         excludes=re.compile(
@@ -268,7 +269,7 @@ RULES: list[Rule] = [
         excludes=_NO_INSTALL_SPEC,
     ),
     Rule(  # a leaf's or a glass's seal named with what it is made of: "joints de frappe en
-        # EPDM", "joint à brosse", "double rangée de joints néoprène", "joints intumescents"
+        # EPDM", "joint à brosse", "joints intumescents"
         F.INSTALLATION,
         re.compile(
             r"(?:\b(?:doubles?|triples?)\s+(?:barrières?|rangées?)\s+de\s+)?(?<![-\w])joints?"
