@@ -11,10 +11,15 @@ from zelles.extraction.rules.base import (
     Rule,
 )
 
-# The head of a list of European numbers, up to a bare number that continues it.
+# The head of a list of European numbers, up to a bare number that continues it: "NF EN
+# 12207, ", "PR-EN 1207/", or a range's first end, "NF EN 1627 à ".
 _EN_LIST_HEAD = re.compile(
-    r"\b((?:NF\s?)?EN)\s?\d{3,5}(?:-\d+)*(?:\s*(?:,|/|et|&)\s*(?:EN\s?)?\d{3,5}(?:-\d+)*)*"
-    r"\s*(?:,|/|et|&)\s*$"
+    r"\b((?:(?:PR|XP|FD)\s*-?\s*|pr)?(?:NF\s?)?EN)\s?\d{3,5}(?:-\d+)*"
+    r"(?:\s*(?:,|/|et|&|\bà\b)\s*(?:EN\s?)?\d{3,5}(?:-\d+)*)*\s*(?:,|/|et|&|\bà\b)\s*$"
+)
+# A unit after a number makes it a quantity, not a code: "jusqu'à 2000 m".
+_UNIT_AFTER = re.compile(
+    r"\s*(?:mm|cm|km|m\b|m2|m²|kg|%|°|dB|Pa\b|N\b|h\b|heures?\b|cycles?\b|ans?\b)"
 )
 
 
@@ -22,10 +27,14 @@ def _continued_code(match: re.Match[str]) -> str:
     """A bare number in a list of standards takes the prefix the list's first code has.
 
     "NF EN 12207, 12208" gives "NF EN 12208", as the annotation guide repeats a
-    list's prefix; "EN 12207, 12208" gives "EN 12208".
+    list's prefix; "EN 12207, 12208" gives "EN 12208" and "PR-EN 1207/1208" gives
+    "PR-EN 1208". A range is keyed by its two ends: "NF EN 1627 à 1630" gives
+    "NF EN 1630".
     """
+    if _UNIT_AFTER.match(match.string, match.end()):
+        return ""
     head = _EN_LIST_HEAD.search(match.string, max(0, match.start() - _BEFORE), match.start())
-    prefix = "NF EN" if head and head.group(1).startswith("NF") else "EN"
+    prefix = re.sub(r"^NF\s?EN$", "NF EN", " ".join(head.group(1).split())) if head else "EN"
     return f"{prefix} {match.group(0)}"
 
 
@@ -42,8 +51,9 @@ _DTU_ALIAS = re.compile(
 )
 # A standards list whose later codes drop the prefix: the head code, then its items.
 _LIST_HEAD = (
-    r"(?P<prefix>\b(?:NF\s*\.?\s*|N\.\s?F\.\s*)[A-Z]\s*\.?\s?|\b(?:NF\s+)?D\.?\s?T\.?\s?U\.?\s*(?:N\s*[°º]\s*)?)"
-    r"(?P<num>\d{2}(?:\s?[.\-]\s?\d{1,3})?)"
+    r"(?P<prefix>\b(?:(?:NF|XP|FD)\s*\.?\s*|N\.\s?F\.\s*)[A-Z]\s*\.?\s?"
+    r"|\b(?:(?:NF|FD|XP)\s+)?D\.?\s?T\.?\s?U\.?\s*(?:N\s*[°º]\s*)?)"
+    r"(?P<num>\d{2}(?:\s?[.\-]\s?\d{1,3}|\s\d{3})?)"
 )
 _LIST_SEP = r"\s*(?:,|/|\bet\b|&)\s*"
 _LIST_ITEM = rf"{_LIST_SEP}(?:\d{{2}}\s?[.\-]\s?\d{{1,3}}|\d{{3}})"
@@ -51,7 +61,8 @@ _LIST_RUN = re.compile(rf"{_LIST_HEAD}((?:{_LIST_ITEM})*){_LIST_SEP}$", re.IGNOR
 
 
 def _list_item(match: re.Match[str]) -> str:
-    """'NF P 85-530/540' -> 'NF P 85-540'; 'D.T.U. n° 39.1, 39.4' -> 'D.T.U. n° 39.4'.
+    """'NF P 85-530/540' -> 'NF P 85-540'; 'D.T.U. n° 39.1, 39.4' -> 'D.T.U. n° 39.4';
+    'XP P 24 400/401' -> 'XP P 24 401'.
 
     The prefix is repeated as the first code writes it. An item that does not fit
     the head's shape gives an empty value, which validation drops.
@@ -64,12 +75,67 @@ def _list_item(match: re.Match[str]) -> str:
     prefix, num, item = run.group("prefix"), run.group("num"), match.group(0).replace(" ", "")
     if re.search(r"D\.?\s?T\.?\s?U", prefix, re.IGNORECASE):
         return f"{prefix}{item}" if re.fullmatch(r"\d{2}\.\d{1,2}", item) else ""
-    head = re.fullmatch(r"(\d{2})\s?([.\-])\s?(\d{3})", num)
+    head = re.fullmatch(r"(\d{2})\s?([.\-]|\s)\s?(\d{3})", num)
     if head is None:
         return ""
     if re.fullmatch(r"\d{3}", item):
         return f"{prefix}{head.group(1)}{head.group(2)}{item}"
     return f"{prefix}{item}" if re.fullmatch(r"\d{2}[.\-]\d{3}", item) else ""
+
+
+# A DTU's later parts listed by the part alone: "NF DTU 36.5 P1-1, P1-2 et P3".
+_DTU_PARTS = re.compile(
+    r"(?P<code>\b(?:(?:NF|FD|XP)\s+)?D\.?\s?T\.?\s?U\.?\s*(?:N\s*[°º]\s*)?\d+(?:\.\d+)*\s+)"
+    rf"P\s?\d(?:-\d)?(?:{_LIST_SEP}P\s?\d(?:-\d)?)*{_LIST_SEP}$"
+)
+# A code's later parts listed by their number alone: "NF EN 13501-1 et 2", "NF P 21-203-1
+# et -2".
+_NUMBERED_PARTS = re.compile(
+    r"(?P<code>\b(?:(?:NF|PR|XP|FD)\s*-?\s*)?(?:EN|ISO)(?:\s+ISO)?\s?\d{3,5}(?:-\d{1,2})*-"
+    r"|\b(?:NF|XP|FD)\s*\.?\s*[A-Z]\s*\.?\s?\d{2}(?:\s?[.\-]\s?|\s)\d{3}(?:-\d{1,2})*-)"
+    rf"\d{{1,2}}(?:{_LIST_SEP}-?\d{{1,2}})*{_LIST_SEP}$"
+)
+# Codes of one AFNOR family listed after the first with their own letter, or by a number
+# written like the first's: "NF P 34601 et P 34602", "NF P 78-201-1, P 78-203", "NF A 57350
+# et 91450".
+_LETTERED = r"[A-Z]\s?\d{2}\s?[.\-]?\s?\d{3}(?:-\d{1,2})*"
+_LETTERED_LIST = re.compile(
+    r"(?P<nf>\b(?:NF\s*\.?\s*|N\.\s?F\.\s*))(?P<letter>[A-Z]\s*\.?\s?)(?P<num>\d{2}\s?[.\-]?\s?\d{3})"
+    rf"(?:-\d{{1,2}})*(?:{_LIST_SEP}(?:{_LETTERED}|\d{{5}}))*{_LIST_SEP}$"
+)
+
+
+def _head_before(head: re.Pattern[str], match: re.Match[str]) -> re.Match[str] | None:
+    """The head of the list a match continues, in the words just before it."""
+    return head.search(match.string, max(0, match.start() - _BEFORE), match.start())
+
+
+def _dtu_part(match: re.Match[str]) -> str:
+    """'NF DTU 36.5 P1-1, P1-2' -> 'NF DTU 36.5 P1-2'."""
+    head = _head_before(_DTU_PARTS, match)
+    return f"{' '.join(head.group('code').split())} {match.group(0)}" if head else ""
+
+
+def _numbered_part(match: re.Match[str]) -> str:
+    """'NF EN 13501-1 et 2' -> 'NF EN 13501-2'."""
+    head = _head_before(_NUMBERED_PARTS, match)
+    return f"{' '.join(head.group('code').split())}{match.group(0).lstrip('-')}" if head else ""
+
+
+def _lettered_item(match: re.Match[str]) -> str:
+    """'NF P 34601 et P 34602' -> 'NF P 34602'; 'NF A 57350 et 91450' -> 'NF A 91450'.
+
+    A number alone continues only a first code written as five figures, like itself.
+    """
+    head = _head_before(_LETTERED_LIST, match)
+    if head is None:
+        return ""
+    item = match.group(0)
+    if not item[:1].isdigit():
+        return f"{head.group('nf')}{item}"
+    if re.fullmatch(r"\d{5}", head.group("num")) is None:
+        return ""
+    return f"{head.group('nf')}{head.group('letter')}{item}"
 
 
 RULES: list[Rule] = [
@@ -110,17 +176,15 @@ RULES: list[Rule] = [
         F.STANDARDS,
         re.compile(r"(?<![\w.\-])\d{4,5}(?:-\d+)*\b"),
         0.8,
-        before_requires=re.compile(
-            r"\bEN\s?\d{3,5}(?:-\d+)*(?:\s*(?:,|/|et|&)\s*(?:EN\s?)?\d{3,5}(?:-\d+)*)*"
-            r"\s*(?:,|/|et|&)\s*$"
-        ),
+        before_requires=_EN_LIST_HEAD,
         normalize=_continued_code,
         in_heading=True,
     ),
     Rule(  # AFNOR without the NF prefix: "XP P 20-650", "FD P 20-201", "D.T.U. P 06.011"
         F.STANDARDS,
         re.compile(
-            r"\b(?:XP|FD|GA|BP|D\.?\s?T\.?\s?U\.?)\s*(?:N°\s*)?[PBASTEX]\s*\.?\s?\d{2}\s?[.\-]\s?\d{3}(?:-\d+)*\b"
+            r"\b(?:XP|FD|GA|BP|D\.?\s?T\.?\s?U\.?)\s*(?:N°\s*)?[PBASTEX]\s*\.?\s?\d{2}(?:\s?[.\-]\s?|\s)\d{3}"
+            r"(?:-\d+)*\b"
         ),
         0.85,
         before_excludes=_DTU_ALIAS,
@@ -147,11 +211,13 @@ RULES: list[Rule] = [
         normalize=lambda m: f"Cahier du CSTB {m.group(1)}",
         in_heading=True,
     ),
-    Rule(  # the prefix is part of the code: "FD DTU 34.2", "XP CEN/TS 1234", "PR NF EN 1279"
+    Rule(  # the prefix is part of the code: "FD DTU 34.2", "XP CEN/TS 1234", "PR NF EN 1279",
+        # "PR-EN 1279", "prEN 1279"
         F.STANDARDS,
         re.compile(
-            r"\b(?:FD|XP|PR)\s+(?:NF\s+)?(?:D\.?\s?T\.?\s?U\.?\s*(?:N°\s*)?\d+(?:\.\d+)?(?:\s+P\s?\d(?:-\d)?\b)?"
-            r"|(?:EN|CEN\s*/\s*TS)(?:\s+ISO)?\s?\d{3,5}(?:-\d+)*\b)"
+            r"\b(?:FD|XP|PR)(?:\s+|\s*-\s*)(?:NF\s+)?(?:D\.?\s?T\.?\s?U\.?\s*(?:N°\s*)?\d+(?:\.\d+)?"
+            r"(?:\s+P\s?\d(?:-\d)?\b)?|(?:EN|CEN\s*/\s*TS)(?:\s+ISO)?\s?\d{3,5}(?:-\d+)*\b)"
+            r"|\bprEN\s?\d{3,5}(?:-\d+)*\b"
         ),
         0.85,
         in_heading=True,
@@ -180,6 +246,35 @@ RULES: list[Rule] = [
         F.STANDARDS,
         re.compile(r"\bN\.?\s?V\.?\s?(?:65|84)\b|\b(?<!R)N\s?84\b"),
         0.8,
+        in_heading=True,
+    ),
+    Rule(  # a DTU's later parts: "NF DTU 36.5 P1-1, P1-2 et P3"
+        F.STANDARDS,
+        re.compile(r"(?<![\w.\-])P\s?\d(?:-\d)?\b(?![.,]\d)"),
+        0.75,
+        before_requires=_DTU_PARTS,
+        normalize=_dtu_part,
+        in_heading=True,
+    ),
+    Rule(  # a code's later parts by number: "NF EN 13501-1 et 2", "NF P 21-203-1 et -2"
+        F.STANDARDS,
+        re.compile(
+            r"(?<![\w.,\-])-?\d{1,2}\b(?![.,]\d|\s*(?:mm|cm|m\b|%|°|dB|h\b|Pa\b|kg))"
+            r"(?!\s+(?!(?:et|ou|de|du|des)\b)[a-zà-ÿ])"  # "et 2 vantaux" counts, it lists no part
+        ),
+        0.75,
+        before_requires=_NUMBERED_PARTS,
+        normalize=_numbered_part,
+        in_heading=True,
+    ),
+    Rule(  # an AFNOR family's later codes: "NF P 34601 et P 34602", "NF A 57350 et 91450"
+        F.STANDARDS,
+        re.compile(
+            rf"(?<![\w.\-])(?:{_LETTERED}|\d{{5}}(?!\s*(?:mm|cm|m\b|kg|%|°|Pa\b|N\b|h\b)))\b"
+        ),
+        0.75,
+        before_requires=_LETTERED_LIST,
+        normalize=_lettered_item,
         in_heading=True,
     ),
     Rule(

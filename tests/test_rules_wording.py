@@ -2124,3 +2124,44 @@ def test_a_blind_article_keeps_one_of_its_box_wordings() -> None:
     )
     boxes = {v for v in _values(reqs, F.SHUTTERS) if v.lower().startswith("coffre")}
     assert len(boxes) == 1, boxes
+
+
+def test_a_standards_list_is_split_into_its_codes_whatever_its_form() -> None:
+    reqs = _extract(
+        "Les ouvrages seront conformes aux normes NF DTU 48.2 P1-1, P1-2 et P3, "
+        "NF EN 4711 à 4714, NF Q 47-118-1 et 2 et NF EN 13777-1 et -3.\n\n"
+        "Essais selon les normes NF R 61234 et R 61235, NF K 53210 et 64320, "
+        "NF W 47-118-1, W 47-119-2.\n\n"
+        "Voir aussi les normes PR-EN 4433/4434 et XP P 47 118/119."
+    )
+    assert _values(reqs, F.STANDARDS) >= {
+        "NF DTU 48.2 P1-1",
+        "NF DTU 48.2 P1-2",
+        "NF DTU 48.2 P3",
+        "NF EN 4711",
+        "NF EN 4714",
+        "NF Q 47-118-1",
+        "NF Q 47-118-2",
+        "NF EN 13777-1",
+        "NF EN 13777-3",
+        "NF R 61234",
+        "NF R 61235",
+        "NF K 53210",
+        "NF K 64320",
+        "NF W 47-118-1",
+        "NF W 47-119-2",
+        "PR-EN 4433",
+        "PR-EN 4434",
+        "XP P 47 118",
+        "XP P 47 119",
+    }
+
+
+def test_a_number_after_a_standard_that_counts_or_measures_is_no_code() -> None:
+    reqs = _extract(
+        "Fenêtres conformes à la norme NF EN 13777-1 et 2 vantaux ouvrant à la française. "
+        "Essais selon la norme NF EN 4711 à 2000 m d'altitude."
+    )
+    values = _values(reqs, F.STANDARDS)
+    assert "NF EN 13777-1" in values
+    assert not {"NF EN 13777-2", "NF EN 2000"} & values, values
