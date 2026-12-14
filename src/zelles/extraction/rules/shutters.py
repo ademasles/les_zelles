@@ -117,7 +117,8 @@ _INLET_WORK = re.compile(
 
 # What a box is finished with, said after its kind: "coffre tunnel thermolaqué".
 _BOX_FINISH = (
-    r"(?:\s+(?:thermo)?laqués?|\s+anodisés?|\s+isolés?|\s+en\s+(?:aluminium|alu|PVC|acier)\b)*"
+    r"(?:\s+(?:thermo)?laqués?|\s+anodisés?|\s+isolés?|\s+extrudés?"
+    r"|\s+en\s+(?:aluminium|alu|PVC|acier)\b)*"
 )
 
 
