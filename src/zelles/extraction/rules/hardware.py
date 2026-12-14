@@ -39,7 +39,7 @@ _QUALIFIER = (
     r"anodisée?s?|chromée?s?|satinée?s?|brossée?s?|zinguée?s?|bichromatée?s?|modulaires?"
 )
 # A comma that goes on describing the same part: what is done to it, its finish, size,
-# force, model or maker ("… réglables, renforcées anti-dégondage", "… à bras compas,
+# force, model or maker ("… en acier, renforcées anti-arrachement", "… à bras compas,
 # finition inox", "…, entraxe 150 mm", "…, modèle au choix de …"). A comma before another
 # part, a place or a clause ends it.
 _SAME_PART = (
@@ -55,10 +55,10 @@ _SAME_ALTERNATIVE = (
     r"mura(?:l|ux)|A2P)\b"
 )
 # "et" before a word that qualifies the part goes on ("réglables et renforcées"), not
-# before a second device ("anti-dégondage et anti-pince-doigts" are two).
+# before a second device ("anti-fausse manœuvre et anti-pince-doigts" are two).
 _HW = (
     rf"(?:(?!\s+(?:avec(?!\s+{_COMPONENT}\b)|ou(?!{_SAME_ALTERNATIVE})"
-    rf"|et(?!{_BOTH_ENDS}|\s+(?!anti)(?:{_QUALIFIER})\b)|pour|suivant|selon|compris)\b)"
+    rf"|et(?!{_BOTH_ENDS}|\s+(?!anti)(?:{_QUALIFIER})\b)|pour|suivant|selon|compris|comprenant)\b)"
     rf"(?:[^.;,\n()]|(?<=\d)[.,](?=\d)|\([^.;,\n()]{{0,30}}\)|{_SAME_PART}))"
 )
 # Parts whose product a tender names: the key keeps the part with it.

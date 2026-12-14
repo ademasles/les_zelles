@@ -602,6 +602,19 @@ def test_how_a_part_moves_is_no_opening_type() -> None:
     ) == {"coulissantes"}
 
 
+def test_a_set_ends_where_its_parts_are_listed() -> None:
+    hardware = _values(
+        _extract(
+            "Garniture de porte en inox brossé comprenant béquilles doubles, cylindre européen "
+            "et bouton moleté."
+        ),
+        F.HARDWARE,
+    )
+    assert "Garniture de porte en inox brossé" in hardware
+    assert "bouton moleté" in hardware
+    assert not any("comprenant" in v for v in hardware)
+
+
 def test_a_part_keeps_its_size_force_count_and_alternatives() -> None:
     def hardware(body: str) -> set[str]:
         return _values(_extract(body), F.HARDWARE)
