@@ -177,7 +177,8 @@ Settled while keying the 12 train tenders. Each one is now a rule.
   as `DnT,A,tr` is one entry.
 - `shutters` holds every shutter, blind and sun protection the lot supplies,
   outside, inside or within the glazing, with its controls (motor, crank,
-  weather station) and named products.
+  weather station) and named products. The end slat belongs to the apron and
+  is not keyed apart.
 - PMR requirements (threshold height, handle height and type, glazing
   markings, operating force) go under `accessibility`, one entry each, and are
   not repeated under `hardware`. A window film (`vitrophanie`) is a glazing
@@ -216,9 +217,13 @@ Settled while keying the 12 train tenders. Each one is now a rule.
   general chapters, only codes cited for the joinery. A list that shares a
   prefix is split, repeating the prefix as the first code writes it:
   `NF P 85-530/540` gives `NF P 85-530` and `NF P 85-540`, and
-  `D.T.U. n° 39.1, 39.4` gives `D.T.U. n° 39.1` and `D.T.U. n° 39.4`.
+  `D.T.U. n° 39.1, 39.4` gives `D.T.U. n° 39.1` and `D.T.U. n° 39.4`. A range
+  is keyed by its two ends: `NF P 85-401 à 409` gives `NF P 85-401` and
+  `NF P 85-409`.
 - **One value, two notations.** A standard or a build-up written twice in
-  two notations is one entry. A code with several revision years is one entry
+  two notations is one entry. A standard is keyed in its first notation, and
+  the other one in brackets is left out: `DTU 39 (NF P 78-201)` gives
+  `DTU 39`. A code with several revision years is one entry
   as written. Alternative classes ("B-s2,d0 ou M1") are one `fire_rating` entry
   as written.
 - **Tables.** Each distinct value in a table is its own entry (`33.2`, `44.2`,
@@ -347,7 +352,8 @@ the recap test set (five train tenders) and for any tender whose recap is checke
   text, solar factors, thermal breaks, AEV order, a class beside its figure,
   colours left to the architect, the fire regulation's technical
   instructions, a plain light transmission, window films, the colour choices
-  of what the lot supplies, sealing and fixings.
+  of what the lot supplies, sealing and fixings, a shutter's end slat, ranges
+  of codes and a code in two notations.
 - **2026-12-12:** questions for the question agent (`questions.json`).
 - **2026-12-11:** item keys (`items.json`) for the recap test set.
 - **2026-12-11:** the source note says who reads the public tenders: a cloud
