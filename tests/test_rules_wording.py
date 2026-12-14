@@ -321,6 +321,21 @@ def test_a_leaf_s_or_a_glass_s_seal_named_with_its_material_is_sealing() -> None
     assert not sealing("Le prix comprend les joints EPDM nécessaires.")
 
 
+def test_a_sealant_is_read_by_its_kind_or_how_it_is_laid() -> None:
+    def sealing(body: str) -> set[str]:
+        return _values(_extract(body, "3.2 Pose des menuiseries"), F.INSTALLATION)
+
+    assert sealing("Calfeutrement des dormants au mastic de type polyuréthane.") == {
+        "mastic de type polyuréthane"
+    }
+    assert sealing("Mastic coupe-feu entre dormant et maçonnerie.") == {
+        "Mastic coupe-feu entre dormant et maçonnerie"
+    }
+    assert sealing("Joint à la pompe en périphérie des dormants.") == {
+        "Joint à la pompe en périphérie des dormants"
+    }
+
+
 def test_generic_heads_keep_distinct_values_in_one_article() -> None:
     reqs = _extract(
         "Les baies du rez-de-chaussée recevront des volets battants à lames.\n\n"

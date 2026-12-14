@@ -108,9 +108,15 @@ RULES: list[Rule] = [
             r"|(?<![-\w])joints?\s+(?:de\s+calfeutrement|souples?|d['’]étanchéité))"
             rf"(?=[^.;,\n]{{0,120}}?(?:{_SEALANT}))"
             r"|cordons?\s+de\s+mastic"
-            r"|(?<![-\w])(?:joints?|mastics?)\s+(?:élastomères?|silicones?|acryliques?|"
-            r"polyuréthann?es?|plastiques?|butyles?|préformés?|(?:MS\s?)?polymères?|hybrides?)"
-            r"|(?<![-\w])mastics?\s+(?:de\s+calfeutrement|souples?|d['’]étanchéité))"
+            # the sealant's kind, said as such or as what it is made of: "mastic de type
+            # élastomère", "mastic à base de résine acrylique"
+            r"|(?<![-\w])(?:joints?|mastics?)\s+(?:(?:de\s+)?type\s+|à\s+base\s+(?:de\s+)?"
+            r"(?:résines?\s+)?)?(?:élastomères?|silicones?|acryliques?|polyuréthann?es?|plastiques?|"
+            r"butyles?|préformés?|(?:MS\s?)?polymères?|hybrides?|autovulcanisants?)"
+            r"|(?<![-\w])mastics?\s+(?:de\s+calfeutrement|souples?|d['’]étanchéité|coupe-?\s?feu)"
+            # how it is laid: "cordon souple à la pompe", "ruban adhésif"
+            r"|(?<![-\w])(?:joints?|cordons?)\s+(?:(?:souples?|extrudés?|élastiques?)\s+)?à\s+la\s+pompe"
+            r"|\brubans?\s+(?:adhésifs?|butyles?|d['’]étanchéité|expansifs?))"
             # "Joints d'étanchéité : Les matériaux …" leads in to a sentence
             r"(?!\s*:\s*(?-i:[A-ZÀ-ÖØ-Þ]))[^.;,\n]{0,120}",
             _I,
