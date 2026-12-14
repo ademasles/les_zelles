@@ -94,7 +94,8 @@ _PARTS = "|".join(
         r"sélecteurs?\s+de\s+(?:vantail|vantaux|fermeture)",
         r"supports?\s+d'angle",
         r"ailes?\s+de\s+préhension",
-        r"ferrures?",
+        # fittings in general, named alone, are no part ("les ferrures et accessoires")
+        r"ferrures?(?![ \t]*(?:[,.;:()\n]|$|(?:et|ou|avec|pour|suivant|selon|compris)\b))",
         r"arrêts?\s+de\s+portes?",
         r"verrous?",
         # parts named by their function: an arm, a knob, a guard, a lock-out, a count of points

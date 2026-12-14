@@ -129,11 +129,13 @@ _PART_FIELDS = frozenset({F.HARDWARE, F.SHUTTERS})
 # The handle's position is an accessibility rule, not a hardware spec.
 _HANDLE_POSITION = re.compile(r"\bpositionn[ée]|\bréglementation|\bconformément", _I)
 # A part as the subject of a general statement ("les ferrures seront dissimulées …", "le
-# ferme-porte devra rester accessible") is no part spec; what it is made of still is
-# ("les vis seront en inox").
+# ferme-porte devra rester accessible", "les paumelles auront la force voulue") is no part
+# spec; what it is made of still is ("les vis seront en inox").
 _STATEMENT = re.compile(
     r"\b(?:ne\s+)?(?:(?:seront|sera)(?!\s+(?:en|de\s+type|du\s+type|réalisée?s?\s+en|fabriquée?s?\s+en)\b)"
-    r"|devront|devra|doivent|doit|pourront|pourra|porteront|bénéficieront|comprendront)\b",
+    r"|devront|devra|doivent|doit|pourront|pourra|porteront|bénéficieront|comprendront"
+    r"|auront|aura|permettront|permettra|assureront|assurera|resteront|restera|présenteront"
+    r"|présentera|éviteront|évitera)\b",
     _I,
 )
 # A label that offers a choice the text after it settles: "c) Crémone ou bouton de tirage :".

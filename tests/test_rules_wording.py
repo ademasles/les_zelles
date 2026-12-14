@@ -943,9 +943,13 @@ def test_no_hardware_from_general_statements_or_other_doors() -> None:
         "Les ferrures seront dissimulées dans la feuillure.\n\n"
         "Les ferme-portes devront rester accessibles pour le réglage.\n\n"
         "Les portes des WC recevront une serrure à voyant.\n\n"
-        "A charge du lot électricité : les gâches électriques."
+        "A charge du lot électricité : les gâches électriques.\n\n"
+        "Les paumelles auront une force adaptée au poids des vantaux.\n\n"
+        "Les crémones assureront une fermeture sans jeu."
     )
     assert not _values(reqs, F.HARDWARE), _values(reqs, F.HARDWARE)
+    # fittings in general, named alone, are no part
+    assert not _values(_extract("Fourniture et pose des ferrures et accessoires."), F.HARDWARE)
     kept = _extract("Les poignées seront de type béquille.")
     assert _values(kept, F.HARDWARE) == {"poignées seront de type béquille"}
 
