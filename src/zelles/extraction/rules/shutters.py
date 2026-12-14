@@ -248,18 +248,9 @@ RULES: list[Rule] = [
             r"rigides?|souples?|ajourées?|perforées?|isolées?|thermolaquées?|laquées?|"
             rf"(?:en\s+)?(?:alu\w*|acier|PVC|bois)\b){_SH}{{0,40}}"
             rf"|\bcaissons?\s+(?:de\s+volets?\s+roulants?\s+)?(?:R\s*=|isolés?|PVC|alu\w*|monoblocs?|"
-            r"tunnels?|demi[- ]linteaux?|intégrés?|étanches?|thermiques?"
-            rf"|en\s+(?:tôle|acier|alu\w*|PVC|bois)){_SH}{{0,40}}"
+            rf"tunnels?|demi[- ]linteaux?|intégrés?){_SH}{{0,40}}"
             rf"|\bbo[iî]tiers?\s+supérieurs?{_SH}{{0,30}}"
-            r"|\b(?:gonds?|pentures?|espagnolettes?|lambrequins?)\b"
-            # a blind's guides, fabric, bottom bar and openness, a motor's obstacle stop
-            r"|\bguidages?(?:\s+latéra(?:l|ux))?\s+(?:par|sur)\s+(?:câbles?|filins?|coulisses?"
-            rf"|profilés?|tringles?|rails?)\b{_SH}{{0,40}}"
-            rf"|\btoiles?\b(?!\s+de\s+verre)(?:\s*,\s*(?=de\s+type))?{_SH}{{3,60}}"
-            rf"|\bbarres?\s+(?:de\s+charge|finales?|de\s+lestage)\b{_SH}{{0,40}}"
-            r"|\bcoefficients?\s+d['’]\s*ouverture\s*(?:de\s+|:\s*)?\d+(?:[.,]\d+)?\s*%"
-            r"|\b(?:dispositifs?\s+(?:d['’]\s*arrêt|de\s+détection)\s+sur|détections?\s+d['’]\s*)"
-            r"\s*obstacles?\b",
+            r"|\b(?:gonds?|pentures?|espagnolettes?|lambrequins?)\b",
             _I,
         ),
         0.6,

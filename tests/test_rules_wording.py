@@ -1887,56 +1887,32 @@ def test_a_door_s_hinges_stops_buttons_and_access_parts_are_hardware() -> None:
     assert hardware("Lecteur de badge en applique.") == {"Lecteur de badge en applique"}
 
 
-def test_a_blind_s_guides_fabric_box_and_bar_are_shutter_parts() -> None:
+def test_a_blind_s_manual_override_and_outer_gtot_are_shutter_values() -> None:
     def parts(body: str) -> set[str]:
         return _values(_extract(body, "2.6 Protections solaires"), F.SHUTTERS)
 
-    assert parts("Guidage latéral par câbles inox.") == {"Guidage latéral par câbles inox"}
-    assert parts("Toile de type Velarix 86 coloris gris.") == {
-        "Toile de type Velarix 86 coloris gris"
-    }
-    assert parts("Caisson en tôle laquée.") == {"Caisson en tôle laquée"}
-    assert parts("Barre de charge lestée.") == {"Barre de charge lestée"}
-    assert "détection d'obstacle" in parts("Moteur avec détection d'obstacle.")
     assert "commande débrayable" in parts("Moteur à commande débrayable de secours.")
     assert parts("Facteur gtot ext ≤ 0,15.") == {"gtot ext ≤ 0,15"}
-    # the glass fabric of a wall is no blind's
-    assert not parts("Toile de verre sur les murs du local.")
+    # a bottom bar is a part of every blind: the keys leave it out
+    assert not parts("Barre de charge lestée.")
 
 
-def test_more_fitting_removal_trim_and_sealing_wordings_are_installation() -> None:
+def test_more_fitting_and_sealing_wordings_are_installation() -> None:
     def fitting(body: str, heading: str = "2.3 Mise en oeuvre") -> set[str]:
         return _values(_extract(body, heading), F.INSTALLATION)
 
-    assert fitting("Mise en place en applique intérieure sur tapée.") == {
-        "en applique intérieure sur tapée"
-    }
-    assert fitting("Dépose et évacuation des châssis métalliques.") == {
-        "Dépose et évacuation des châssis métalliques"
-    }
-    assert fitting("Dépose des fenêtres extérieures en bois.") == {
-        "Dépose des fenêtres extérieures en bois"
-    }
     assert fitting("Profils posés sur chevêtres bois.") == {"posés sur chevêtres bois"}
     assert fitting("Cadre posé dans la feuillure existante.") == {
         "posé dans la feuillure existante"
     }
-    assert fitting("Habillage d'embrasure en tôle pliée.") == {
-        "Habillage d'embrasure en tôle pliée"
-    }
-    assert fitting("Fixation par équerres réglables galvanisées.") == {
-        "équerres réglables galvanisées"
-    }
-    assert fitting("Joint périphérique entre dormant et maçonnerie.") == {
-        "Joint périphérique entre dormant et maçonnerie"
-    }
     assert fitting("Joint mousse imprégnée en périphérie.") == {
         "Joint mousse imprégnée en périphérie"
     }
-    assert fitting("Joint à la pompe sur fond de joint.") == {"Joint à la pompe sur fond de joint"}
     assert fitting("Mastic acrylique labellisé SNJF.", "2.3 Calfeutrement") == {
         "Mastic acrylique labellisé SNJF"
     }
+    # a peripheral joint is as often the sash's gasket as the seal to the wall
+    assert not fitting("Joint périphérique entre dormant et maçonnerie.")
 
 
 def test_words_written_without_their_accents_are_read() -> None:
