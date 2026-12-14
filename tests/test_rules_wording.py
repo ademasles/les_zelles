@@ -2057,3 +2057,22 @@ def test_fitting_said_after_its_subject_and_not_on_into_the_next_sentence() -> N
     )
     # a part fixed to the leaf is no fitting of the frame
     assert not fitting("Le verrou, dont la pose est décrite ci-après, se fera en applique.")
+
+
+def test_a_blind_motor_s_sensors_are_the_blind_s_and_a_plus_sign_parts_two_parts() -> None:
+    # a blind's motor article: what its motor detects is the blind's, not a door's
+    blind = _extract(
+        "Ce moteur aura un arrêt automatique en fin de course et une détection d'obstacle.",
+        "3.6 Volets roulants électriques",
+    )
+    assert not _values(blind, F.HARDWARE)
+    door = _extract(
+        "2 radars hyperfréquences + sélecteur mural à clé. Détecteurs de mouvement et"
+        " présence en partie haute.",
+        "3.2 Porte coulissante automatique",
+    )
+    assert _values(door, F.HARDWARE) == {
+        "2 radars hyperfréquences",
+        "sélecteur mural à clé",
+        "Détecteurs de mouvement et présence",
+    }

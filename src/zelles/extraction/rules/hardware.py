@@ -45,6 +45,17 @@ _ABSENT = re.compile(
 # compound ("demi-cylindre").
 _START = r"(?<!\w)(?<!\w-)"
 
+# One character of an automatic door part's description: a "+" starts the next part
+# ("2 radars + sélecteur mural").
+_AUTO_HW = rf"(?:(?!\s*\+){_HW})"
+# The article of a shutter, a blind or a smoke vent: the motor and sensors it describes
+# are its own, even in a sentence that does not name it ("Ce moteur devra …").
+_FITTED_ARTICLE = re.compile(
+    r"\b(?:volets?|stores?|BSO|brises?[- ]soleils?|persiennes?|occultations?|bannes?|"
+    r"désenfumage|exutoires?)\b[^>]*$",
+    _I,
+)
+
 # Parts named in a fitting list, each with what tells it apart.
 _PARTS = "|".join(
     [
@@ -206,7 +217,9 @@ RULES: list[Rule] = [
             r"verrouillages?\s+(?:électriques?|électromécaniques?|électromagnétiques?|motorisée?s?)|"
             r"dispositifs?\s+(?:à\s+)?énergie\s+mécanique\s+intrinsèque|déclencheurs?\s+manuels?|"
             r"boîtiers?\s+(?:BBG|bris\s+de\s+glace)|barrières?\s+immatérielles?|"
-            rf"cellules?\s+photo-?électriques?)\b{_HW}{{0,40}}",
+            rf"cellules?\s+photo-?électriques?)\b{_AUTO_HW}{{0,40}}"
+            # what the detectors watch for: "détecteurs de mouvement et présence"
+            r"(?:\s+et\s+(?:de\s+)?(?:présence|sécurités?\s+de\s+présence)\b)?",
             _I,
         ),
         0.6,
@@ -221,6 +234,7 @@ RULES: list[Rule] = [
             r"persiennes?|\bbannes?\b|désenfumage|exutoires?|incendie|fumées?",
             _I,
         ),
+        heading_excludes=_FITTED_ARTICLE,
         before_excludes=_ABSENT,
     ),
 ]
