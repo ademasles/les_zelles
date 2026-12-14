@@ -15,7 +15,7 @@ regulations bind the whole tender and stay with the general clauses.
 from __future__ import annotations
 
 import re
-from collections.abc import Collection, Iterator, Sequence
+from collections.abc import Collection, Iterable, Iterator, Sequence
 from enum import StrEnum
 from typing import Literal
 
@@ -629,14 +629,18 @@ def _inherit(
     shutters_apart: bool = False,
     offer: bool = False,
 ) -> None:
-    """Give an item the general clauses that bind it; with ``offer``, as held values."""
+    """Give an item the general clauses that bind it; with ``offer``, as held values.
+
+    A class or material the item does not state comes from the nearest heading that
+    states it: a chapter's "aluminium" is not joined by the lot's "PVC". When the item
+    states no frame material, the nearest of its headings that names one stands for it.
+    """
     ud_stated = any(r.field == F.UW and _UD.search(r.value) for r in general)
-    own_material = {
-        m.group(1).lower()[:3]
-        for r in item.own(F.FRAME_MATERIAL)
-        if (m := _MATERIAL.search(r.value))
-    }
+    material = _materials(r.value for r in item.own(F.FRAME_MATERIAL))
+    if not material and item.kind is not ItemKind.SHUTTER:  # a shutter's heading names its slats
+        material = _heading_material(path)
     own = item.own_fields()
+    bound: list[tuple[Requirement, int]] = []
     for req in general:
         field = req.field
         # A parent item's description adds to its children's ("Brise-soleil orientable"
@@ -652,8 +656,35 @@ def _inherit(
         chapter = _chapter(place.path(req), req.scope, above_items)
         if path and chapter and path[: len(chapter)] != chapter:
             continue  # a general clause of another chapter or lot
-        material = _MATERIAL.search(req.scope or "")
-        if material and own_material and material.group(1).lower()[:3] not in own_material:
+        if not _same_material(_materials([req.scope or ""]), material):
             continue  # "Menuiseries bois" clauses do not bind an aluminium door
-        into = item.held if offer else item.values
-        into.setdefault(field, []).append(ItemValue(requirement=req, inherited=True))
+        if field == F.FRAME_MATERIAL and not _same_material(_materials([req.value]), material):
+            continue  # the lot's "PVC" is not the frame of "3.2 Fenêtres aluminium"
+        bound.append((req, len(chapter)))
+    nearest: dict[SpecField, int] = {}
+    for req, depth in bound:
+        if req.field in _CLASSES:
+            nearest[req.field] = max(nearest.get(req.field, depth), depth)
+    into = item.held if offer else item.values
+    for req, depth in bound:
+        if req.field in _CLASSES and depth < nearest[req.field]:
+            continue  # a nearer heading states this class or material
+        into.setdefault(req.field, []).append(ItemValue(requirement=req, inherited=True))
+
+
+def _materials(texts: Iterable[str]) -> set[str]:
+    """The frame materials some texts name, by their first three letters: {"alu", "pvc"}."""
+    return {m.group(1).lower()[:3] for text in texts for m in _MATERIAL.finditer(text)}
+
+
+def _same_material(named: set[str], material: set[str]) -> bool:
+    """Whether a text naming these materials can describe an item of this material."""
+    return not named or not material or "mix" in named | material or bool(named & material)
+
+
+def _heading_material(path: list[str]) -> set[str]:
+    """The materials named by the nearest heading of an item's path that names any."""
+    for heading in reversed(path):
+        if found := _materials([heading]):
+            return found
+    return set()

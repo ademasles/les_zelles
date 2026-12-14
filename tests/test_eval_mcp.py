@@ -337,6 +337,26 @@ def test_a_value_on_the_wrong_item_is_a_miss_and_an_extra() -> None:
     assert (counts.values_expected, counts.values_shown, counts.values_found) == (3, 3, 2)
     assert counts.coverage == counts.pasteable == pytest.approx(2 / 3)
     assert counts.missed == counts.extra == {"other_item": 1}
+    assert counts.shown_by_field == {"frame_material": 1, "hardware": 2}
+    assert counts.found_by_field == {"frame_material": 1, "hardware": 1}
+    assert counts.expected_by_field == {"frame_material": 1, "hardware": 2}
+
+
+def test_an_item_scores_the_lines_its_recap_column_shows() -> None:
+    keys = [
+        ItemKey(
+            heading="2.1 Fenêtres",
+            values=[Expected(field=SpecField.GLAZING_TYPE, value="double vitrage")],
+        )
+    ]
+    longer = _val(SpecField.GLAZING_TYPE, "double vitrage à remplissage argon")
+    windows = _item(
+        "2.1 Fenêtres", ItemKind.WINDOW, [_val(SpecField.GLAZING_TYPE, "remplissage argon"), longer]
+    )
+    counts = score_items(ItemBook(items=[windows]), keys)
+    # the recap leaves out the line the longer one says, and so does the score
+    assert (counts.values_shown, counts.values_found) == (1, 1)
+    assert counts.pasteable == 1.0
 
 
 def test_item_misses_and_extras_are_sorted_by_cause() -> None:

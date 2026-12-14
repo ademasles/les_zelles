@@ -14,7 +14,7 @@ from __future__ import annotations
 import io
 import re
 import tomllib
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Literal
 
@@ -245,18 +245,31 @@ def _says(line: str, key: str) -> bool:
     return re.search(rf"(?<!\S){re.escape(key)}(?!\S)", line) is not None
 
 
-def _distinct(values: list[RecapValue]) -> list[RecapValue]:
+def distinct[T](
+    values: Iterable[T], text: Callable[[T], str], inherited: Callable[[T], bool]
+) -> list[T]:
     """One line per value, the item's own statement first.
 
-    A value already said by a longer one in the same cell is left out:
-    "remplissage argon" beside "double vitrage 4/16/4 à remplissage argon".
+    A value that a longer line of the same cell already says is left out, even the
+    item's own: "remplissage argon" beside "double vitrage 4/16/4 à remplissage argon",
+    an item's "pose en tunnel" beside its parent's "pose en tunnel sur précadre".
+    The item scores count the same lines (``zelles.evaluation.items``).
     """
-    out: list[tuple[str, RecapValue]] = []
-    for value in sorted(values, key=lambda v: (v.inherited, -len(v.value))):
-        key = comparable(value.value)
-        if not any(_says(kept, key) for kept, _ in out):
-            out.append((key, value))
-    return [value for _, value in out]
+    ordered = sorted(values, key=lambda v: (inherited(v), -len(text(v))))
+    keys = [comparable(text(v)) for v in ordered]
+    return [
+        value
+        for i, (key, value) in enumerate(zip(keys, ordered, strict=True))
+        if not any(
+            _says(other, key) and (len(other) > len(key) or j < i)
+            for j, other in enumerate(keys)
+            if j != i
+        )
+    ]
+
+
+def _distinct(values: list[RecapValue]) -> list[RecapValue]:
+    return distinct(values, lambda v: v.value, lambda v: v.inherited)
 
 
 def _item_values(item: JoineryItem) -> dict[SpecField, list[RecapValue]]:
