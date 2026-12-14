@@ -407,10 +407,11 @@ RULES: list[Rule] = [
             _I,
         ),
         0.75,
-        # the finish of a shutter's guides or of a handle is not the joinery's finish
+        # the finish of a shutter's guides or of a handle is not the joinery's finish, and a
+        # warranty on the coating names it in passing
         excludes=re.compile(
             r"coulisses?|volets?|\blames?\b|tabliers?|coffres?|bavettes?|poignées?|quincaillerie|"
-            r"paumelles?|fiches?|garnitures?",
+            r"paumelles?|fiches?|garnitures?|\bgaranti",
             _I,
         ),
         # a step done before or after the coating names it in passing
