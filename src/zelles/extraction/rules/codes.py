@@ -38,8 +38,9 @@ def _continued_code(match: re.Match[str]) -> str:
     return f"{prefix} {match.group(0)}"
 
 
-# A text's number: "n° 2006-555", "N°2006-555", "no 2006-555".
-_TEXT_NUMBER = re.compile(r"\bn\s?[°o]\s*(\d[\d-]*\d)\b", _I)
+# A text's number: "n° 2006-555", "N°2006-555", "no 2006-555", "n° 69 596" (a space or a
+# point may split its groups).
+_TEXT_NUMBER = re.compile(r"\bn\s?[°o]\s*(\d+(?:[ .-]\d+)*)\b", _I)
 
 
 def _date_text(match: re.Match[str]) -> str:

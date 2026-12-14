@@ -2948,3 +2948,9 @@ def test_another_lot_s_list_of_parts_is_not_this_lot_s() -> None:
         heading="5.3 Quincaillerie",
     )
     assert _values(reqs, F.HARDWARE) == {"cylindres provisoires"}
+
+
+def test_a_text_s_number_split_by_a_space_is_whole() -> None:
+    reqs = _extract("Décret n° 72 418 du 12 mai 1972 relatif aux portes.")
+    assert _values(reqs, F.REGULATION) == {"Décret n° 72 418 du 12 mai 1972"}
+
