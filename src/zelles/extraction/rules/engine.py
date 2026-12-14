@@ -500,12 +500,14 @@ def extract_with_rules(chunks: list[Chunk]) -> list[Requirement]:
                     rule=rule.name,
                 )
                 key = req.dedupe_key()
+                if rule.said is not None:  # its wordings that say the same are one
+                    key = (key[0], comparable(rule.said(value)), key[2])
                 start, end = match.span()
                 once = rule.field in _NESTED_ONCE or rule.inside_once
                 if once and _inside(spans, rule.field, start, end):
                     continue  # "compribande" inside "calfeutrement par compribande"
-                if rule.field in _ONE_PER_ARTICLE:
-                    slot = (rule.field, f"{chunk.id}:{rule.slot or _slot_word(value)}")
+                if rule.field in _ONE_PER_ARTICLE and rule.said is None:
+                    slot = (rule.field, f"{chunk.id}:{_slot_word(value)}")
                     kept = per_slot[slot] = [k for k in per_slot.get(slot, []) if k in found]
                     if not _take_slot(kept, key, req, found, headed, in_heading=in_heading):
                         continue
@@ -515,7 +517,7 @@ def extract_with_rules(chunks: list[Chunk]) -> list[Requirement]:
                 quoted = [first.citation.quote if first.citation else "", *first.also_quoted]
                 if sentence not in quoted:  # "- Portes : A*3 E*7B V*A3" said again
                     first.also_quoted.append(sentence)
-    return _drop_repeated_standards(_drop_bare_parts(list(found.values())))
+    return _drop_repeated_standards(_drop_bare_parts(_drop_said_by_others(list(found.values()))))
 
 
 # a kept value: its field, where it was read, its key, and whether a longer value drops it
@@ -603,6 +605,34 @@ def _informative(req: Requirement) -> tuple[bool, int]:
     """How much a value says: an installation value naming a material or size first, then length."""
     specific = req.field == F.INSTALLATION and bool(_INSTALL_DETAIL.search(req.value))
     return specific, len(req.value)
+
+
+# The rules that tell what a value says in one wording, by the name their values carry.
+_SAYING = {rule.name: rule.said for rule in RULES if rule.said is not None}
+
+
+def _drop_said_by_others(reqs: list[Requirement]) -> list[Requirement]:
+    """Drop a value that another value of its field and scope says in full, where their
+    rule tells what a value says: "coloris au choix de l'architecte" beside "Teinte RAL au
+    choix de l'architecte", which says it with its RAL range."""
+    said = {
+        id(req): comparable(saying(req.value))
+        for req in reqs
+        if (saying := _SAYING.get(req.rule or "")) is not None
+    }
+    return [
+        req
+        for req in reqs
+        if id(req) not in said
+        or not any(
+            id(other) in said
+            and other.field == req.field
+            and other.scope == req.scope
+            and said[id(other)] != said[id(req)]
+            and re.search(rf"(?<!\S){re.escape(said[id(req)])}(?!\S)", said[id(other)])
+            for other in reqs
+        )
+    ]
 
 
 def _drop_bare_parts(reqs: list[Requirement]) -> list[Requirement]:

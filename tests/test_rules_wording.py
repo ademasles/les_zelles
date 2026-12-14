@@ -1386,6 +1386,27 @@ def test_a_colour_left_to_the_architect_is_a_colour(text: str, colour: str) -> N
     assert not {v for v in _values(_extract(text), F.COLOR) if "choix" in v} - {colour}
 
 
+def test_a_colour_choice_said_again_keeps_its_first_words() -> None:
+    def colour(body: str) -> set[str]:
+        return _values(_extract(body), F.COLOR)
+
+    # said again in other words, the first wording stays; a fuller one wins over a vaguer one
+    assert colour(
+        "Teinte RAL au choix de l'architecte. Panneaux pleins en teintes RAL au choix de "
+        "l'architecte."
+    ) == {"Teinte RAL au choix de l'architecte"}
+    assert colour(
+        "Coloris au choix de l'architecte. Profilés de teinte RAL au choix de l'architecte."
+    ) == {"teinte RAL au choix de l'architecte"}
+    # the range it is chosen in
+    assert colour("Teinte RAL au choix de l'architecte dans toute la gamme du fabricant.") == {
+        "Teinte RAL au choix de l'architecte dans toute la gamme du fabricant"
+    }
+    assert colour("Couleur au choix du maître d'œuvre dans le nuancier RAL.") == {
+        "Couleur au choix du maître d'œuvre dans le nuancier RAL"
+    }
+
+
 def test_a_colour_left_to_the_architect_is_not_a_part_colour() -> None:
     assert not _values(_extract("Teinte des poignées au choix de l'architecte."), F.COLOR)
 

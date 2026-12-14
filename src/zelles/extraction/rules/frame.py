@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 
+from zelles.domain.colours import colour_said
 from zelles.extraction.rules.base import (
     _FABRIC_MAKERS,
     _GLASS_SUBJECT,
@@ -102,7 +103,7 @@ def _ral(match: re.Match[str]) -> str:
 _CHOOSER = (
     r"de\s+l['’]\s*architecte(?:[\s-]+conseil)?|du\s+ma[îi]tre\s+d['’]\s*(?:(?:œ|oe)uvre|ouvrage)"
 )
-_RANGE = r"(?:\s+dans\s+la\s+gamme\s+[^.;,\n]{3,60})?"
+_RANGE = r"(?:\s+dans\s+(?:toute\s+)?(?:la\s+gamme|le\s+nuancier)\s+[^.;,\n]{3,60})?"
 
 
 def _finish(match: re.Match[str]) -> str:
@@ -188,7 +189,7 @@ RULES: list[Rule] = [
         ),
         0.7,
         excludes=_NOT_THE_FRAME,
-        slot="choix",  # two wordings of the choice in an article are one requirement
+        said=colour_said,  # its wordings that say the same in an article are one
     ),
     Rule(
         F.FRAME_MATERIAL,
@@ -551,7 +552,7 @@ RULES: list[Rule] = [
         0.6,
         excludes=_NOT_THE_FRAME_NOR_FILM,
         heading_excludes=_FILM_ARTICLE,
-        slot="choix",
+        said=colour_said,
     ),
     Rule(  # a RAL code listed by its number after another: "RAL 8004 ou 8003", "RAL 9010/7016"
         F.COLOR,

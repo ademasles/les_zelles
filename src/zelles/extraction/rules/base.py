@@ -40,9 +40,11 @@ class Rule:
     lead_requires: re.Pattern[str] | None = None
     # a value inside a longer one of its field in the article is that one read again
     inside_once: bool = False
-    # the word its values hold their place in the article by, when not their first word:
-    # "Teinte RAL au choix de l'architecte" and "coloris au choix de l'architecte" are one
-    slot: str = ""
+    # what a value says in one wording, when a text words it several ways: the wordings
+    # that say the same in one scope are one requirement, in the first one's words, and
+    # hold no place among the field's other values in the article ("Teinte RAL au choix de
+    # l'architecte", then "teintes RAL au choix de l'architecte")
+    said: Callable[[str], str] | None = None
     name: str = ""  # "<field>.<n>", given by ``_named``; carried by every value it finds
 
 
