@@ -307,14 +307,19 @@ RULES: list[Rule] = [
         0.6,
         near_requires=_SHUTTER_NEAR,
     ),
-    Rule(  # a blind's fabric by its maker, which prices it: "toile Dickson Velarix 86"
+    Rule(  # a blind's fabric by its maker, which prices it: "toile Dickson Velarix 86",
+        # "type Lumera 7 de Mermet"; up to "de chez" or "modèle", which other rules read
+        # apart, and once, when a longer shutter value already says it
         F.SHUTTERS,
         re.compile(
-            r"\b(?:toiles?\s+(?:de\s+)?(?:type\s+)?)?(?:Soltis|Serge\s+Ferrari|Dickson|Sattler"
-            rf"|Mermet|Copaco|Verosol)\b{_SH}{{0,40}}",
+            r"\b(?:toiles?\s+(?:de\s+)?(?:(?:type|marque)\s+)?"
+            r"|(?:toiles?\s+(?:de\s+)?)?type\s+[^\s.;,:()]+(?:\s+[^\s.;,:()]+){0,2}?\s+de\s+)?"
+            r"(?:Soltis|(?:Serge\s+)?Ferrari|Dickson|Sattler|Mermet|Copaco|Verosol)\b"
+            rf"(?:(?!\s+(?:de\s+chez|modèle)\b){_SH}){{0,40}}",
             _I,
         ),
         0.6,
-        near_requires=_SHUTTER_NEAR,
+        near_requires=re.compile(rf"{_SHUTTER_NEAR.pattern}|\btoiles?\b", _I),
+        inside_once=True,
     ),
 ]

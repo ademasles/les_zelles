@@ -1976,6 +1976,20 @@ def test_a_blind_s_fabric_is_read_by_its_maker() -> None:
     ) >= {"Toile Dickson Velarix 86"}
 
 
+def test_a_fabric_is_read_beside_the_word_toile_or_with_its_range_before_its_maker() -> None:
+    def shutters(body: str, heading: str = "2.6 Équipements") -> set[str]:
+        return _values(_extract(body, heading), F.SHUTTERS)
+
+    assert shutters("Toiles de type Soltis 92, coloris blanc.") == {"Toiles de type Soltis 92"}
+    assert "Type Lumera 7 de Mermet" in shutters(
+        "Type Lumera 7 de Mermet, coloris sable.", "2.6 Stores"
+    )
+    assert not shutters("Fournisseur Dickson pour les rideaux de scène.")
+    # the blind, its maker and its model are read apart: the fabric is not read again
+    said = shutters("Store occultant de type Velarix 86 de chez Ferrari.", "2.6 Stores")
+    assert said == {"Store occultant de type Velarix 86", "Ferrari"}
+
+
 def test_fitting_said_with_mise_en_place_or_a_verb_and_removal_of_what_exists() -> None:
     def fitting(body: str) -> set[str]:
         return _values(_extract(body, "2.3 Mise en oeuvre"), F.INSTALLATION)
