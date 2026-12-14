@@ -2898,3 +2898,19 @@ def test_a_listed_text_on_the_building_s_thermal_performance_is_kept() -> None:
     )
     assert _values(reqs, F.REGULATION) == {"Arrêté du 5 mars 2003", "Arrêté du 8 avril 2007"}
 
+
+def test_where_the_frame_sits_said_after_its_fitting() -> None:
+    def install(body: str) -> set[str]:
+        return _values(_extract(body, heading="4.1 Mise en oeuvre"), F.INSTALLATION)
+
+    assert install("Pose : au nu extérieur.") == {"Pose : au nu extérieur"}
+    assert install("Ensembles posés en tableau, suivant détails.") == {"posés en tableau"}
+    assert install("Le titulaire posera les fenêtres en appliques extérieures.") == {
+        "posera les fenêtres en appliques extérieures"
+    }
+    assert install("Dormants posés et fixés en feuillure.") == {"posés et fixés en feuillure"}
+    # a sealant ends where a colon leads in to a reference
+    assert install("Joint mastic silicone sur fond de joint : se reporter au détail 3.") == {
+        "mastic silicone sur fond de joint"
+    }
+

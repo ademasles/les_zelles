@@ -109,8 +109,9 @@ RULES: list[Rule] = [
             r"|(?<![-\w])(?:joints?|cordons?)\s+(?:(?:souples?|extrudés?|élastiques?)\s+)?à\s+la\s+pompe"
             r"|\brubans?\s+(?:adhésifs?|butyles?|d['’]étanchéité|expansifs?))"
             # "Joints d'étanchéité : Les matériaux …" leads in to a sentence; a comma goes on
-            # to the sealant's class or its backing ("mastic silicone, classe 25E, sur fond …")
-            r"(?!\s*:\s*(?-i:[A-ZÀ-ÖØ-Þ]))(?:[^.;,\n]|(?<=\d)[.,](?=\d)|,\s*(?=(?:de\s+)?(?:classes?|catégorie|1(?:ère|re)"
+            # to the sealant's class or its backing ("mastic silicone, classe 25E, sur fond …"); a
+            # colon that leads in to a reference ends it
+            r"(?!\s*:\s*(?-i:[A-ZÀ-ÖØ-Þ]))(?:[^.;,:\n]|:(?!\s*(?:voir|se\s+reporter|cf\b|D\.?\s?T\.?\s?U|NF\b|normes?|conformes?))|(?<=\d)[.,](?=\d)|,\s*(?=(?:de\s+)?(?:classes?|catégorie|1(?:ère|re)"
             r"\s+catégorie|labels?|label(?:lisé|isé)s?|SNJF|sur\s+fond|type)\b)){0,120}",
             _I,
         ),
@@ -259,5 +260,28 @@ RULES: list[Rule] = [
         ),
         0.65,
         excludes=_NO_INSTALL_SPEC,
+    ),
+    Rule(  # where the frame sits, said after its fitting: "pose : au nu intérieur", "posés en
+        # tableau", "fixés en feuillure", "en appliques intérieures"
+        F.INSTALLATION,
+        re.compile(
+            r"\b(?:pos(?:e|ée?s?)|fix(?:ation|ée?s?)|mise\s+en\s+place)(?:\s+et\s+fixée?s?)?"
+            r"(?:\s*:\s*|\s+)(?:au\s+nu\s+(?:intérieur|extérieur)(?:\s+(?:du|de\s+la|des)\s+"
+            r"(?:murs?|façades?|maçonneries?|voiles?|linteaux?|parements?|doublages?|isolants?)\b"
+            r"(?:\s+(?:intérieure?s?|extérieure?s?))?)?"
+            r"|en\s+(?:tableaux?|feuillures?|appliques?(?:\s+(?:intérieures?|extérieures?))?))"
+            # "posera les châssis en appliques intérieures"
+            r"|\bpos(?:er|era|eront)\s+(?:les|des)\s+(?:châssis|menuiseries|fenêtres|portes|baies)"
+            r"\s+en\s+(?:tableaux?|feuillures?|appliques?(?:\s+(?:intérieures?|extérieures?))?)\b",
+            _I,
+        ),
+        0.6,
+        inside_once=True,
+        # a glass set in its rebate, or a blind fitted on the joinery, is no frame's fitting
+        excludes=re.compile(rf"{_SHUTTER_SUBJECT.pattern}|{_GLASS_SUBJECT.pattern}|parcloses?", _I),
+        before_excludes=re.compile(
+            rf"(?:{_HARDWARE_SUBJECT.pattern}|verrous?|fermes-?\s?portes?|équipements?)[^.;:\n]*$",
+            _I,
+        ),
     ),
 ]
