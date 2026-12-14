@@ -106,6 +106,10 @@ _CHOOSER = (
 _RANGE = r"(?:\s+dans\s+(?:toute\s+)?(?:la\s+gamme|le\s+nuancier)\s+[^.;,\n]{3,60})?"
 
 
+# The class a finish label gives: "Qualicoat classe 2", "Qualicoat Seaside".
+_LABEL_CLASS = r"(?:\s+(?:seaside|classe\s+\d))*"
+
+
 def _finish(match: re.Match[str]) -> str:
     """One spelling per finish: 'teintées dans la masse' -> 'teinté dans la masse'."""
     text = " ".join(match.group(0).split())
@@ -397,7 +401,9 @@ RULES: list[Rule] = [
     Rule(
         F.FINISH,
         re.compile(
-            r"\bteint[ée]e?s?\s+dans\s+la\s+masse\b|\b(?:thermolaqu\w*|laquage|anodisation|plaxage|lasure)\b(?:[^.;,\n]{0,40}?(?:Qualicoat|Qualimarine|Qualanod))?|\b(?:label\s+)?(?:Qualicoat|Qualimarine|Qualanod)\b",
+            r"\bteint[ée]e?s?\s+dans\s+la\s+masse\b|\b(?:thermolaqu\w*(?:\s+(?:d['’]\s*usine|en\s+usine))?"
+            r"|laquage|anodisation|plaxage|lasure)\b(?:[^.;,\n]{0,40}?(?:Qualicoat|Qualimarine|Qualanod)"
+            rf"{_LABEL_CLASS})?|\b(?:label\s+)?(?:Qualicoat|Qualimarine|Qualanod){_LABEL_CLASS}\b",
             _I,
         ),
         0.75,

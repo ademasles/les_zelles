@@ -625,6 +625,21 @@ def test_a_set_ends_where_its_parts_are_listed() -> None:
     assert not any("choix" in v for v in listed)
 
 
+def test_a_finish_label_keeps_its_class_and_a_coating_where_it_is_done() -> None:
+    finish = _values(
+        _extract(
+            "Profilés en aluminium thermolaqué d'usine, label Qualicoat classe 2.\n\n"
+            "Laquage polyester label QUALICOAT SEASIDE."
+        ),
+        F.FINISH,
+    )
+    assert {
+        "thermolaqué d'usine",
+        "label Qualicoat classe 2",
+        "Laquage polyester label QUALICOAT SEASIDE",
+    } <= finish
+
+
 def test_a_device_named_by_a_compound_word_is_no_bare_part() -> None:
     hardware = _values(
         _extract(
