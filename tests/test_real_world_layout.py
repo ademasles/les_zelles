@@ -292,6 +292,31 @@ def test_a_title_printed_before_its_article_number_is_a_heading() -> None:
     assert alone[0] == "8.3.1 Portes d'entrée (bâtiment B)", alone
 
 
+def test_an_article_s_ranked_entries_are_headings_under_it() -> None:
+    lines = [
+        _line("Fenêtres du bâtiment A 6.2.1", 100),
+        _line("6.2.1 1 Fenêtre oscillo-battante - 120 x 135 cm", 130),
+        _line("Profilés en aluminium à rupture de pont thermique.", 142),
+        _line("6.2.1 2 Porte-fenêtre 2 vantaux - 140 x 215 cm (32 dB)", 170),
+        # a title that wraps, its number and rank level with its first line
+        _line("Châssis fixe de grande largeur avec imposte - 300 x", 200),
+        _line("250 cm", 212),
+        _line("6.2.1 3", 200),
+        _line("Vitrage feuilleté côté intérieur.", 226),
+        # a count before a title ranks nothing: its ranks do not run from 1
+        _line("6.3 Portes du hall", 260),
+        _line("6.3 2 Portes vitrées à ouverture automatique", 280),
+    ]
+    headings = [b.text for b in _blocks_from_lines(lines, 12) if b.kind.value == "heading"]
+    assert headings == [
+        "6.2.1 Fenêtres du bâtiment A",
+        "6.2.1.1 Fenêtre oscillo-battante - 120 x 135 cm",
+        "6.2.1.2 Porte-fenêtre 2 vantaux - 140 x 215 cm (32 dB)",
+        "6.2.1.3 Châssis fixe de grande largeur avec imposte - 300 x 250 cm",
+        "6.3 Portes du hall",
+    ], headings
+
+
 def test_a_title_cut_over_lines_is_joined() -> None:
     blocks = _blocks_from_lines(
         [

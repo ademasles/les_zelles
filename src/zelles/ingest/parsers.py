@@ -65,8 +65,9 @@ class Parser(Protocol):
 
 
 # --------------------------------------------------------------------------- helpers
-# A line that holds only an article number: "02.3.4", printed apart from its title.
-_LONE_NUMBER = re.compile(r"^\d{1,2}(?:\.\d{1,4}){1,5}\.?$")
+# A line that holds only an article number, or a number and the rank of one of its
+# entries: "02.3.4", "8.3.1 3", printed apart from its title.
+_LONE_NUMBER = re.compile(r"^\d{1,2}(?:\.\d{1,4}){1,5}\.?(?:\s+[1-9]\d?)?$")
 # A title printed before its article number: "Portes extérieures 8.3.1".
 _NUMBER_LAST = re.compile(
     r"^(?P<title>[A-ZÀ-Ý].{0,140}?(?:[^\W\d_]|\)))\s+(?P<number>\d{1,2}(?:\.\d{1,4}){1,5})$"
@@ -79,6 +80,51 @@ _OPENS_LINE = re.compile(r"^\s*(\d{1,2}(?:\.\d{1,4}){1,5})\.?\s+(?:\d{1,2}\s+)?[
 def opened_numbers(lines: Iterable[str]) -> set[str]:
     """The article numbers that open a line of a document."""
     return {m.group(1) for line in lines if (m := _OPENS_LINE.match(clean_text(line)))}
+
+
+# An article's ranked entry: its number, its rank and its title ("8.3.1 2 Fenêtre 2
+# vantaux - 155 x 210 cm" is the second priced opening of article 8.3.1), or the number
+# and rank alone, printed apart from a title that wraps onto two lines.
+_RANKED = re.compile(
+    r"^(?P<number>\d{1,2}(?:\.\d{1,4}){1,4})\s+(?P<rank>[1-9]\d?)(?:\s+(?P<title>[A-ZÀ-Ý].*))?$"
+)
+# A line an article heads with its number and title.
+_HEADS_LINE = re.compile(r"^\s*(\d{1,2}(?:\.\d{1,4}){1,5})\.?\s+[A-ZÀ-Ý]")
+Ranked = Collection[tuple[str, str]]
+
+
+def ranked_entries(lines: Iterable[str]) -> set[tuple[str, str]]:
+    """The ranked entries of a document's articles, as (number, rank).
+
+    An article heads a line of its own ("8.3.1 Fenêtres", or "Fenêtres 8.3.1") and ranks
+    its entries 1, 2, 3 … in reading order. A count before a title ("4.2 2 Portes
+    vitrées") ranks nothing, as its article's ranks do not run from 1, and no rank gives
+    the number of an article the document heads.
+    """
+    texts = [clean_text(line) for line in lines]
+    headed = {m.group(1) for text in texts if (m := _HEADS_LINE.match(text))}
+    headed |= {m["number"] for text in texts if (m := _NUMBER_LAST.match(text))}
+    ranks: dict[str, list[int]] = {}
+    for text in texts:
+        if (m := _RANKED.match(text)) is not None and m["number"] in headed:
+            ranks.setdefault(m["number"], []).append(int(m["rank"]))
+    return {
+        (number, str(rank))
+        for number, found in ranks.items()
+        if all(r in (1, last + 1) for last, r in zip([0, *found[:-1]], found, strict=True))
+        for rank in found
+        if f"{number}.{rank}" not in headed
+    }
+
+
+def _ranked_heading(number: str, rank: str, title: str, ranked: Ranked) -> Heading | None:
+    """An article's ranked entry as a heading one level under it: "8.3.1 2 Fenêtre …"
+    is entry 8.3.1.2, so its price line finds it by number."""
+    title = title.strip().rstrip(" :.-–")
+    if (number, rank) not in ranked or not title:
+        return None
+    entry = f"{number}.{rank}"
+    return Heading(level=entry.count(".") + 1, number=entry, title=title)
 
 
 def _number_last(line: str, opened: Collection[str]) -> Heading | None:
@@ -112,9 +158,10 @@ _CUT_LINE = re.compile(rf"{_OPEN_END.pattern}|(?-i:\b[A-ZÀ-Ý]{{2,}}\s+A)$", re
 class _LineGrouper:
     """Group a page's lines into headings and paragraphs, keeping boxes for highlighting."""
 
-    def __init__(self, page: int | None, opened: Collection[str] = ()) -> None:
+    def __init__(self, page: int | None, opened: Collection[str] = (), ranked: Ranked = ()) -> None:
         self.page = page
         self.opened = opened  # the article numbers that open a line of the document
+        self.ranked = ranked  # the ranked entries of its articles
         self.blocks: list[Block] = []
         self.buffer: list[str] = []
         self.boxes: list[BBox | None] = []
@@ -148,11 +195,25 @@ class _LineGrouper:
             self.buffer.append(heading.rest)
             self.boxes.append(box)
 
+    def numbered(self, number: str, title: str) -> Heading | None:
+        """The heading an article number printed apart makes with its title: a ranked
+        entry's when it carries a rank, the article's otherwise."""
+        if (m := _RANKED.match(number)) is not None:
+            return _ranked_heading(m["number"], m["rank"], title, self.ranked)
+        return detect_heading(f"{number.rstrip('.')} {title}")
+
+    def ranked_line(self, line: str) -> Heading | None:
+        m = _RANKED.match(line)
+        if m is None or m["title"] is None:
+            return None
+        return _ranked_heading(m["number"], m["rank"], m["title"], self.ranked)
+
     def lone_number(self, line: str, box: BBox | None) -> None:
-        """An article number printed apart from its title, before or after it on the row."""
+        """An article number printed apart from its title, before or after it on the row:
+        level with the first line of a title that wraps, it follows the whole title."""
         start = next((k for k in range(len(self.buffer)) if _same_row(self.boxes[k], box)), None)
         if start is not None:
-            found = detect_heading(f"{line.rstrip('.')} {' '.join(self.buffer[start:])}")
+            found = self.numbered(line, " ".join(self.buffer[start:]))
             if found is not None:
                 del self.buffer[start:], self.boxes[start:]
                 self.heading(found, box)
@@ -165,7 +226,7 @@ class _LineGrouper:
             return False
         number, number_box = self.pending
         self.pending = None
-        found = detect_heading(f"{number.rstrip('.')} {line}")
+        found = self.numbered(number, line)
         if found is not None and (number_box is None or _same_row(number_box, box)):
             self.heading(found, box)
             return True
@@ -208,7 +269,7 @@ class _LineGrouper:
             return
         if self.take_pending(line, box):
             return
-        heading = detect_heading(line) or _number_last(line, self.opened)
+        heading = detect_heading(line) or _number_last(line, self.opened) or self.ranked_line(line)
         if heading is not None and self.goes_on(heading):
             heading = None
         if heading is not None:
@@ -242,16 +303,19 @@ def _blocks_from_lines(
     lines: Iterable[tuple[str, BBox | None]],
     page: int | None,
     opened: Collection[str] | None = None,
+    ranked: Ranked | None = None,
 ) -> list[Block]:
     """Group lines into headings and paragraphs, keeping boxes for highlighting.
 
-    ``opened`` holds the article numbers that open a line of the whole document; without
-    it, those of these lines.
+    ``opened`` holds the article numbers that open a line of the whole document, and
+    ``ranked`` the ranked entries of its articles; without them, those of these lines.
     """
     lines = list(lines)
     if opened is None:
         opened = opened_numbers(text for text, _ in lines)
-    grouper = _LineGrouper(page, opened)
+    if ranked is None:
+        ranked = ranked_entries(text for text, _ in lines)
+    grouper = _LineGrouper(page, opened, ranked)
     for raw, box in lines:
         grouper.add(raw, box)
     return grouper.finish()
@@ -316,8 +380,9 @@ class PdfiumParser:
         finally:
             pdf.close()
         opened = opened_numbers(text for lines, _ in raw for text, _ in lines)
+        ranked = ranked_entries(text for lines, _ in raw for text, _ in lines)
         for page_info, lines in zip(doc.pages, strip_furniture(raw), strict=True):
-            blocks = _blocks_from_lines(lines, page_info.number, opened)
+            blocks = _blocks_from_lines(lines, page_info.number, opened, ranked)
             doc.blocks.extend(blocks)
             page_info.text = "\n".join(b.text for b in blocks)
         return doc
