@@ -226,6 +226,9 @@ class RecapColumn(BaseModel):
     group: str | None = None
     codes: list[str] = Field(default_factory=list)
     kind: ItemKind | None = None
+    solid: bool = Field(
+        default=False, description="A solid door, or a frame of solid panels: it has no glass."
+    )
     sizes: list[RecapSize] = Field(
         default_factory=list, description="The sizes the CCTP gives the item, in mm."
     )
@@ -526,6 +529,7 @@ def draft_recap(
     ):
         column = _column(item.name, values, template, item.kind, held)
         column.group, column.kind, column.lines = item.group, item.kind, lines
+        column.solid = item.solid
         column.priced_apart = item.priced_apart or _apart_lines(lines)
         column.codes = list(dict.fromkeys([*item.codes, *(m for ln in lines for m in ln.marks)]))
         column.sizes = [
@@ -803,7 +807,8 @@ _SOFT_BLIND = re.compile(
 
 
 def _solid(column: RecapColumn) -> bool:
-    return bool(_SOLID.search(column.title))
+    """Solid by its title, or by its own text read with the items."""
+    return column.solid or bool(_SOLID.search(column.title))
 
 
 def _indoors(column: RecapColumn) -> bool:
@@ -892,8 +897,8 @@ def gaps(recap: Recap) -> list[RecapGap]:
     too), its colour. One per row and what the other items of the chapter, or an item
     with its title, say for it, with the items it is on. A line held to check fills the
     cell, as does a line the estimator added; a line removed does not. A repair needs
-    none; nor do a solid panel glass, an indoor frame a Uw, a temporary door a colour or
-    a blind in fabric or inside the glass a frame material.
+    none; nor do solid panels glass, an indoor frame a Uw, a temporary door a colour or a
+    blind in fabric or inside the glass a frame material.
     """
     rows = recap.template.rows()
     found: dict[tuple[str, str, tuple[str, ...]], RecapGap] = {}

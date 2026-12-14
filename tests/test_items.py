@@ -509,6 +509,29 @@ def test_a_solid_door_takes_no_glazing_clause() -> None:
     assert F.GLAZING_COMPOSITION in glazed.values
 
 
+def test_a_frame_of_solid_panels_takes_no_glazing_clause() -> None:
+    items = _items(
+        "# 3 Menuiseries aluminium\n\n"
+        "## 3.1 Généralités\n\n"
+        "Le vitrage sera un double vitrage 4/16/4 à remplissage argon.\n\n"
+        "## 3.2 Châssis du local de stockage\n\n"
+        "Châssis fixe à remplissage par panneaux pleins isolés en laine de verre.\n\n"
+        "## 3.3 Châssis de la loge\n\n"
+        "Châssis fixe, panneau plein en partie basse et verre clair en partie haute.\n\n"
+        "## 3.4 Fenêtres de l'atelier\n\n"
+        "Fenêtres à soufflet sur allège en panneau sandwich.\n"
+    )
+    # glass named in any words (not glass wool), or a window by its name, keeps the glass
+    assert {name: item.solid for name, item in items.items()} == {
+        "3.2 Châssis du local de stockage": True,
+        "3.3 Châssis de la loge": False,
+        "3.4 Fenêtres de l'atelier": False,
+    }
+    assert F.GLAZING_COMPOSITION not in items["3.2 Châssis du local de stockage"].values
+    assert F.GLAZING_COMPOSITION in items["3.3 Châssis de la loge"].values
+    assert F.GLAZING_COMPOSITION in items["3.4 Fenêtres de l'atelier"].values
+
+
 def test_a_standards_reference_is_no_plan_mark() -> None:
     assert code_of("NF P 01-012 Dimensions des garde-corps") is None
     assert kind_of("XP P 20-650 Fixation des menuiseries") is None

@@ -251,6 +251,14 @@ def names_gate(text: str) -> bool:
 _GLAZED = re.compile(
     r"\bvitr(?:[ée]e?s?|ages?)\b|\boculus\b|\bhublots?\b|\bremplissage\s+verre", _I
 )
+# A frame filled with solid panels: "châssis à remplissage par panneaux pleins".
+_PANELLED = re.compile(
+    r"\b(?:panneaux?|remplissages?)\b[^.;]{0,30}?\b(?:pleins?|opaques?|sandwichs?)\b", _I
+)
+# glass named in any words, not glass wool
+_GLASS = re.compile(rf"{_GLAZED.pattern}|(?<!laine\sde\s)\bverres?\b", _I)
+# a window or a bay is glazed by its name, whatever panels it also has
+_GLAZED_BY_NAME = re.compile(r"fen[êe]tres?|\bbaies?\b|lanterneaux?|oscillo", _I)
 _GLAZING = frozenset(
     {F.GLAZING_COMPOSITION, F.GLAZING_TYPE, F.SAFETY_GLAZING, F.SPACER, F.UG, F.SW, F.TLW}
 )
@@ -857,7 +865,8 @@ def _bare_titles(chunks: Sequence[Chunk]) -> set[str]:
 
 
 def _read_texts(items: dict[str, JoineryItem], chunks: Sequence[Chunk]) -> dict[str, str]:
-    """Each item's plan marks and sizes from its own text, and whether a door is solid.
+    """Each item's plan marks and sizes from its own text, and whether a door or a frame
+    is solid.
 
     Returns each item's own text.
     """
@@ -869,7 +878,9 @@ def _read_texts(items: dict[str, JoineryItem], chunks: Sequence[Chunk]) -> dict[
             own.setdefault(chunk.scope, []).append(chunk)
     for scope, item in items.items():
         texts = [chunk.text for chunk in own.get(scope, [])]
-        item.solid = item.kind is ItemKind.DOOR and _is_solid(scope, texts)
+        item.solid = (item.kind is ItemKind.DOOR and _is_solid(scope, texts)) or (
+            item.kind is ItemKind.WINDOW and _is_panelled(scope, texts)
+        )
         item.sizes = _sizes(scope, own.get(scope, []))
     return {scope: "\n".join(c.text for c in chunks) for scope, chunks in own.items()}
 
@@ -1122,6 +1133,17 @@ def _is_solid(heading: str, texts: list[str]) -> bool:
         if _SOLID.search(text):
             return not _GLAZED.search(_SOLID.sub(" ", text))
     return False
+
+
+def _is_panelled(heading: str, texts: list[str]) -> bool:
+    """A frame filled with solid panels that names no glass: "Châssis à remplissage par
+    panneaux pleins", not a window with a solid spandrel panel."""
+    text = " ".join([heading, *texts])
+    return (
+        not _GLAZED_BY_NAME.search(heading)
+        and bool(_PANELLED.search(text))
+        and not _GLASS.search(text)
+    )
 
 
 # The products a colour or finish clause can be said of: the joinery, its sun
