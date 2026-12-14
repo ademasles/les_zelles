@@ -10,7 +10,7 @@ import pytest
 from openpyxl import Workbook, load_workbook
 
 from zelles.domain.dpgf import DpgfLine, article_number, check_sizes, link_lines, marks_in
-from zelles.domain.items import ItemSize
+from zelles.domain.items import ItemBook, ItemKind, ItemSize, JoineryItem
 from zelles.domain.sizes import sizes_in
 from zelles.ingest.dpgf import read_dpgf
 from zelles.recap import draft_recap, recap_to_xlsx
@@ -79,7 +79,7 @@ def test_a_header_without_names_still_finds_numbers_and_designations() -> None:
     lines = read_dpgf(data, "dpgf.xlsx")
     assert [(ln.number, ln.marks, ln.quantity) for ln in lines] == [
         ("7.4.1", ("ME02",), 2.0),
-        ("7.4.2", ("ME01",), 6.0),
+        ("7.4.2.1", ("ME01",), 6.0),  # the first entry ranked under 7.4.2
     ]
 
 
@@ -163,6 +163,31 @@ def test_each_line_goes_to_the_item_it_prices() -> None:
     links = link_lines(book, read_dpgf(DPGF, "dpgf.xlsx"))
     assert [[ln.row for ln in lines] for lines in links.by_item] == [[6, 7], [8, 9]]
     assert [ln.row for ln in links.unlinked] == [10]
+
+
+def test_a_ranked_entry_s_line_goes_to_that_entry_or_its_article() -> None:
+    data = _workbook(
+        {
+            "DPGF": [
+                ["N°", "Désignation", "U", "Qté"],
+                ["6.2.1", "Fenêtres du bâtiment A"],
+                ["6.2.1 1 ", "Fenêtre oscillo-battante - 120 x 135 cm", "U", 6],
+                ["6.2.1 2 ", "Porte-fenêtre 2 vantaux - 140 x 215 cm", "U", 2],
+                ["6.4 1 ", "Volet roulant électrique", "U", 8],
+            ]
+        }
+    )
+    lines = read_dpgf(data, "dpgf.xlsx")
+    assert [ln.number for ln in lines] == ["6.2.1.1", "6.2.1.2", "6.4.1"]
+    book = ItemBook(
+        items=[
+            JoineryItem(name="6.2.1.1 Fenêtre oscillo-battante - 120 x 135 cm", kind=ItemKind.WINDOW),
+            JoineryItem(name="6.2.1.2 Porte-fenêtre 2 vantaux - 140 x 215 cm", kind=ItemKind.WINDOW),
+            JoineryItem(name="6.4 Volets roulants", kind=ItemKind.SHUTTER),
+        ]
+    )
+    links = link_lines(book, lines)
+    assert [[ln.row for ln in item] for item in links.by_item] == [[3], [4], [5]]
 
 
 def test_a_dpgf_numbered_its_own_way_links_by_mark() -> None:

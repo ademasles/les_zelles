@@ -201,8 +201,19 @@ def _at(row: list[str], index: int | None) -> str:
     return row[index] if index is not None and index < len(row) else ""
 
 
+# An article's ranked entry: its number, then its rank ("8.3.1 2"), the entry the CCTP
+# numbers the same way under its article.
+_RANKED_CELL = re.compile(r"^\s*(\d{1,3}(?:\s?[.,]\s?\d{1,3})+)\s+([1-9]\d?)\s*$")
+
+
 def _number(number_cell: str, designation: str) -> str | None:
     if number_cell:
+        # a rank is one level more: entry "8.3.1 2" is 8.3.1.2, and its line goes to
+        # article 8.3.1 when the CCTP does not rank it
+        if (ranked := _RANKED_CELL.match(number_cell)) and (
+            number := article_number(ranked.group(1))
+        ):
+            return f"{number}.{ranked.group(2)}"
         return article_number(number_cell)
     # a number written into the designation must be dotted, or hyphened before a capital
     # ("3-01 Fenêtre"): "2 fenêtres" is a count
