@@ -226,7 +226,8 @@ RULES: list[Rule] = [
             r"\b(?:anémomètres?|luxmètres?|stations?\s+météo\w*|centralisation|"
             r"inverseurs?(?:\s+(?:de\s+commande|à\s+\d\s+boutons?))?|"
             r"télécommandes?(?:\s+radio)?(?:\s+individuelles?)?|"
-            r"commandes?\s+(?:centralisées?|individuelles?|individualisées?|groupées?|radio)"
+            r"commandes?\s+(?:centralisées?|individuelles?|individualisées?|groupées?|radio"
+            r"|débrayables?)"
             r"(?:\s+individuelles?)?|bo[iî]tiers?\s+à\s+clé|"
             r"capteurs?\s+(?:de\s+vent|solaires?|vent[- ]soleil|d['’]ensoleillement))\b",
             _I,
@@ -246,9 +247,18 @@ RULES: list[Rule] = [
             r"rigides?|souples?|ajourées?|perforées?|isolées?|thermolaquées?|laquées?|"
             rf"(?:en\s+)?(?:alu\w*|acier|PVC|bois)\b){_SH}{{0,40}}"
             rf"|\bcaissons?\s+(?:de\s+volets?\s+roulants?\s+)?(?:R\s*=|isolés?|PVC|alu\w*|monoblocs?|"
-            rf"tunnels?|demi[- ]linteaux?|intégrés?){_SH}{{0,40}}"
+            r"tunnels?|demi[- ]linteaux?|intégrés?|étanches?|thermiques?"
+            rf"|en\s+(?:tôle|acier|alu\w*|PVC|bois)){_SH}{{0,40}}"
             rf"|\bbo[iî]tiers?\s+supérieurs?{_SH}{{0,30}}"
-            r"|\b(?:gonds?|pentures?|espagnolettes?|lambrequins?)\b",
+            r"|\b(?:gonds?|pentures?|espagnolettes?|lambrequins?)\b"
+            # a blind's guides, fabric, bottom bar and openness, a motor's obstacle stop
+            r"|\bguidages?(?:\s+latéra(?:l|ux))?\s+(?:par|sur)\s+(?:câbles?|filins?|coulisses?"
+            rf"|profilés?|tringles?|rails?)\b{_SH}{{0,40}}"
+            rf"|\btoiles?\b(?!\s+de\s+verre)(?:\s*,\s*(?=de\s+type))?{_SH}{{3,60}}"
+            rf"|\bbarres?\s+(?:de\s+charge|finales?|de\s+lestage)\b{_SH}{{0,40}}"
+            r"|\bcoefficients?\s+d['’]\s*ouverture\s*(?:de\s+|:\s*)?\d+(?:[.,]\d+)?\s*%"
+            r"|\b(?:dispositifs?\s+(?:d['’]\s*arrêt|de\s+détection)\s+sur|détections?\s+d['’]\s*)"
+            r"\s*obstacles?\b",
             _I,
         ),
         0.6,
@@ -293,7 +303,7 @@ RULES: list[Rule] = [
     Rule(  # a figure of the shutter: its box's "Uc ≤ 1 W/m².K", the blind's "gtot ≤ 0,20"
         F.SHUTTERS,
         re.compile(
-            r"\b(?:Uc|g\s?tot)\s*(?:[≤<=:]|inférieure?\s+à)\s*\d+(?:[.,]\d+)?(?:\s*W\s*/\s*m[²2]\s*\.?\s*K)?",
+            r"\b(?:Uc|g\s?tot(?:[ _,.]?ext(?:érieur)?)?)\s*(?:[≤<=:]|inférieure?\s+à)\s*\d+(?:[.,]\d+)?(?:\s*W\s*/\s*m[²2]\s*\.?\s*K)?",
             _I,
         ),
         0.6,

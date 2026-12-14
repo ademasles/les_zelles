@@ -1019,6 +1019,7 @@ def test_an_article_that_says_where_it_applies_is_offered_not_spread(parts: str)
     assert [r.value for r in book.held[F.HARDWARE]] == [
         "poignées de tirage",
         "Ventouses électromagnétiques",
+        "lecteur de badge",
     ]
     # a closer's or a threshold's aluminium is no frame of a wooden door
     assert all(_shown(i, F.FRAME_MATERIAL) == ["Bois"] for i in book.items)

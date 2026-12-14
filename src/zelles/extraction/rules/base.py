@@ -61,7 +61,7 @@ _SHUTTER_SUBJECT = re.compile(
     _I,
 )
 _HARDWARE_SUBJECT = re.compile(
-    r"crémone|serrures?|ferme-?\s?portes?|quincaillerie|poignées?|anti-?\s?panique|barres?|"
-    r"ventouses?|béquilles?|paumelles?|bandeaux?|limiteurs?|butées?",
+    r"crémone|serrures?|fermes?-?\s?portes?|quincaillerie|poignées?|anti-?\s?panique|barres?|"
+    r"ventouses?|béquilles?|paumelles?|bandeaux?|limiteurs?|butées?|charnières?|butoirs?",
     _I,
 )

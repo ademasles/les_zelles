@@ -30,8 +30,8 @@ _HW = (
 )
 # Parts whose product a tender names: the key keeps the part with it.
 _NAMED_PART = (
-    r"serrures?|crémones?|ferme-?\s?portes?|poignées?|béquilles?|cylindres?|paumelles?|gâches?|"
-    r"barres?\s+anti-?\s?paniques?|ventouses?"
+    r"serrures?|crémones?|fermes?-?\s?portes?|poignées?|béquilles?|cylindres?|paumelles?|gâches?|"
+    r"barres?\s+anti-?\s?paniques?|ventouses?|charnières?|butoirs?"
 )
 # A part named as missing is no requirement: "vantail non muni de poignée", "sans serrure".
 _ABSENT = re.compile(
@@ -55,7 +55,7 @@ _PARTS = "|".join(
         r"(?:ferrage\s+(?:par\s+)?|paumelles\s+ou\s+)fiches",
         r"fiches\s+(?:bichromat\w+|réglables|laquées)",
         r"gâches?(?:\s+de\s+sécurité)?",
-        r"ferme[- ]portes?",
+        r"fermes?[- ]portes?",
         r"bandeaux?\s+ventouses?",
         r"ventouses?",
         r"anti-?\s?paniques?",
@@ -63,7 +63,7 @@ _PARTS = "|".join(
         r"contacteurs?\s+à\s+cl[ée]f?s?",
         r"compas(?:\s+(?:limiteurs?|de\s+sécurité))?",
         r"loqueteaux?",
-        r"limiteurs?\s+d'ouverture",
+        r"limit(?:at)?eurs?\s+d['’]ouverture",
         r"limitateurs?\s+de\s+débattement",
         r"houssette",
         r"rosettes?",
@@ -97,6 +97,14 @@ _PARTS = "|".join(
         r"(?:doubles?\s+)?vérins?",
         r"motorisations?\s+à\s+cha[îi]nes?",
         r"(?:parties\s+)?ouvrantes?\s+motorisées?",
+        # a door's hinges, stops, buttons and bolts; what holds it open; its access control
+        r"charnières?",
+        r"butoirs?",
+        r"boutons?\s+(?:poussoirs?|(?:de|à)\s+condamnation)",
+        r"(?:systèmes?\s+(?:à\s+)?)?pênes?\s+dormants?",
+        r"(?:systèmes?|dispositifs?)\s+de\s+maintien\s+(?:en\s+position\s+)?(?:de\s+la\s+porte\s+)?ouverte?s?",
+        r"contacts?\s+(?:de\s+position|de\s+feuillure|magnétiques?)",
+        r"lecteurs?\s+de\s+badges?",
     ]
 )
 
@@ -111,7 +119,7 @@ RULES: list[Rule] = [
     Rule(
         F.HARDWARE,
         re.compile(
-            rf"{_START}(?:crémone(?:-serrure)?{_HW}{{0,60}}|(?:\d\s+(?:à\s+\d\s+)?)?paumelles?{_HW}{{0,50}}|ferme-?\s?portes?{_HW}{{0,60}}|poignées?{_HW}{{0,50}}|renvois?\s+d'angle{_HW}{{0,30}}|barres?\s+de\s+man(?:œ|oe)uvre{_HW}{{0,30}}|(?:système\s+|quincaillerie\s+)?(?:Winkhaus|Roto|Siegenia|Ferco|Maco|Sobinco|Hoppe|Assa\s+Abloy|Dormakaba|Dorma|Vachette|GEZE|Bricard)\b{_HW}{{0,30}})",
+            rf"{_START}(?:crémone(?:-serrure)?{_HW}{{0,60}}|(?:\d\s+(?:à\s+\d\s+)?)?paumelles?{_HW}{{0,50}}|fermes?-?\s?portes?{_HW}{{0,60}}|poignées?{_HW}{{0,50}}|renvois?\s+d'angle{_HW}{{0,30}}|barres?\s+de\s+man(?:œ|oe)uvre{_HW}{{0,30}}|(?:système\s+|quincaillerie\s+)?(?:Winkhaus|Roto|Siegenia|Ferco|Maco|Sobinco|Hoppe|Assa\s+Abloy|Dormakaba|Dorma|Vachette|GEZE|Bricard)\b{_HW}{{0,30}})",
             _I,
         ),
         0.6,

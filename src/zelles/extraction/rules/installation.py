@@ -37,7 +37,8 @@ RULES: list[Rule] = [
     Rule(
         F.INSTALLATION,
         re.compile(
-            r"\bpos(?:e|ée?s?)\s+en\s+(?:applique|tunnel|rénovation)[^.;,\n]{0,40}|\bdépose\s+(?:des?\s+)?(?:menuiseries|châssis|fenêtres|ouvrages)\s+existant(?:e?s)?\b|\bdépose\s+(?:du\s+ou\s+des|des?|du)\s+(?:vantaux|ouvrants?|dormants?)\b|\b(?:menuiseries?|fenêtres?|châssis)\s+(?:PVC\s+|aluminium\s+|bois\s+)?de\s+rénovation\b|\bdépose\s+totale\b[^.;,\n]{0,40}|\bsur\s+dormant\s+existant\b",
+            r"\bpos(?:e|ée?s?)\s+en\s+(?:applique|tunnel|rénovation)[^.;,\n]{0,40}"
+            r"|\ben\s+applique\s+(?:intérieure?|extérieure?)\b[^.;,\n]{0,40}|\bdépose\s+(?:des?\s+)?(?:menuiseries|châssis|fenêtres|ouvrages)\s+existant(?:e?s)?\b|\bdépose\s+(?:du\s+ou\s+des|des?|du)\s+(?:vantaux|ouvrants?|dormants?)\b|\b(?:menuiseries?|fenêtres?|châssis)\s+(?:PVC\s+|aluminium\s+|bois\s+)?de\s+rénovation\b|\bdépose\s+totale\b[^.;,\n]{0,40}|\bsur\s+dormant\s+existant\b",
             _I,
         ),
         0.75,
@@ -67,7 +68,7 @@ RULES: list[Rule] = [
     Rule(  # short, typed installation details; no free-text caulking sentences
         F.INSTALLATION,
         re.compile(
-            r"\bpos(?:e|ée?s?)\s+sur\s+(?:équerres?|cornières?|rejingots?|précadres?)\b[^.;,\n]{0,60}|\btapées?(?:\s+(?:d'isolation|intégrées|rapportées|de\s+doublage|de\s+rattrapage))?\b[^.;,\n]{0,40}|\bcompriband\b|\bappui\s+déporté\b|\bILLMOD(?:\s+(?-i:[A-Z0-9][A-Z0-9]+))?\b",
+            r"\bpos(?:e|ée?s?)\s+sur\s+(?:équerres?|cornières?|rejingots?|précadres?|chevêtres?)\b[^.;,\n]{0,60}|\btapées?(?:\s+(?:d'isolation|intégrées|rapportées|de\s+doublage|de\s+rattrapage))?\b[^.;,\n]{0,40}|\bcompriband\b|\bappui\s+déporté\b|\bILLMOD(?:\s+(?-i:[A-Z0-9][A-Z0-9]+))?\b",
             _I,
         ),
         0.65,
@@ -79,7 +80,8 @@ RULES: list[Rule] = [
             r"périphériques?)|cordons?\s+(?:de\s+mastic|d['’]étanchéité)"
             r"|(?<![-\w])(?:joints?|mastics?)\s+(?:élastomères?|silicones?|acryliques?|"
             r"polyuréthann?es?|de\s+calfeutrement|plastiques?|souples?|butyles?|préformés?|"
-            r"d['’]étanchéité|(?:MS\s?)?polymères?|hybrides?))"
+            r"d['’]étanchéité|(?:MS\s?)?polymères?|hybrides?|périphériques?|à\s+la\s+pompe"
+            r"|à\s+base\s+(?:de|d['’])))"
             # "Joints d'étanchéité : Les matériaux …" leads in to a sentence
             r"(?!\s*:\s*(?-i:[A-ZÀ-ÖØ-Þ]))[^.;,\n]{0,120}",
             _I,
@@ -87,7 +89,7 @@ RULES: list[Rule] = [
         0.6,
         requires=re.compile(
             r"calfeutr|dormants?|maçonnerie|gros[\s-]+œuvre|\bbaies?\b|\bappuis?\b|tableaux?|"
-            r"linteaux?|support|périph",
+            r"linteaux?|support|périph|fonds?\s+de\s+joints?",
             _I,
         ),
         excludes=re.compile(
@@ -100,7 +102,8 @@ RULES: list[Rule] = [
         re.compile(
             r"\b(?:mousses?\s+(?:de\s+)?(?:imprégnées?|expansives?|polyuréthann?es?|PU)\b"
             r"|bandes?\s+(?:expansives?|pré-?comprimées?|d['’]étanchéité|de\s+calfeutrement|butyles?)"
-            r"|joints?\s+(?:expansifs?|pré-?comprimés?|imprégnés?)|compribandes?"
+            r"|joints?\s+(?:mousses?\s+)?(?:expansifs?|pré-?comprimée?s?|imprégnée?s?)"
+            r"|joints?\s+mousses?\b|compribandes?"
             r"|membranes?\s+(?:d['’]étanchéité|pare-?vapeur|pare-?pluie|EPDM))[^.;,\n]{0,80}",
             _I,
         ),
@@ -115,7 +118,10 @@ RULES: list[Rule] = [
         F.INSTALLATION,
         re.compile(
             r"\b(?:bavettes?|tablettes?\s+d['’]appui|tablettes?\s+(?:en\s+)?(?:tôle|alu\w*|PVC)"
-            r"|appuis?\s+(?:en\s+)?(?:rapportés?|alu\w*|tôle|métalliques?)|couvre-?joints?)"
+            r"|appuis?\s+(?:en\s+)?(?:rapportés?|alu\w*|tôle|métalliques?)|couvre[- ]?joints?"
+            # trims round the opening: "habillage d'embrasure", "habillages des tableaux"
+            r"|habillages?\s+(?:d['’](?:embrasures?|encadrements?)|(?:des?\s+)?(?:tableaux|linteaux"
+            r"|voussures)|périphériques?|(?:en\s+)?(?:tôle|alu\w*|PVC)))"
             r"[^.;,\n]{3,80}",
             _I,
         ),
@@ -125,7 +131,7 @@ RULES: list[Rule] = [
     Rule(  # where the frame sits: "posées dans les feuillures existantes", "au nu intérieur"
         F.INSTALLATION,
         re.compile(
-            r"\bpos(?:e|ée?s?)\s+(?:dans\s+(?:les\s+)?feuillures?\s+existantes?|en\s+ITE\b"
+            r"\bpos(?:e|ée?s?)\s+(?:dans\s+(?:les?\s+|la\s+)?feuillures?\s+existantes?|en\s+ITE\b"
             r"|adaptée?s?\s+à\s+l['’](?:ITE|isolation)[^.;,\n]{0,30})"
             r"|\bau\s+nu\s+(?:intérieur|extérieur)\s+(?:du|de\s+la|des)\s+[^.;,\n]{3,30}"
             r"|\bpos(?:e|ée?s?)\b[^.;,\n]{0,30}?\b(?:ITE|isolation\s+(?:thermique\s+)?"
@@ -137,9 +143,12 @@ RULES: list[Rule] = [
     Rule(  # fixings and pre-frames
         F.INSTALLATION,
         re.compile(
-            r"\bpatt?es?\s+(?:à\s+scellement|de\s+(?:fixation|scellement)|en\s+acier|galvanisées?)"
+            r"\bpatt?es?\s+(?:à\s+scellement|de\s+(?:fixation|scellement)|en\s+acier|galvanisées?"
+            r"|métalliques?|réglables?)"
             r"[^.;,\n]{0,60}|\bfixations?\s+(?:par\s+(?:patt?es?|vis|chevilles?|scellement|clous|"
-            r"pointes)|mécaniques?|chimiques?)[^.;,\n]{0,60}|\bpré-?cadres?\b[^.;,\n]{3,60}",
+            r"pointes)|mécaniques?|chimiques?)[^.;,\n]{0,60}|\bpré-?cadres?\b[^.;,\n]{3,60}"
+            r"|\béquerres?\s+(?:de\s+fixation|réglables?|galvanisées?|en\s+acier|inox\w*)"
+            r"[^.;,\n]{0,40}",
             _I,
         ),
         0.6,
@@ -153,7 +162,12 @@ RULES: list[Rule] = [
         F.INSTALLATION,
         re.compile(
             r"\bdépose\s+de\s+(?:toutes\s+)?(?:les\s+)?(?:menuiseries|fenêtres|châssis|portes)"
-            r"[^.;,\n]{0,15}existant\w*|\bremplacement\s+(?:complet|total|intégral)\b[^.;,\n]{0,40}",
+            r"[^.;,\n]{0,15}existant\w*|\bremplacement\s+(?:complet|total|intégral)\b[^.;,\n]{0,40}"
+            # "dépose et évacuation des châssis", "dépose de menuiseries extérieures en bois"
+            r"|\bdépose\s+et\s+(?:évacuation|enlèvement)\s+(?:de\s+(?:toutes?\s+)?(?:les\s+)?|des?\s+"
+            r"|du\s+)(?:menuiseries|châssis|fenêtres|portes|murs?[- ]rideaux?|ouvrages|vitrages)\b"
+            r"[^.;,\n]{0,40}|\bdépose\s+(?:de|des)\s+(?:toutes\s+)?(?:les\s+)?(?:menuiseries|fenêtres"
+            r"|châssis|portes|murs?[- ]rideaux?)\s+extérieur(?:e?s)?\b[^.;,\n]{0,40}",
             _I,
         ),
         0.6,
@@ -165,7 +179,7 @@ RULES: list[Rule] = [
             # what follows the class ends after its last whole part: "…, de teinte grise"
             r"|\bmastics?\b[^.;,\n]{0,40}?\b(?:1(?:è|e)re|première)\s+catégorie\b"
             r"(?:[^.;\n]{0,40}(?=\s*(?:[,;\n]|\.(?!\d)|\Z))|[^.;\n]{0,40})"
-            r"|\bmastics?\s+(?:labellisés?|label)\s+SNJF\b[^.;,\n]{0,40}",
+            r"|\bmastics?\s+(?:[^\s.;,]+\s+){0,2}?(?:labellisés?|label)\s+SNJF\b[^.;,\n]{0,40}",
             _I,
         ),
         0.6,

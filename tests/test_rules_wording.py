@@ -1869,3 +1869,71 @@ def test_a_u_value_said_for_its_element_or_in_words() -> None:
         1.3,
         1.7,
     }
+
+
+def test_a_door_s_hinges_stops_buttons_and_access_parts_are_hardware() -> None:
+    def hardware(body: str) -> set[str]:
+        return _values(_extract(body, "2.5 Portes extérieures"), F.HARDWARE)
+
+    assert hardware("Charnières inox, trois par vantail.") == {"Charnières inox"}
+    assert hardware("Butoir de sol en caoutchouc.") == {"Butoir de sol en caoutchouc"}
+    assert hardware("Fermes-portes à bras compas.") == {"Fermes-portes à bras compas"}
+    assert hardware("Bouton poussoir de sortie.") == {"Bouton poussoir de sortie"}
+    assert hardware("Verrouillage par pêne dormant.") == {"pêne dormant"}
+    assert hardware("Dispositif de maintien de la porte ouverte.") == {
+        "Dispositif de maintien de la porte ouverte"
+    }
+    assert hardware("Contact de position sur le dormant.") == {"Contact de position sur le dormant"}
+    assert hardware("Lecteur de badge en applique.") == {"Lecteur de badge en applique"}
+
+
+def test_a_blind_s_guides_fabric_box_and_bar_are_shutter_parts() -> None:
+    def parts(body: str) -> set[str]:
+        return _values(_extract(body, "2.6 Protections solaires"), F.SHUTTERS)
+
+    assert parts("Guidage latéral par câbles inox.") == {"Guidage latéral par câbles inox"}
+    assert parts("Toile de type Velarix 86 coloris gris.") == {
+        "Toile de type Velarix 86 coloris gris"
+    }
+    assert parts("Caisson en tôle laquée.") == {"Caisson en tôle laquée"}
+    assert parts("Barre de charge lestée.") == {"Barre de charge lestée"}
+    assert "détection d'obstacle" in parts("Moteur avec détection d'obstacle.")
+    assert "commande débrayable" in parts("Moteur à commande débrayable de secours.")
+    assert parts("Facteur gtot ext ≤ 0,15.") == {"gtot ext ≤ 0,15"}
+    # the glass fabric of a wall is no blind's
+    assert not parts("Toile de verre sur les murs du local.")
+
+
+def test_more_fitting_removal_trim_and_sealing_wordings_are_installation() -> None:
+    def fitting(body: str, heading: str = "2.3 Mise en oeuvre") -> set[str]:
+        return _values(_extract(body, heading), F.INSTALLATION)
+
+    assert fitting("Mise en place en applique intérieure sur tapée.") == {
+        "en applique intérieure sur tapée"
+    }
+    assert fitting("Dépose et évacuation des châssis métalliques.") == {
+        "Dépose et évacuation des châssis métalliques"
+    }
+    assert fitting("Dépose des fenêtres extérieures en bois.") == {
+        "Dépose des fenêtres extérieures en bois"
+    }
+    assert fitting("Profils posés sur chevêtres bois.") == {"posés sur chevêtres bois"}
+    assert fitting("Cadre posé dans la feuillure existante.") == {
+        "posé dans la feuillure existante"
+    }
+    assert fitting("Habillage d'embrasure en tôle pliée.") == {
+        "Habillage d'embrasure en tôle pliée"
+    }
+    assert fitting("Fixation par équerres réglables galvanisées.") == {
+        "équerres réglables galvanisées"
+    }
+    assert fitting("Joint périphérique entre dormant et maçonnerie.") == {
+        "Joint périphérique entre dormant et maçonnerie"
+    }
+    assert fitting("Joint mousse imprégnée en périphérie.") == {
+        "Joint mousse imprégnée en périphérie"
+    }
+    assert fitting("Joint à la pompe sur fond de joint.") == {"Joint à la pompe sur fond de joint"}
+    assert fitting("Mastic acrylique labellisé SNJF.", "2.3 Calfeutrement") == {
+        "Mastic acrylique labellisé SNJF"
+    }
