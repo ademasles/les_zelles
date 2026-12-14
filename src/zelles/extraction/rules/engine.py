@@ -704,7 +704,8 @@ def _drop_bare_parts(reqs: list[Requirement]) -> list[Requirement]:
 
     An article that specifies "serrure à larder 3 points" names other parts in
     passing ("gâches", "poignée"); the bare word adds no requirement there, unless the
-    text says the part is supplied ("il sera prévu une crémone").
+    text says the part is supplied ("il sera prévu une crémone"). A device named by a
+    compound word ("ferme-porte", "anti-pince-doigts") is no bare name.
     """
     described = {
         r.citation.chunk_id
@@ -718,6 +719,7 @@ def _drop_bare_parts(reqs: list[Requirement]) -> list[Requirement]:
             r.field == F.HARDWARE
             and r.citation is not None
             and len(r.value.split()) == 1
+            and "-" not in r.value
             and r.citation.chunk_id in described
             and not re.search(rf"{_SUPPLIED}{re.escape(r.value)}\b", r.citation.quote, _I)
         )

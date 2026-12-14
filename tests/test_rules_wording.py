@@ -625,6 +625,17 @@ def test_a_set_ends_where_its_parts_are_listed() -> None:
     assert not any("choix" in v for v in listed)
 
 
+def test_a_device_named_by_a_compound_word_is_no_bare_part() -> None:
+    hardware = _values(
+        _extract(
+            "Porte équipée d'une serrure 3 points et d'un ferme-porte.\n\n"
+            "Ferrage par 3 paumelles avec système anti-fausse manœuvre et anti-pince-doigts."
+        ),
+        F.HARDWARE,
+    )
+    assert {"ferme-porte", "anti-pince-doigts"} <= hardware
+
+
 def test_a_part_cut_by_its_window_keeps_its_measure_and_no_dangling_word() -> None:
     hardware = _values(
         _extract("Crémone à 2 points de fermeture en partie basse, 3 points au-delà de 2,40 m."),
