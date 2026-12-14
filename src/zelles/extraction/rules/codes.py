@@ -51,7 +51,7 @@ _DTU_ALIAS = re.compile(
 )
 # A standards list whose later codes drop the prefix: the head code, then its items.
 _LIST_HEAD = (
-    r"(?P<prefix>\b(?:(?:NF|XP|FD)\s*\.?\s*|N\.\s?F\.\s*)[A-Z]\s*\.?\s?"
+    r"(?P<prefix>\b(?:(?:NF|XP|FD)\s*\.?\s*|N\.\s?F\.\s*)[A-Z]\s*\.?\s?|\b(?:XP|FD)\s+(?=\d)"
     r"|\b(?:(?:NF|FD|XP)\s+)?D\.?\s?T\.?\s?U\.?\s*(?:N\s*[°º]\s*)?)"
     r"(?P<num>\d{2}(?:\s?[.\-]\s?\d{1,3}|\s\d{3})?)"
 )
@@ -180,10 +180,12 @@ RULES: list[Rule] = [
         normalize=_continued_code,
         in_heading=True,
     ),
-    Rule(  # AFNOR without the NF prefix: "XP P 20-650", "FD P 20-201", "D.T.U. P 06.011"
+    Rule(  # AFNOR without the NF prefix: "XP P 20-650", "FD P 20-201", "D.T.U. P 06.011",
+        # or without its letter: "XP 20-650"
         F.STANDARDS,
         re.compile(
-            r"\b(?:XP|FD|GA|BP|D\.?\s?T\.?\s?U\.?)\s*(?:N°\s*)?[PBASTEX]\s*\.?\s?\d{2}(?:\s?[.\-]\s?|\s)\d{3}"
+            r"\b(?:(?:XP|FD)\s+(?:[PBASTEX]\s*\.?\s?)?|(?:XP|FD|GA|BP|D\.?\s?T\.?\s?U\.?)\s*(?:N°\s*)?"
+            r"[PBASTEX]\s*\.?\s?)\d{2}(?:\s?[.\-]\s?|\s)\d{3}"
             r"(?:-\d+)*\b"
         ),
         0.85,

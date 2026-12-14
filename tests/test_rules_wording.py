@@ -2209,3 +2209,8 @@ def test_the_fire_regulation_s_instructions_and_articles_are_regulation() -> Non
     )
     assert _values(reqs, F.REGULATION) >= {"IT 249", "règle du C+D", "CO 48"}
     assert "IT 249" not in _values(reqs, F.STANDARDS)
+
+
+def test_xp_and_fd_codes_written_without_their_letter() -> None:
+    reqs = _extract("Essais selon les normes XP 47-118/119 et FD 47 120.")
+    assert _values(reqs, F.STANDARDS) >= {"XP 47-118", "XP 47-119", "FD 47 120"}
