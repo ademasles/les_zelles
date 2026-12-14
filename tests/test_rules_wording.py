@@ -29,6 +29,8 @@ F = SpecField
         ("37 dB", "entrées d'air 37dB(A)"),
         ("thermolaqués", "profilés aluminium thermolaqué"),
         ("bande d'étanchéité", "pose d\u2019une bande d\u2019étanchéité à l\u2019air"),
+        ("ferme-porte type « XR 40 »", 'ferme-porte type "XR 40"'),
+        ("ferme-porte type \u201cXR 40\u201d", "ferme-porte type XR 40 à bras"),
     ],
 )
 def test_comparable_folds_wording_variants(want: str, have: str) -> None:
