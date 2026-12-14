@@ -196,4 +196,31 @@ RULES: list[Rule] = [
         0.6,
         excludes=re.compile(r"\b(?:NF\s+)?EN\s?\d{4,5}\b", _I),  # a standard's title
     ),
+    Rule(  # an automatic door's own equipment, priced with the door: its operator, radars,
+        # program selector, key switch, backup supply, manual release
+        F.HARDWARE,
+        re.compile(
+            rf"{_START}(?:\d+\s+)?(?:opérateurs?|motorisations?|moteurs?|radars?|détecteurs?|"
+            r"détections?|sélecteurs?|contacteurs?\s+à\s+clé|programmateurs?|horloges?|"
+            r"consoles?\s+de\s+commande|batteries?\s+de\s+secours|alimentations?\s+(?:secourue|de\s+secours)|"
+            r"verrouillages?\s+(?:électriques?|électromécaniques?|électromagnétiques?|motorisée?s?)|"
+            r"dispositifs?\s+(?:à\s+)?énergie\s+mécanique\s+intrinsèque|déclencheurs?\s+manuels?|"
+            r"boîtiers?\s+(?:BBG|bris\s+de\s+glace)|barrières?\s+immatérielles?|"
+            rf"cellules?\s+photo-?électriques?)\b{_HW}{{0,40}}",
+            _I,
+        ),
+        0.6,
+        # under an automatic door, never a shutter's or a smoke vent's motor
+        context_requires=re.compile(
+            r"\bautomati(?:que|ques|sme|smes|sée|sées)\b|\bsas\b|\bcarrousels?\b"
+            r"|portes?\s+(?:[^\s.;,]+\s+){0,3}motorisée?s?",
+            _I,
+        ),
+        excludes=re.compile(
+            r"\bvolets?\b|\bstores?\b|\bBSO\b|brises?[- ]soleils?|\btabliers?\b|\bcoffres?\b|"
+            r"persiennes?|\bbannes?\b|désenfumage|exutoires?|incendie|fumées?",
+            _I,
+        ),
+        before_excludes=_ABSENT,
+    ),
 ]

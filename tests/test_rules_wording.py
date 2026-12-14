@@ -1204,6 +1204,23 @@ def test_parts_listed_under_a_removal_are_none_to_supply() -> None:
     assert hardware("Fourniture et pose, après dépose des anciens châssis : crémone inox.")
 
 
+def test_an_automatic_door_s_equipment_is_hardware() -> None:
+    reqs = _extract(
+        "Opérateur électromécanique encastré. Deux radars de détection, sélecteur de"
+        " programmes à clé et batterie de secours.",
+        "2.4 Porte coulissante automatique",
+    )
+    assert _values(reqs, F.HARDWARE) >= {
+        "Opérateur électromécanique encastré",
+        "radars de détection",
+        "sélecteur de programmes à clé",
+        "batterie de secours",
+    }
+    # a shutter's motor, or a door that is not automatic, is not
+    assert not _values(_extract("Volets roulants à moteur, commande automatique."), F.HARDWARE)
+    assert not _values(_extract("Porte d'entrée avec détecteur de fumée."), F.HARDWARE)
+
+
 def test_a_handle_named_as_missing_is_no_handle() -> None:
     reqs = _extract("Verrou haut. Vantail de service non muni de poignée côté couloir.")
     assert not any(v.lower().startswith("poign") for v in _values(reqs, F.HARDWARE))
