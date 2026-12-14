@@ -408,9 +408,25 @@ def _value_of(rule: Rule, body: str, match: re.Match[str]) -> str:
         value = rule.normalize(match)
         if tail and rule.field in _DESCRIPTIVE and _clean(match.group(0)).endswith(_clean(value)):
             value = _clean(value + tail)  # a group read to the end of the match
+    if rule.field == F.HARDWARE and _CHOICE_CLAUSE.search(value):
+        value = _set_choice_left(value, body, match.start())
     if rule.field not in _DESCRIPTIVE:
         return value
     return _whole_parts(value, body[match.end() + len(tail) :], cut=bool(tail))
+
+
+# A choice said after a set's listed parts is the set's ("… comprenant béquille, cylindre
+# et bouton, modèle au choix …"), not its last part's; a part named alone keeps its own.
+_CHOICE_CLAUSE = re.compile(r",[^,]*\bchoix\b[^,]*$", re.IGNORECASE)
+_SET_LIST = re.compile(r"\b(?:comprenant|compos[ée]e?s?\s+d|constitu[ée]e?s?\s+d)", re.IGNORECASE)
+
+
+def _set_choice_left(value: str, body: str, start: int) -> str:
+    """A part listed in a set, without the set's choice."""
+    opens = max((m.end() for m in _SENTENCE_END.finditer(body, 0, start)), default=0)
+    if _SET_LIST.search(body, opens, start):
+        return _CHOICE_CLAUSE.sub("", value)
+    return value
 
 
 def _whole_parts(value: str, after: str, *, cut: bool) -> str:

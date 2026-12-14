@@ -613,6 +613,16 @@ def test_a_set_ends_where_its_parts_are_listed() -> None:
     assert "Garniture de porte en inox brossé" in hardware
     assert "bouton moleté" in hardware
     assert not any("comprenant" in v for v in hardware)
+    # a choice said after the listed parts is the set's, not its last part's
+    listed = _values(
+        _extract(
+            "Ensemble de quincaillerie comprenant : poignée de tirage, cylindre de sûreté, "
+            "modèle au choix de l'architecte."
+        ),
+        F.HARDWARE,
+    )
+    assert "cylindre de sûreté" in listed
+    assert not any("choix" in v for v in listed)
 
 
 def test_a_part_keeps_its_size_force_count_and_alternatives() -> None:
