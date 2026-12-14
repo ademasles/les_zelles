@@ -65,41 +65,29 @@ _FITTED_ARTICLE = re.compile(
     _I,
 )
 
-# Parts named in a fitting list, each with what tells it apart.
+# Parts named in a fitting list by more than their one word, each with what tells it apart.
 _PARTS = "|".join(
     [
-        r"tringlerie",
         r"demi-cylindres?",
         r"barres?\s+(?:anti-?\s?paniques?|de\s+tirage)",
         r"bâtons?\s+de\s+maréchal",
-        r"serrures?",
-        r"(?:doubles?\s+)?béquill(?:es?|ages?)",
+        r"doubles?\s+béquill(?:es?|ages?)",
         r"(?:ferrage\s+(?:par\s+)?|paumelles\s+ou\s+)fiches",
         r"fiches\s+(?:bichromat\w+|réglables|laquées)",
-        r"gâches?(?:\s+de\s+sécurité)?",
+        r"gâches?\s+de\s+sécurité",
         r"fermes?[- ]portes?",
         r"bandeaux?\s+ventouses?",
-        r"ventouses?",
         r"anti-?\s?paniques?",
         r"contacteurs?\s+d'ouverture",
         r"contacteurs?\s+à\s+cl[ée]f?s?",
         r"compas(?:\s+(?:limiteurs?|de\s+sécurité))?",
-        r"loqueteaux?",
         r"limit(?:at)?eurs?\s+d['’]ouverture",
         r"limitateurs?\s+de\s+débattement",
-        r"houssette",
-        r"rosettes?",
-        r"cylindres?",
-        r"butées?",
         r"sélecteurs?\s+de\s+(?:vantail|vantaux|fermeture)",
         r"supports?\s+d'angle",
         r"ailes?\s+de\s+préhension",
-        # fittings in general, named alone, are no part ("les ferrures et accessoires")
-        r"ferrures?(?![ \t]*(?:[,.;:()\n]|$|(?:et|ou|avec|pour|suivant|selon|compris)\b))",
         r"arrêts?\s+de\s+portes?",
-        r"verrous?",
         # parts named by their function: an arm, a knob, a guard, a lock-out, a count of points
-        r"entreb[âa]illeurs?",
         r"bras\s+(?:de\s+compas|à\s+(?:compas|coulisse)|articulés?)",
         r"boutons?\s+moletés?",
         r"molettes?\s+d['’]ouverture",
@@ -117,17 +105,40 @@ _PARTS = "|".join(
         r"bo[iî]tiers?\s+(?:de\s+)?crémones?",
         r"commandes?\s+déportées?",
         # what opens a window by motor: an actuator, a chain drive
-        r"(?:doubles?\s+)?vérins?",
+        r"doubles?\s+vérins?",
         r"motorisations?\s+à\s+cha[îi]nes?",
         r"(?:parties\s+)?ouvrantes?\s+motorisées?",
-        # a door's hinges, stops, buttons and bolts; what holds it open
-        r"charnières?",
-        r"butoirs?",
+        # a door's buttons and bolts; what holds it open
         r"boutons?\s+(?:de|à)\s+condamnation",
         r"(?:systèmes?\s+(?:à\s+)?)?pênes?\s+dormants?",
         r"(?:systèmes?|dispositifs?)\s+de\s+maintien\s+(?:en\s+position\s+)?(?:de\s+la\s+porte\s+)?ouverte?s?",
     ]
 )
+
+# Parts named by one word. Named alone, in passing, they are no requirement ("le plan de
+# clés des serrures", "les verrous et pièces de rechange", "fourniture des ferrures"): the
+# words that describe the part make it one.
+_WORD_PARTS = "|".join(
+    [
+        r"serrures?",
+        r"cylindres?",
+        r"béquill(?:es?|ages?)",
+        r"gâches?",
+        r"butées?",
+        r"butoirs?",
+        r"verrous?",
+        r"ventouses?",
+        r"charnières?",
+        r"rosettes?",
+        r"loqueteaux?",
+        r"entreb[âa]illeurs?",
+        r"vérins?",
+        r"tringlerie",
+        r"houssette",
+        r"ferrures?",  # fittings in general
+    ]
+)
+_DESCRIBED = r"(?![ \t]*(?:[,.;:)\n]|$|(?:et|ou|avec|pour|suivant|selon|compris)\b))"
 
 
 # The rest of a sentence, or of a clause: a point or comma between two digits is a
@@ -150,7 +161,10 @@ RULES: list[Rule] = [
     ),
     Rule(  # further hardware named in a fitting list
         F.HARDWARE,
-        re.compile(rf"{_START}(?:{_PARTS})\b{_HW}{{0,60}}", _I),
+        re.compile(
+            rf"{_START}(?:(?:{_PARTS})\b|(?:{_WORD_PARTS})\b{_DESCRIBED}){_HW}{{0,60}}",
+            _I,
+        ),
         0.6,
         # a part the contractor must not supply is no requirement ("pas d'option serrures");
         # a stop on a shutter's slat is a shutter part ("lame finale … butée d'arrêt");

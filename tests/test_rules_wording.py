@@ -489,6 +489,16 @@ def test_hardware_parts_named_in_a_fitting_list() -> None:
         assert want in hardware, (want, hardware)
 
 
+def test_a_part_named_by_one_word_needs_the_words_that_describe_it() -> None:
+    def hardware(body: str) -> set[str]:
+        return _values(_extract(body), F.HARDWARE)
+
+    # named alone, in passing, a one-word part is no requirement
+    assert not hardware("Plan de clés commun aux serrures, aux cylindres et aux verrous.")
+    assert not hardware("Les verrous et pièces de rechange.")
+    assert hardware("Gâches électriques à rupture.") == {"Gâches électriques à rupture"}
+
+
 def test_a_stop_on_a_shutter_slat_is_not_window_hardware() -> None:
     reqs = _extract("Une butée caoutchouc limite la course du tablier en position haute.")
     assert not _values(reqs, F.HARDWARE)
