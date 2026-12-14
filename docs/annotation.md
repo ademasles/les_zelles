@@ -200,9 +200,10 @@ Settled while keying the 12 train tenders. Each one is now a rule.
   fixation`, `fixation mécanique`) names what every frame has and is not keyed,
   nor is a duty to seal or fix.
 - A leaf's or a glass's own seal (a weatherstrip such as `joint de frappe`, a
-  glazing gasket, a brush or an intumescent seal) is part of the window, the
-  door or its glazing, not of how it is fitted: it is not keyed under
-  `installation`, whatever it is made of.
+  glazing gasket, a brush or an intumescent seal), and the sealant of the
+  frame's own corner joints, are part of the window, the door or its glazing,
+  not of how it is fitted: they are not keyed under `installation`, whatever
+  they are made of. A seal between the frame and the structure is.
 - `opening_type` holds how an opening opens, one entry per type as written:
   `oscillo-battant`, `coulissant`, `châssis fixe`, `soufflet`, `porte à 2
   vantaux`. Not the item's full description (`Porte vitrée à 2 vantaux égaux
@@ -367,7 +368,7 @@ the recap test set (five train tenders) and for any tender whose recap is checke
   instructions, a plain light transmission, window films, the colour choices
   of what the lot supplies, sealing and fixings, a shutter's end slat, ranges
   of codes and a code in two notations, wood labels and labelling bodies,
-  misprinted figures, a leaf's and a glass's own seals.
+  misprinted figures, a window's own seals.
 - **2026-12-12:** questions for the question agent (`questions.json`).
 - **2026-12-11:** item keys (`items.json`) for the recap test set.
 - **2026-12-11:** the source note says who reads the public tenders: a cloud
