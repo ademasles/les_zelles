@@ -305,22 +305,6 @@ def test_an_installation_part_named_with_its_metal_is_the_article_s() -> None:
     assert _values(reqs, F.INSTALLATION) == {"Bavettes en zinc naturel sur les appuis existants"}
 
 
-def test_a_leaf_s_or_a_glass_s_seal_named_with_its_material_is_sealing() -> None:
-    def sealing(body: str) -> set[str]:
-        return _values(_extract(body, "3.1 Menuiseries extérieures"), F.INSTALLATION)
-
-    assert sealing("Les ouvrants recevront des joints de frappe en EPDM noir.") == {
-        "joints de frappe en EPDM noir"
-    }
-    assert sealing("Les blocs-portes coupe-feu recevront des joints intumescents.") == {
-        "joints intumescents"
-    }
-    assert sealing("Les vitrages seront posés sur joints EPDM.") == {"joints EPDM"}
-    # a building's joints, and a price clause, are no seal of the joinery
-    assert not sealing("Joints de dilatation en EPDM entre panneaux de bardage.")
-    assert not sealing("Le prix comprend les joints EPDM nécessaires.")
-
-
 def test_a_sealant_is_read_by_its_kind_or_how_it_is_laid() -> None:
     def sealing(body: str) -> set[str]:
         return _values(_extract(body, "3.2 Pose des menuiseries"), F.INSTALLATION)
@@ -1232,8 +1216,9 @@ def test_installation_reads_a_clause_once() -> None:
     assert _values(reqs, F.INSTALLATION) == {"posées sur précadres bois traités classe 3"}
 
 
-def test_installation_skips_price_scope_and_bans() -> None:
+def test_installation_skips_weatherstrips_price_scope_and_bans() -> None:
     reqs = _extract(
+        "Joints EPDM co-extrudés entre ouvrant et dormant, joint de frappe périphérique.\n\n"
         "Bavettes et tablettes d'appui compris dans le prix des menuiseries.\n\n"
         "Précadres si nécessaire.\n\n"
         "L'emploi de mousse polyuréthanne expansive est interdit pour le calfeutrement."
