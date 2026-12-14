@@ -39,13 +39,13 @@ _QUALIFIER = (
     r"anodisée?s?|chromée?s?|satinée?s?|brossée?s?|zinguée?s?|bichromatée?s?|modulaires?"
 )
 # A comma that goes on describing the same part: what is done to it, its finish, size,
-# model or maker ("… réglables, renforcées anti-dégondage", "… à bras compas, finition
-# inox", "…, entraxe 150 mm"). A comma before another part, a place, a clause or a choice
-# left to someone ("…, modèle au choix de …", said of the whole set) ends it.
+# force, model or maker ("… réglables, renforcées anti-dégondage", "… à bras compas,
+# finition inox", "…, entraxe 150 mm", "…, modèle au choix de …"). A comma before another
+# part, a place or a clause ends it.
 _SAME_PART = (
-    r",[ \t]*(?![^.;,\n]*\bchoix\b)(?=(?:"
+    r",[ \t]*(?=(?:"
     rf"{_QUALIFIER}|{_OTHER_MATERIAL}|finition|modèle|marque|réf(?:érence)?|"
-    r"de\s+(?:type|marque|chez|force)|type|à\s+(?:bras|fixations?)|entraxe|"
+    r"de\s+(?:type|marque|chez)|de\s+force\s+\d|type|à\s+(?:bras|fixations?)|entraxe|"
     r"longueur|gamme|\d+\s+points?)\b)"
 )
 # "2 ou 3 points", "à bras compas ou à glissière", "fixe ou variable", "mural ou au sol":
@@ -54,10 +54,12 @@ _SAME_ALTERNATIVE = (
     rf"\s+(?:{_OTHER_MATERIAL}|\d|à|variable|laquée?s?|anodisée?s?|chromée?s?|au\s+sol|"
     r"mura(?:l|ux)|A2P)\b"
 )
+# "et" before a word that qualifies the part goes on ("réglables et renforcées"), not
+# before a second device ("anti-dégondage et anti-pince-doigts" are two).
 _HW = (
     rf"(?:(?!\s+(?:avec(?!\s+{_COMPONENT}\b)|ou(?!{_SAME_ALTERNATIVE})"
-    rf"|et(?!{_BOTH_ENDS}|\s+(?:{_QUALIFIER})\b)|pour|suivant|selon|compris)\b)"
-    rf"(?:[^.;,\n()]|\([^.;,\n()]{{0,30}}\)|{_SAME_PART}))"
+    rf"|et(?!{_BOTH_ENDS}|\s+(?!anti)(?:{_QUALIFIER})\b)|pour|suivant|selon|compris)\b)"
+    rf"(?:[^.;,\n()]|(?<=\d)[.,](?=\d)|\([^.;,\n()]{{0,30}}\)|{_SAME_PART}))"
 )
 # Parts whose product a tender names: the key keeps the part with it.
 _NAMED_PART = (

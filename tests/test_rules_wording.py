@@ -613,12 +613,19 @@ def test_a_part_keeps_its_size_force_count_and_alternatives() -> None:
         ("Bâton de tirage en inox brossé.", "Bâton de tirage en inox brossé"),
     ):
         assert hardware(body) == {want}, body
-    # a choice said after a set of parts is the set's, not its last part's
-    assert not any(
-        "choix" in v
-        for v in hardware(
-            "Rosace ronde pour bouton moleté côté intérieur, modèle au choix du maître d'œuvre."
-        )
+    # a choice left on a part, a decimal height, a force with its figure, not without
+    assert hardware("Poignées de tirage en inox, modèle au choix du maître d'œuvre.") == {
+        "Poignées de tirage en inox, modèle au choix du maître d'œuvre"
+    }
+    assert hardware("Crémone à 2 points, 3 points au-delà de 2.20 m de hauteur.") == {
+        "Crémone à 2 points, 3 points au-delà de 2.20 m de hauteur"
+    }
+    assert hardware("Paumelles en inox, de force adaptée au poids des vantaux.") == {
+        "Paumelles en inox"
+    }
+    # two devices joined by "et" are two values
+    assert "Système anti-fausse manœuvre" in hardware(
+        "Système anti-fausse manœuvre et anti-pince-doigts sur les vantaux."
     )
 
 
