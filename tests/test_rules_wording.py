@@ -2649,6 +2649,21 @@ def test_xp_and_fd_codes_written_without_their_letter() -> None:
     assert _values(reqs, F.STANDARDS) >= {"XP 47-118", "XP 47-119", "FD 47 120"}
 
 
+def test_a_threshold_is_an_accessibility_item_by_its_own_words() -> None:
+    def access(body: str) -> set[str]:
+        return _values(_extract(body), F.ACCESSIBILITY)
+
+    # two thresholds in one sentence: only the one said accessible is the PMR one
+    assert access(
+        "Seuil ou bavette en tôle d'aluminium 20/10, seuil plat conforme à l'accessibilité PMR."
+    ) == {"seuil plat conforme à l'accessibilité PMR"}
+    # a sill's width is no step a wheelchair crosses
+    assert access("Seuil en pierre de 12 cm de largeur.") == set()
+    assert access("Accessibilité PMR : seuil plat en aluminium anodisé.") == {
+        "seuil plat en aluminium anodisé"
+    }
+
+
 def test_an_accessibility_height_is_a_reach_from_the_floor() -> None:
     def access(body: str) -> set[str]:
         return _values(_extract(body), F.ACCESSIBILITY)

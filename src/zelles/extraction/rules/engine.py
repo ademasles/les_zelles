@@ -191,9 +191,13 @@ def _slot_word(value: str) -> str:
 
 
 _THRESHOLD = re.compile(r"(?:profilés?\s+(?:de\s+)?)?seuil")  # a match's start, lowercased
+# What makes a threshold an accessibility item: PMR words, or a step of a few centimetres.
 _ACCESS_CONTEXT = re.compile(
-    r"\bPMR\b|handicap|accessib|mobilité\s+réduite|\d\s*cm\b|ressaut|plan\s+incliné", _I
+    r"\bPMR\b|handicap|accessib|mobilité\s+réduite|\b[0-4](?:[.,]\d+)?\s*cm\b|ressaut"
+    r"|plan\s+incliné",
+    _I,
 )
+_THRESHOLD_WORD = re.compile(r"\bseuils?\b", _I)
 
 # The context checks read words written without their accents too, as the rules do
 # (a heading in capitals: "DEPOSE DES MENUISERIES EXISTANTES").
@@ -333,12 +337,26 @@ def _keep(
         _EXISTING.search(match.group(0)) or _REMOVED_BEFORE.search(before)
     ):
         return False  # a part already there is none to supply: "repose des stores existants"
-    # a threshold is an accessibility item only in a PMR context
+    # a threshold is an accessibility item only in a PMR context, said of it
     return not (
         rule.field == F.ACCESSIBILITY
         and _THRESHOLD.match(word) is not None
-        and not _ACCESS_CONTEXT.search(f"{sentence} {headings}")
+        and not _ACCESS_CONTEXT.search(f"{_threshold_share(body, match)} {headings}")
     )
+
+
+def _threshold_share(body: str, match: re.Match[str]) -> str:
+    """A threshold's own part of its sentence, up to the next threshold the sentence names.
+
+    The first threshold keeps the words before it ("Accessibilité PMR : seuil plat"). In
+    "seuil ou bavette en tôle 20/10, seuil plat accessible PMR" only the second one is the
+    PMR threshold.
+    """
+    span = next(((a, b) for a, b in sentences(body) if a <= match.start() <= b), None)
+    start, end = span if span is not None else (0, len(body))
+    earlier = _THRESHOLD_WORD.search(body, start, match.start())
+    later = _THRESHOLD_WORD.search(body, match.end(), end)
+    return body[match.start() if earlier else start : later.start() if later else end]
 
 
 def _in_choice(body: str, match: re.Match[str]) -> bool:
