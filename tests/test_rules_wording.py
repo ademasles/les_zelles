@@ -63,6 +63,14 @@ def _numbers(reqs: list[Requirement], field: SpecField) -> set[float]:
     return {r.numeric_value for r in reqs if r.field == field and r.numeric_value is not None}
 
 
+def test_a_code_range_gives_both_ends() -> None:
+    reqs = _extract(
+        "Les ouvrages respecteront les normes NF P 26-401 à 405.\n\n"
+        "Essais selon la norme NF P 26-310 à 300 Pa."
+    )
+    assert _values(reqs, F.STANDARDS) == {"NF P 26-401", "NF P 26-405", "NF P 26-310"}
+
+
 def test_afnor_standards_in_dotted_spaced_and_glued_forms() -> None:
     reqs = _extract(
         "Les ouvrages respecteront notamment :\n\n"

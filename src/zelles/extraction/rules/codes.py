@@ -56,8 +56,10 @@ _LIST_HEAD = (
     r"(?P<num>\d{2}(?:\s?[.\-]\s?\d{1,3}|\s\d{3})?)"
 )
 _LIST_SEP = r"\s*(?:,|/|\bet\b|&)\s*"
-_LIST_ITEM = rf"{_LIST_SEP}(?:\d{{2}}\s?[.\-]\s?\d{{1,3}}|\d{{3}})"
-_LIST_RUN = re.compile(rf"{_LIST_HEAD}((?:{_LIST_ITEM})*){_LIST_SEP}$", re.IGNORECASE)
+# A range is keyed by its two ends, as a list is by its codes: "NF P 85-401 à 409".
+_RUN_SEP = r"\s*(?:,|/|\bet\b|&|\bà\b)\s*"
+_LIST_ITEM = rf"{_RUN_SEP}(?:\d{{2}}\s?[.\-]\s?\d{{1,3}}|\d{{3}})"
+_LIST_RUN = re.compile(rf"{_LIST_HEAD}((?:{_LIST_ITEM})*){_RUN_SEP}$", re.IGNORECASE)
 
 
 def _list_item(match: re.Match[str]) -> str:
@@ -240,7 +242,7 @@ RULES: list[Rule] = [
             r"(?!\s*(?:mm|cm|m\b|m2|m²|kg|%|°|dB|Pa\b|h\b))"
         ),
         0.75,
-        before_requires=re.compile(rf"{_LIST_HEAD}(?:{_LIST_ITEM})*{_LIST_SEP}$", _I),
+        before_requires=re.compile(rf"{_LIST_HEAD}(?:{_LIST_ITEM})*{_RUN_SEP}$", _I),
         normalize=_list_item,
         in_heading=True,
     ),
