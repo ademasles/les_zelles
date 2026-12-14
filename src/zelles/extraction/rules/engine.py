@@ -15,7 +15,7 @@ from zelles.domain.spec import (
     SpecField,
 )
 from zelles.domain.validators import validate
-from zelles.extraction.rules.base import _BEFORE, _I, _LEAD, _SHUTTER_SUBJECT, F, Rule
+from zelles.extraction.rules.base import _BEFORE, _I, _LEAD, _SHUTTER_SUBJECT, F, Rule, tolerant
 from zelles.extraction.rules.catalog import RULES
 from zelles.retrieval.text import comparable
 
@@ -169,6 +169,16 @@ def _slot_word(value: str) -> str:
 _THRESHOLD = re.compile(r"(?:profilés?\s+(?:de\s+)?)?seuil")  # a match's start, lowercased
 _ACCESS_CONTEXT = re.compile(
     r"\bPMR\b|handicap|accessib|mobilité\s+réduite|\d\s*cm\b|ressaut|plan\s+incliné", _I
+)
+
+# The context checks read words written without their accents too, as the rules do
+# (a heading in capitals: "DEPOSE DES MENUISERIES EXISTANTES").
+_EXISTING, _WORKS, _EXCLUSION_LEAD, _NO_PART_SPEC, _NO_SPEC_HEADING, _HANDLE_POSITION = map(
+    tolerant,
+    (_EXISTING, _WORKS, _EXCLUSION_LEAD, _NO_PART_SPEC, _NO_SPEC_HEADING, _HANDLE_POSITION),
+)
+_STATEMENT, _REMOVED_BEFORE, _DOCUMENT_LIST, _THRESHOLD, _ACCESS_CONTEXT = map(
+    tolerant, (_STATEMENT, _REMOVED_BEFORE, _DOCUMENT_LIST, _THRESHOLD, _ACCESS_CONTEXT)
 )
 
 
@@ -538,10 +548,12 @@ def _take_slot(
 
 
 # What makes an installation value specific: a size, a material, a sealant.
-_INSTALL_DETAIL = re.compile(
-    r"\d|\balu|acier|galva|inox|\bpvc\b|\bbois\b|tôle|élastom|silicon|polyur|acryl|epdm|butyl|"
-    r"mastic|mousse|bande|compri",
-    _I,
+_INSTALL_DETAIL = tolerant(
+    re.compile(
+        r"\d|\balu|acier|galva|inox|\bpvc\b|\bbois\b|tôle|élastom|silicon|polyur|acryl|epdm|butyl|"
+        r"mastic|mousse|bande|compri",
+        _I,
+    )
 )
 
 

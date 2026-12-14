@@ -42,6 +42,43 @@ class Rule:
     name: str = ""  # "<field>.<n>", given by ``_named``; carried by every value it finds
 
 
+# Letters a tender may write without their accent: capitals often lose them ("DEPOSE",
+# "CREMONE POMPIER"), and so does hasty typing.
+_BARE = str.maketrans("éèêëàâäîïôöûüùçÉÈÊËÀÂÄÎÏÔÖÛÜÙÇ", "eeeeaaaiioouuucEEEEAAAIIOOUUUC")
+
+
+def tolerant(pattern: re.Pattern[str]) -> re.Pattern[str]:
+    """The pattern with each accented letter also matching the letter without its accent.
+
+    A letter inside a character class is left as written: a class names the letters it
+    takes ("[ée]"), and a range ("À-Ÿ") must keep its ends. So a rule whose word changes
+    meaning without its accent writes the letter as a class of one: "tremp[é]" is the
+    tempered glass, never the noun "trempe".
+    """
+    source = pattern.pattern
+    out: list[str] = []
+    at, in_class, class_body = 0, False, 0
+    while at < len(source):
+        char = source[at]
+        if char == "\\":
+            out.append(source[at : at + 2])
+            at += 2
+            continue
+        if in_class:
+            in_class = not (char == "]" and at > class_body)  # "[]…]" opens on a literal ]
+        elif char == "[":
+            in_class = True
+            class_body = at + 2 if source.startswith("^", at + 1) else at + 1
+            out.append(source[at:class_body])
+            at = class_body
+            continue
+        elif (bare := char.translate(_BARE)) != char:
+            char = f"[{char}{bare}]"
+        out.append(char)
+        at += 1
+    return re.compile("".join(out), pattern.flags)
+
+
 _BEFORE = 80  # characters looked at by ``before_excludes``
 _LEAD = 600  # characters looked at by ``lead_requires``: a lead-in and the list under it
 

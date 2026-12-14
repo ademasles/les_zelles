@@ -101,7 +101,11 @@ RULES: list[Rule] = [
     Rule(
         F.SAFETY_GLAZING,
         re.compile(
-            r"\b" + _NOT + r"(?:vitrage\s+)?" + _NOT + r"(?:feuillet[ée]|tremp(?:é|(?-i:E)))"
+            r"\b"
+            + _NOT
+            + r"(?:vitrage\s+)?"
+            + _NOT
+            + r"(?:feuillet[ée]|tremp(?:[é]|(?-i:E)))"  # not the noun "trempe"
             r"(?:\s+de\s+s[ée]curit[ée])?"
             # which faces: "feuilleté 1 face", "feuilleté sur les 2 faces", "(feuilleté
             # face extérieure)"

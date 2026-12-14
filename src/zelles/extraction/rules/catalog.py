@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import replace
+from dataclasses import fields, replace
+from typing import Any
 
 from zelles.domain.spec import SpecField
 from zelles.extraction.rules import (
@@ -15,7 +16,12 @@ from zelles.extraction.rules import (
     performance,
     shutters,
 )
-from zelles.extraction.rules.base import Rule
+from zelles.extraction.rules.base import Rule, tolerant
+
+# The regexes of a rule: each also matches a word written without its accents.
+_REGEXES = tuple(
+    f.name for f in fields(Rule) if f.name == "pattern" or f.name.endswith(("requires", "excludes"))
+)
 
 
 def _named(rules: list[Rule]) -> list[Rule]:
@@ -31,7 +37,10 @@ def _named(rules: list[Rule]) -> list[Rule]:
     named: list[Rule] = []
     for rule in rules:
         seen[rule.field] += 1
-        named.append(replace(rule, name=f"{rule.field.value}.{seen[rule.field]}"))
+        regexes: dict[str, Any] = {
+            n: tolerant(r) for n in _REGEXES if (r := getattr(rule, n)) is not None
+        }
+        named.append(replace(rule, name=f"{rule.field.value}.{seen[rule.field]}", **regexes))
     return named
 
 

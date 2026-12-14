@@ -1939,6 +1939,18 @@ def test_more_fitting_removal_trim_and_sealing_wordings_are_installation() -> No
     }
 
 
+def test_words_written_without_their_accents_are_read() -> None:
+    assert _values(_extract("CREMONE ENCASTREE 3 POINTS."), F.HARDWARE) == {
+        "CREMONE ENCASTREE 3 POINTS"
+    }
+    assert "Pose en applique interieure" in _values(
+        _extract("Pose en applique interieure."), F.INSTALLATION
+    )
+    # a heading in capitals about removal names works, not the existing building
+    reqs = _extract("Fenêtres neuves en PVC blanc.", "2.1 DEPOSE DES MENUISERIES EXISTANTES")
+    assert _values(reqs, F.FRAME_MATERIAL) == {"PVC"}
+
+
 def test_a_shutter_s_listed_parts_are_read_under_a_lead_in_that_names_it() -> None:
     body = (
         "Fenêtres en aluminium laqué.\n\n"
