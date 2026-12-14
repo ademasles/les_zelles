@@ -269,6 +269,29 @@ def test_an_article_number_printed_apart_from_its_title() -> None:
     assert [(b.kind.value, b.text) for b in first] == [("heading", "02.3.5 Bloc-porte plein")]
 
 
+def test_a_title_printed_before_its_article_number_is_a_heading() -> None:
+    lines = [
+        _line("Menuiseries extérieures 8.3", 280),
+        _line("Portes d'entrée (bâtiment B) 8.3.1", 311),
+        _line("8.3.1 1 Bloc-porte vitré à 2 vantaux - 155 x 210 cm (4 u)", 358),
+        _line("Porte en aluminium à rupture de pont thermique.", 372),
+        _line("Contact du maître d'œuvre 04.26.73.40.00", 400),
+        _line("Largeur de passage 1.50", 420),
+    ]
+    # "8.3" opens a contents line elsewhere in the document
+    kinds = [(b.kind.value, b.text) for b in _blocks_from_lines(lines, 35, {"8.3", "8.3.1"})]
+    assert kinds[:2] == [
+        ("heading", "8.3 Menuiseries extérieures"),
+        ("heading", "8.3.1 Portes d'entrée (bâtiment B)"),
+    ], kinds
+    # a number that opens no line of the document is a phone number or a measure
+    assert not any(kind == "heading" and "04" in text for kind, text in kinds), kinds
+    assert not any(kind == "heading" and "1.50" in text for kind, text in kinds), kinds
+    # without the contents line, only the article its entries open is a heading
+    alone = [b.text for b in _blocks_from_lines(lines, 35) if b.kind.value == "heading"]
+    assert alone[0] == "8.3.1 Portes d'entrée (bâtiment B)", alone
+
+
 def test_a_title_cut_over_lines_is_joined() -> None:
     blocks = _blocks_from_lines(
         [

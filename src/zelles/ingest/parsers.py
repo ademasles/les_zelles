@@ -21,7 +21,7 @@ import re
 import shutil
 import subprocess
 import tempfile
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -67,6 +67,28 @@ class Parser(Protocol):
 # --------------------------------------------------------------------------- helpers
 # A line that holds only an article number: "02.3.4", printed apart from its title.
 _LONE_NUMBER = re.compile(r"^\d{1,2}(?:\.\d{1,4}){1,5}\.?$")
+# A title printed before its article number: "Portes extérieures 8.3.1".
+_NUMBER_LAST = re.compile(
+    r"^(?P<title>[A-ZÀ-Ý].{0,140}?(?:[^\W\d_]|\)))\s+(?P<number>\d{1,2}(?:\.\d{1,4}){1,5})$"
+)
+# A line an article number opens, before a title or a rank and a title: its contents
+# entry "8.3.1 Portes extérieures 35", its numbered entries "8.3.1 1 Bloc-porte …".
+_OPENS_LINE = re.compile(r"^\s*(\d{1,2}(?:\.\d{1,4}){1,5})\.?\s+(?:\d{1,2}\s+)?[A-ZÀ-Ý]")
+
+
+def opened_numbers(lines: Iterable[str]) -> set[str]:
+    """The article numbers that open a line of a document."""
+    return {m.group(1) for line in lines if (m := _OPENS_LINE.match(clean_text(line)))}
+
+
+def _number_last(line: str, opened: Collection[str]) -> Heading | None:
+    """A title printed before its article number ("Portes extérieures 8.3.1"), when that
+    number also opens another line of the document: the article's contents entry or its
+    numbered entries. A measure or a phone number at the end of a line opens none."""
+    m = _NUMBER_LAST.match(line)
+    if m is None or m["number"] not in opened:
+        return None
+    return detect_heading(f"{m['number']} {m['title']}")
 
 
 def _same_row(a: BBox | None, b: BBox | None) -> bool:
@@ -90,8 +112,9 @@ _CUT_LINE = re.compile(rf"{_OPEN_END.pattern}|(?-i:\b[A-ZÀ-Ý]{{2,}}\s+A)$", re
 class _LineGrouper:
     """Group a page's lines into headings and paragraphs, keeping boxes for highlighting."""
 
-    def __init__(self, page: int | None) -> None:
+    def __init__(self, page: int | None, opened: Collection[str] = ()) -> None:
         self.page = page
+        self.opened = opened  # the article numbers that open a line of the document
         self.blocks: list[Block] = []
         self.buffer: list[str] = []
         self.boxes: list[BBox | None] = []
@@ -185,7 +208,7 @@ class _LineGrouper:
             return
         if self.take_pending(line, box):
             return
-        heading = detect_heading(line)
+        heading = detect_heading(line) or _number_last(line, self.opened)
         if heading is not None and self.goes_on(heading):
             heading = None
         if heading is not None:
@@ -215,9 +238,20 @@ class _LineGrouper:
         return self.blocks
 
 
-def _blocks_from_lines(lines: Iterable[tuple[str, BBox | None]], page: int | None) -> list[Block]:
-    """Group lines into headings and paragraphs, keeping boxes for highlighting."""
-    grouper = _LineGrouper(page)
+def _blocks_from_lines(
+    lines: Iterable[tuple[str, BBox | None]],
+    page: int | None,
+    opened: Collection[str] | None = None,
+) -> list[Block]:
+    """Group lines into headings and paragraphs, keeping boxes for highlighting.
+
+    ``opened`` holds the article numbers that open a line of the whole document; without
+    it, those of these lines.
+    """
+    lines = list(lines)
+    if opened is None:
+        opened = opened_numbers(text for text, _ in lines)
+    grouper = _LineGrouper(page, opened)
     for raw, box in lines:
         grouper.add(raw, box)
     return grouper.finish()
@@ -281,8 +315,9 @@ class PdfiumParser:
                 self._ocr_pages(pdf, textless, raw, doc)
         finally:
             pdf.close()
+        opened = opened_numbers(text for lines, _ in raw for text, _ in lines)
         for page_info, lines in zip(doc.pages, strip_furniture(raw), strict=True):
-            blocks = _blocks_from_lines(lines, page_info.number)
+            blocks = _blocks_from_lines(lines, page_info.number, opened)
             doc.blocks.extend(blocks)
             page_info.text = "\n".join(b.text for b in blocks)
         return doc
