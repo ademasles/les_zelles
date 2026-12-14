@@ -2863,3 +2863,15 @@ def test_a_list_of_dated_texts_gives_its_first_item_only() -> None:
         "- Arrêté du 2 juin 1996 relatif aux façades."
     )
     assert _values(reqs, F.REGULATION) == {"Décret du 4 avril 1999"}
+    # titles that run over several lines put the item above out of a few words' reach
+    reqs = _extract(
+        "Textes de référence :\n"
+        "- Décret n° 99-123 du 4 avril 1999 relatif aux conditions d'accès des\n"
+        "bâtiments d'habitation collectifs et des maisons individuelles lors de leur\n"
+        "construction et modifiant le code ;\n"
+        "- Arrêté du 9 octobre 2004 relatif aux portes ;\n"
+        "Les châssis respecteront l'arrêté du 2 juin 1996 relatif aux façades."
+    )
+    assert "Décret du 4 avril 1999" in _values(reqs, F.REGULATION)
+    assert "Arrêté du 9 octobre 2004" not in _values(reqs, F.REGULATION)
+

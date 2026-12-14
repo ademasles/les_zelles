@@ -43,9 +43,10 @@ def _date_text(match: re.Match[str]) -> str:
     return f"{match.group(1)} du {match.group(2)}"
 
 
-# The line above ends a dated text: "… du 12 mars 2001" (one item of a list of them).
+# A line above starts with a regulation text ("- Décret … du 12 mars 2001"): an earlier item
+# of a list of them, whose titles may run over several lines.
 _DATED_LINE_ABOVE = re.compile(
-    r"\b(?:arrêtés?|décrets?|circulaires?|ordonnances?|lois?)\b[^\n]*\b\d{4}\b[^\n]*\n[^\n]*$",
+    r"\n[\s\-–•*]*(?:arrêtés?|décrets?|circulaires?|ordonnances?|lois?)\b",
     _I,
 )
 
@@ -388,6 +389,7 @@ RULES: list[Rule] = [
         # a copied list of dated texts: only its first item, the rest restate the
         # general regulations rather than bind the joinery
         before_excludes=_DATED_LINE_ABOVE,
+        before_reach=400,
     ),
     Rule(
         F.REGULATION,

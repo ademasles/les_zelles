@@ -290,7 +290,11 @@ def _keep(
     ):
         return False
     before = body[max(0, match.start() - _BEFORE) : match.start()]
-    if rule.before_excludes is not None and rule.before_excludes.search(before):
+    if rule.before_excludes is not None and rule.before_excludes.search(
+        body[max(0, match.start() - rule.before_reach) : match.start()]
+        if rule.before_reach > _BEFORE
+        else before
+    ):
         return False
     if rule.before_requires is not None and not rule.before_requires.search(before):
         return False

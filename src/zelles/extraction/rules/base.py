@@ -22,6 +22,9 @@ class Rule:
     normalize: Callable[[re.Match[str]], str] | None = None
     # the few words just before the match must not match this ("Dn,e,w + Ctr ≥ 39 dB")
     before_excludes: re.Pattern[str] | None = None
+    # how far back ``before_excludes`` looks, when a list's earlier items sit further
+    # than the usual few words (0: the usual)
+    before_reach: int = 0
     # the sentence, its section headings or its list's lead-in must match this ("Tenue au
     # feu" > "... sont M1"; "Porte automatique comprenant : - radars …")
     context_requires: re.Pattern[str] | None = None
