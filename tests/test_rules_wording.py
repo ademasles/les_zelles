@@ -2102,3 +2102,16 @@ def test_a_blind_box_its_curtain_and_the_protected_bay_s_solar_factor_are_read()
     assert "lames à double paroi en aluminium laqué" in _values(curtain, F.SHUTTERS)
     bay = _extract("Facteur solaire de la baie protégée ≤ 0,12 pour les bureaux exposés.")
     assert "Facteur solaire de la baie protégée ≤ 0,12" in _values(bay, F.SHUTTERS)
+
+
+def test_fitting_into_the_external_insulation_and_frames_set_before_the_floor() -> None:
+    reqs = _extract(
+        "Les fenêtres seront posées dans l'isolant, sur consoles réglables.\n\n"
+        "Montage intégré dans l'isolation par l'extérieur pour les façades nord.\n\n"
+        "Huisseries métalliques posées sur dalle brute avant carrelage."
+    )
+    assert _values(reqs, F.INSTALLATION) >= {
+        "posées dans l'isolant",
+        "Montage intégré dans l'isolation par l'extérieur",
+        "posées sur dalle brute avant carrelage",
+    }

@@ -218,4 +218,19 @@ RULES: list[Rule] = [
             _I,
         ),
     ),
+    Rule(  # fitting into the external insulation, and frames set on the slab before its
+        # floor: "pose en ITE", "montage dans l'isolant", "posées avant chape"
+        F.INSTALLATION,
+        re.compile(
+            r"\b(?:pos(?:e|ée?s?)|mise\s+en\s+place|montage)\s+(?:extérieure?\s+)?(?:intégrée?s?\s+)?"
+            r"(?:en\s+ITE\b|(?:à|dans)\s+(?:l['’]\s*)?(?:isolation\s+(?:thermique\s+)?"
+            r"(?:par\s+l['’]\s*)?extérieure?|isolant\b|ITE\b))"
+            r"|\bpos(?:e|ée?s?)\s+(?:directement\s+)?(?:sur\s+(?:la\s+)?dalle(?:\s+brute)?\s+)?"
+            r"(?:avant|après)\s+(?:la\s+|le\s+)?(?:chape|ragréage|carrelage|revêtement\s+de\s+sol)"
+            r"(?:\s+ou\s+(?:chape|ragréage|carrelage))?\b",
+            _I,
+        ),
+        0.65,
+        excludes=_NO_INSTALL_SPEC,
+    ),
 ]
