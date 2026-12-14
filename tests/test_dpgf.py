@@ -181,8 +181,12 @@ def test_a_ranked_entry_s_line_goes_to_that_entry_or_its_article() -> None:
     assert [ln.number for ln in lines] == ["6.2.1.1", "6.2.1.2", "6.4.1"]
     book = ItemBook(
         items=[
-            JoineryItem(name="6.2.1.1 Fenêtre oscillo-battante - 120 x 135 cm", kind=ItemKind.WINDOW),
-            JoineryItem(name="6.2.1.2 Porte-fenêtre 2 vantaux - 140 x 215 cm", kind=ItemKind.WINDOW),
+            JoineryItem(
+                name="6.2.1.1 Fenêtre oscillo-battante - 120 x 135 cm", kind=ItemKind.WINDOW
+            ),
+            JoineryItem(
+                name="6.2.1.2 Porte-fenêtre 2 vantaux - 140 x 215 cm", kind=ItemKind.WINDOW
+            ),
             JoineryItem(name="6.4 Volets roulants", kind=ItemKind.SHUTTER),
         ]
     )
