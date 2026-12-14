@@ -133,6 +133,22 @@ Settled while keying the 12 train tenders. Each one is now a rule.
 - **Existing joinery.** Work on existing joinery or cladding is not keyed, but
   existing hardware re-used on the new joinery (`crémones existantes`) is keyed
   under `hardware`.
+- **Access control.** Badge readers, push buttons and alarm or position
+  contacts are the electrician's: they are not keyed, even in the joinery
+  article. A door part they imply (an electric strike, a motor lock) is.
+- **Automatic doors.** When the lot supplies an automatic door, its own
+  equipment is keyed under `hardware`, one entry per part: operator or motor,
+  radars and detectors, program selector or programmer, key switch or key
+  release, backup supply, electric locking, manual release, safety cells.
+- **Parts every joinery has.** A part that every tender's joinery has and that
+  is not priced apart (a blind's bottom bar or load bar, a cover strip) is not
+  keyed.
+- **Finishes and labels the joinery does not use.** A finish named only in a
+  copied clause is boilerplate, and so is a label that certifies only that
+  finish. The label is keyed when an article asks for the finish it certifies.
+- **Types named in general text.** A type or part named only in general text
+  that no article uses is not keyed; a heading that titles one of the lot's
+  articles counts as an article.
 
 **Where a value goes**
 
@@ -144,7 +160,12 @@ Settled while keying the 12 train tenders. Each one is now a rule.
 - A figure with no numeric field of its own is written as text under the part
   it describes: a glass `Sg` under `glazing_type`, a shutter box `Uc` or a
   `gtot` under `shutters`. A glass `Sg` is never `sw`, and a `TLg` is never
-  `tlw`.
+  `tlw`. The solar factor of the bay with its blind down ("facteur solaire de
+  la baie protégée") is a `gtot`.
+- A plain "facteur solaire" given with the window's Uw and TLw is `sw`; the
+  glass's ("facteur solaire du vitrage", `g`) is text under `glazing_type`.
+- A thermal break (`rupture de pont thermique`) goes under `profile_system`
+  wherever the lot's joinery is required to have one.
 - `uw` holds the U-value of the whole element, so `Ud` (doors) and `Ucw`
   (curtain walls) go there too.
 - `acoustic` also holds a façade target that the CCTP sets for the joinery
@@ -192,7 +213,12 @@ Settled while keying the 12 train tenders. Each one is now a rule.
   `55.2`, `66.2`).
 - **Colours.** A colour name given with its RAL code is one entry, the RAL
   code. "Peinture blanche" gives a `finish` (`peinture`) and a `color`
-  (`blanche`).
+  (`blanche`). A colour left to the architect is keyed as written
+  (`teinte au choix de l'architecte`).
+- **AEV.** One entry per classification, its classes in A, E, V order, even
+  when the three stand on separate lines.
+- **A class beside its figure.** A class that restates the figure next to it
+  (`AC1` beside its dB) is not a second entry.
 - **Hardware models** are written with their part (`ferme-porte DC700`).
   A hardware entry is the part with the words that identify it (model, maker,
   finish, function), cut at the first clause that adds another part or a
@@ -249,7 +275,9 @@ every quote. Add `--blind` on validation, so that only counts are printed.
    A recap reviewed in the web UI gives another draft: Recap review, then
    Draft keys, downloads `expected.draft.json` and `items.draft.json` with the
    lines as they stand after the review. It leans towards the system like the
-   rules' draft, so it serves train tenders only.
+   rules' draft, so it serves train tenders only. Train tenders added from
+   December 2026 are keyed like validation, from the CCTP alone, so that they
+   measure the rules as fairly as validation does.
 2. **Read.** Read the joinery lot end to end and add what the draft missed.
    Delete what it found but the rules above exclude.
 3. **Check.** One pass per field against the table above. Write doubts in
@@ -296,6 +324,11 @@ the recap test set (five train tenders) and for any tender whose recap is checke
 
 ## Change log
 
+- **2026-12-14:** doubts settled on the train tenders keyed without a draft:
+  access control against an automatic door's equipment, parts every joinery
+  has, finishes and labels the joinery does not use, types named in general
+  text, solar factors, thermal breaks, AEV order, a class beside its figure,
+  colours left to the architect.
 - **2026-12-12:** questions for the question agent (`questions.json`).
 - **2026-12-11:** item keys (`items.json`) for the recap test set.
 - **2026-12-11:** the source note says who reads the public tenders: a cloud
