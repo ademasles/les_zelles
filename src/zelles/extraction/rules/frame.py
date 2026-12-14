@@ -413,6 +413,8 @@ RULES: list[Rule] = [
             r"paumelles?|fiches?|garnitures?",
             _I,
         ),
+        # a step done before or after the coating names it in passing
+        before_excludes=re.compile(r"\b(?:avant|après)\s+(?:le\s+|la\s+|l['’]\s*)?$", _I),
         normalize=_finish,
     ),
     Rule(  # "PVC plaxé", "plaxés ou laqués bi-couleur": the profiles' own finish

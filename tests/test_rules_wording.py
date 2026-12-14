@@ -640,6 +640,17 @@ def test_a_finish_label_keeps_its_class_and_a_coating_where_it_is_done() -> None
     } <= finish
 
 
+def test_a_step_before_or_after_a_coating_names_no_finish() -> None:
+    assert not _values(
+        _extract(
+            "Les profilés seront dégraissés et chromatés avant le thermolaquage.\n\n"
+            "Les retouches après laquage restent à la charge du titulaire."
+        ),
+        F.FINISH,
+    )
+    assert "thermolaqué" in _values(_extract("Profilés thermolaqués."), F.FINISH)
+
+
 def test_a_finish_said_in_full_elsewhere_is_said_once() -> None:
     text = (
         "# 2 Menuiseries extérieures\n\n## 2.1 Généralités\n\n"
