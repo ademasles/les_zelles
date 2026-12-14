@@ -84,7 +84,7 @@ fields.
 | `hardware` | one entry per part named: handle, hinge, lock, closer, strike | general "quincaillerie de qualité" |
 | `shutters` | type, box, slat material, drive: `volet roulant`, `coffre tunnel`, `manœuvre électrique` | the acoustic rating of the box |
 | `air_inlets` | type, airflow module, acoustic rating, `hygroréglable` | the ventilation system of the building |
-| `installation` | `pose en applique`, `pose en tunnel`, `rénovation sur dormant existant`, `dépose totale`, sealing | site logistics |
+| `installation` | `pose en applique`, `pose en tunnel`, `rénovation sur dormant existant`, `dépose totale`, sealing and fixings that name a product or a method | site logistics, a bare seal or fixing |
 | `standards` | each code as cited: `NF DTU 36.5`, `NF EN 14351-1` | the year unless the CCTP gives it |
 | `certifications` | marks and labels: `CE`, `NF`, `Avis Technique`, `CEKAL`, `Acotherm`, `SNFQ`, `PEFC` | |
 | `regulation` | frameworks: `RE2020`, `RT existant`, `ERP`, `sismique` | standards |
@@ -183,6 +183,12 @@ Settled while keying the 12 train tenders. Each one is now a rule.
   not repeated under `hardware`. A window film (`vitrophanie`) is a glazing
   marking only when the text says so (marking, contrast, PMR, a height);
   otherwise it decorates or hides the glass and is text under `glazing_type`.
+- Sealing and fixings go under `installation` when the text says what they are
+  made of or how they hold: `joint élastomère sur fond de joint`, `calfeutrement
+  par mousse imprégnée`, `pattes en acier galvanisé`, `scellement chimique`. The
+  bare word (`calfeutrement périphérique`, `joints d'étanchéité`, `pattes de
+  fixation`, `fixation mécanique`) names what every frame has and is not keyed,
+  nor is a duty to seal or fix.
 - `opening_type` holds how an opening opens, one entry per type as written:
   `oscillo-battant`, `coulissant`, `châssis fixe`, `soufflet`, `porte à 2
   vantaux`. Not the item's full description (`Porte vitrée à 2 vantaux égaux
@@ -220,7 +226,12 @@ Settled while keying the 12 train tenders. Each one is now a rule.
 - **Colours.** A colour name given with its RAL code is one entry, the RAL
   code. "Peinture blanche" gives a `finish` (`peinture`) and a `color`
   (`blanche`). A colour left to the architect is keyed as written
-  (`teinte au choix de l'architecte`).
+  (`teinte au choix de l'architecte`), from its colour word to its chooser and
+  the range it is chosen in (`teinte RAL au choix de l'architecte dans la gamme
+  du fabricant`), for anything the lot supplies (frames, panels, blinds,
+  shutters), not for joints, hardware or films. It is one entry per tender and
+  chooser, in its first wording. A choice with no colour word (`laqué au choix
+  du maître d'œuvre`) is no `color` entry.
 - **AEV.** One entry per classification, its classes in A, E, V order, even
   when the three stand on separate lines.
 - **A class beside its figure.** A class that restates the figure next to it
@@ -335,7 +346,8 @@ the recap test set (five train tenders) and for any tender whose recap is checke
   has, finishes and labels the joinery does not use, types named in general
   text, solar factors, thermal breaks, AEV order, a class beside its figure,
   colours left to the architect, the fire regulation's technical
-  instructions, a plain light transmission, window films.
+  instructions, a plain light transmission, window films, the colour choices
+  of what the lot supplies, sealing and fixings.
 - **2026-12-12:** questions for the question agent (`questions.json`).
 - **2026-12-11:** item keys (`items.json`) for the recap test set.
 - **2026-12-11:** the source note says who reads the public tenders: a cloud
