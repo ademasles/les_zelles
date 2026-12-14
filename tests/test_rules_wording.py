@@ -1338,24 +1338,48 @@ def test_no_bare_radio_and_no_size_as_a_heading_kind() -> None:
 
 @pytest.mark.parametrize(
     ("text", "colour"),
-    [
+    [  # as the text words it, from its colour word
         (
             "Les profilés seront de teinte RAL au choix de l'architecte.",
-            "RAL au choix de l'architecte",
+            "teinte RAL au choix de l'architecte",
         ),
-        ("Couleur RAL suivant choix de l’architecte.", "RAL au choix de l'architecte"),
-        ("Teinte RAL et aspect au choix de l'architecte.", "RAL au choix de l'architecte"),
+        ("Couleur RAL suivant choix de l’architecte.", "Couleur RAL suivant choix de l'architecte"),
+        (
+            "Teinte RAL et aspect au choix de l'architecte.",
+            "Teinte RAL et aspect au choix de l'architecte",
+        ),
         (
             "Coloris des lames au choix de l'architecte dans la gamme standard du fabricant.",
-            "au choix de l'architecte dans la gamme standard du fabricant",
+            "Coloris des lames au choix de l'architecte dans la gamme standard du fabricant",
         ),
-        ("Coloris au choix du maître d'œuvre.", "au choix du maître d'œuvre"),
-        # the RAL range is only an example there
-        ("Teinte RAL ou autres selon le choix de l'architecte.", "au choix de l'architecte"),
+        ("Coloris au choix du maître d'œuvre.", "Coloris au choix du maître d'œuvre"),
+        (
+            "Teinte RAL ou autres selon le choix de l'architecte.",
+            "Teinte RAL ou autres selon le choix de l'architecte",
+        ),
+        # who it is left to, and how a tender may spell it
+        (
+            "Teinte RAL au choix de l'architecte conseil.",
+            "Teinte RAL au choix de l'architecte conseil",
+        ),
+        (
+            "Menuiseries laquées, teintes aux choix de l'architecte.",
+            "teintes aux choix de l'architecte",
+        ),
+        (
+            "Teinte RAL, couleur au choix de l'architecte.",
+            "Teinte RAL, couleur au choix de l'architecte",
+        ),
+        # a colour named before it is another part's
+        (
+            "Teinte grise pour les châssis, coloris des volets au choix de l'architecte.",
+            "coloris des volets au choix de l'architecte",
+        ),
     ],
 )
 def test_a_colour_left_to_the_architect_is_a_colour(text: str, colour: str) -> None:
-    assert _values(_extract(text), F.COLOR) == {colour}
+    assert colour in _values(_extract(text), F.COLOR)
+    assert not {v for v in _values(_extract(text), F.COLOR) if "choix" in v} - {colour}
 
 
 def test_a_colour_left_to_the_architect_is_not_a_part_colour() -> None:
@@ -1768,20 +1792,20 @@ def test_a_colour_said_by_another_or_left_to_a_choice_is_read() -> None:
         "identiques à l'existant"
     }
     assert colour("Coloris de la gamme RAL standard au choix du maître d'œuvre.") == {
-        "RAL au choix du maître d'œuvre"
+        "Coloris de la gamme RAL standard au choix du maître d'œuvre"
     }
     assert colour("Coloris selon les indications des plans et choix du maître d'œuvre.") == {
-        "au choix du maître d'œuvre"
+        "Coloris selon les indications des plans et choix du maître d'œuvre"
     }
     assert colour("Teintes à prévoir dans tout le nuancier RAL, au choix du maître d'œuvre.") == {
-        "RAL au choix du maître d'œuvre"
+        "Teintes à prévoir dans tout le nuancier RAL, au choix du maître d'œuvre"
     }
     assert not colour("Joints de teinte identique aux profilés.")  # a joint's, no frame's
     assert not colour("Vitrophanie, teinte de la gamme du fabricant au choix du maître d'œuvre.")
     film = _extract("Modèle et couleur au choix de la maîtrise d'œuvre.", "2.5.3 Vitrophanie")
     assert not _values(film, F.COLOR)  # the film's, by its article's title
     assert colour("Modèle et couleur au choix de la maîtrise d'œuvre.") == {
-        "au choix de la maîtrise d'œuvre"
+        "couleur au choix de la maîtrise d'œuvre"
     }
     # a RAL code is given: what is left to choose is the aspect, or nothing
     assert colour("Thermolaquage, teinte RAL 7016 selon choix de l'architecte.") == {"RAL 7016"}

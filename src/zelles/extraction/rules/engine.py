@@ -503,7 +503,7 @@ def extract_with_rules(chunks: list[Chunk]) -> list[Requirement]:
                 if once and _inside(spans, rule.field, start, end):
                     continue  # "compribande" inside "calfeutrement par compribande"
                 if rule.field in _ONE_PER_ARTICLE:
-                    slot = (rule.field, f"{chunk.id}:{_slot_word(value)}")
+                    slot = (rule.field, f"{chunk.id}:{rule.slot or _slot_word(value)}")
                     kept = per_slot[slot] = [k for k in per_slot.get(slot, []) if k in found]
                     if not _take_slot(kept, key, req, found, headed, in_heading=in_heading):
                         continue

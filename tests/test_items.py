@@ -988,7 +988,7 @@ def test_an_item_shows_a_colour_once_in_its_fullest_wording() -> None:
         "## 5.2 Fenêtres aluminium\n\n"
         "Fenêtres oscillo-battantes en aluminium.\n"
     ).values()
-    assert _shown(item, F.COLOR) == ["RAL au choix de l'architecte"]
+    assert _shown(item, F.COLOR) == ["Teinte RAL au choix de l'architecte"]
 
 
 @pytest.mark.parametrize(

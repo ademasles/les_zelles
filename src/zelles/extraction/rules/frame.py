@@ -97,14 +97,12 @@ def _ral(match: re.Match[str]) -> str:
     return text
 
 
-def _chosen(match: re.Match[str]) -> str:
-    """One wording for a colour left to a choice: 'teinte RAL suivant choix de l'architecte'
-    -> 'RAL au choix de l'architecte'; a range it is chosen in is kept."""
-    # "teinte RAL ou autres selon le choix de ...": the RAL range is no more than an example
-    ral = "RAL " if re.search(r"\bRAL\b(?!\s+ou\s+autres?)", match.group(0)) else ""
-    who = " ".join(match.group("who").split())
-    within = " ".join((match.group("within") or "").split())
-    return f"{ral}au choix {who}{' ' + within if within else ''}"
+# Who a colour is left to ("de l'architecte conseil", "du maître d'œuvre"), and the range it
+# is chosen in.
+_CHOOSER = (
+    r"de\s+l['’]\s*architecte(?:[\s-]+conseil)?|du\s+ma[îi]tre\s+d['’]\s*(?:(?:œ|oe)uvre|ouvrage)"
+)
+_RANGE = r"(?:\s+dans\s+la\s+gamme\s+[^.;,\n]{3,60})?"
 
 
 def _finish(match: re.Match[str]) -> str:
@@ -179,18 +177,18 @@ RULES: list[Rule] = [
         0.7,
         excludes=_NOT_THE_FRAME,
     ),
-    Rule(  # a colour left to the architect: the recap says so rather than nothing
+    Rule(  # a colour left to the architect: the recap says so rather than nothing, in the
+        # text's words from its colour word ("Teinte RAL au choix de l'architecte")
         F.COLOR,
         re.compile(
             r"\b(?:teintes?|coloris|couleurs?)\b(?:\s+(?:des\s+)?(?:lames|profil[ée]s|toiles?))?"
-            r"\s*:?\s*(?:RAL\s+)?(?:(?:et|ou)\s+(?:aspects?|autres?)\s+)?(?:au|suivant|selon)\s+(?:le\s+)?choix\s+"
-            r"(?P<who>de\s+l['’]\s*architecte|du\s+ma[îi]tre\s+d['’]\s*(?:(?:œ|oe)uvre|ouvrage))"
-            r"(?:\s+(?P<within>dans\s+la\s+gamme\s+[^.;,\n]{3,60}))?",
+            r"\s*:?\s*(?:RAL\s+)?(?:(?:et|ou)\s+(?:aspects?|autres?)\s+)?(?:aux?|suivant|selon)\s+"
+            rf"(?:le\s+)?choix\s+(?:{_CHOOSER}){_RANGE}",
             _I,
         ),
         0.7,
         excludes=_NOT_THE_FRAME,
-        normalize=_chosen,
+        slot="choix",  # two wordings of the choice in an article are one requirement
     ),
     Rule(
         F.FRAME_MATERIAL,
@@ -539,21 +537,21 @@ RULES: list[Rule] = [
         normalize=lambda m: " ".join(m.group("ref").split()),
     ),
     Rule(  # a colour left to a choice, with words between: "teintes du nuancier RAL au choix
-        # du maître d'œuvre"; not a RAL code given, nor an aspect left to choose
+        # du maître d'œuvre"; not a RAL code given, nor an aspect left to choose, nor a colour
+        # named before it ("teinte blanche, volets teinte au choix …" leaves the volets' alone)
         F.COLOR,
         re.compile(
             r"\b(?:teintes?|coloris|couleurs?)\b"
-            r"(?:(?!RAL\s*\d|\b\d{4}\b|\baspects?\b|\bfinitions?\b|\bbrillances?\b)[^.;\n]){0,80}?"
-            r"\b(?:au|suivant|selon|et)\s+(?:le\s+)?"
-            r"choix\s+(?P<who>de\s+l['’]\s*architecte|du\s+ma[îi]tre\s+d['’]\s*(?:(?:œ|oe)uvre"
-            r"|ouvrage)|de\s+la\s+ma[îi]trise\s+d['’]\s*(?:œ|oe)uvre)"
-            r"(?:\s+(?P<within>dans\s+la\s+gamme\s+[^.;,\n]{3,60}))?",
+            r"(?:(?!RAL\s*\d|\b\d{4}\b|\baspects?\b|\bfinitions?\b|\bbrillances?\b"
+            r"|\b(?:blanc(?:he)?|gris[e]?|noire?|beige|ivoire|sable|bronze|anthracite)s?\b)[^.;\n]){0,80}?"
+            rf"\b(?:aux?|suivant|selon|et)\s+(?:le\s+)?choix\s+"
+            rf"(?:{_CHOOSER}|de\s+la\s+ma[îi]trise\s+d['’]\s*(?:œ|oe)uvre){_RANGE}",
             _I,
         ),
         0.6,
         excludes=_NOT_THE_FRAME_NOR_FILM,
         heading_excludes=_FILM_ARTICLE,
-        normalize=_chosen,
+        slot="choix",
     ),
     Rule(  # a RAL code listed by its number after another: "RAL 8004 ou 8003", "RAL 9010/7016"
         F.COLOR,

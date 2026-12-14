@@ -40,6 +40,9 @@ class Rule:
     lead_requires: re.Pattern[str] | None = None
     # a value inside a longer one of its field in the article is that one read again
     inside_once: bool = False
+    # the word its values hold their place in the article by, when not their first word:
+    # "Teinte RAL au choix de l'architecte" and "coloris au choix de l'architecte" are one
+    slot: str = ""
     name: str = ""  # "<field>.<n>", given by ``_named``; carried by every value it finds
 
 
