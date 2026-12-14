@@ -146,6 +146,11 @@ Settled while keying the 12 train tenders. Each one is now a rule.
 - **Finishes and labels the joinery does not use.** A finish named only in a
   copied clause is boilerplate, and so is a label that certifies only that
   finish. The label is keyed when an article asks for the finish it certifies.
+  A wood label (`PEFC`, `FSC`) is keyed when the lot's joinery or its parts are
+  made of wood, each label offered as its own entry.
+- **Trade bodies.** A trade body is keyed under `certifications` only as a
+  label or mark the products carry (`joints labellisés SNJF`), not when the
+  text cites its rules or directives (`règles professionnelles du SNJF`).
 - **Types named in general text.** A type or part named only in general text
   that no article uses is not keyed; a heading that titles one of the lot's
   articles counts as an article.
@@ -353,7 +358,7 @@ the recap test set (five train tenders) and for any tender whose recap is checke
   colours left to the architect, the fire regulation's technical
   instructions, a plain light transmission, window films, the colour choices
   of what the lot supplies, sealing and fixings, a shutter's end slat, ranges
-  of codes and a code in two notations.
+  of codes and a code in two notations, wood labels and trade bodies.
 - **2026-12-12:** questions for the question agent (`questions.json`).
 - **2026-12-11:** item keys (`items.json`) for the recap test set.
 - **2026-12-11:** the source note says who reads the public tenders: a cloud
