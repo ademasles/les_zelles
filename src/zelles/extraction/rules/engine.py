@@ -477,7 +477,11 @@ _MEASURE_AFTER = re.compile(r"\s*\d+(?:[.,]\d+)?\s*(?:mm|cm|ml|m|kg|daN)\b")
 
 
 # A heading that ends on a page number after its title: "4.2 Volets roulants 12".
-_PAGED = re.compile(r"^(?P<label>.*[a-z])\s+\d{1,3}$")
+_PAGED = re.compile(r"^(?P<label>.*[a-z])\s+(?P<page>\d{1,3})$")
+# Contents lines run together: a title, its page number, the next entry's number.
+_CONTENTS_RUN = re.compile(r"[^\W\d_]{2,}\s+\d{1,3}\s+\d{1,2}(?:\.\d{1,2})+(?!\d)")
+# A word that ends a sentence: running text, not contents lines.
+_PROSE = re.compile(r"[^\W\d_]{2,}\.(?:\s|$)")
 
 
 def _label_key(label: str) -> str:
@@ -489,14 +493,43 @@ def _contents_entries(chunks: list[Chunk]) -> set[int]:
 
     "4.2 Volets roulants 12" names the article "4.2 Volets roulants" with its page, and
     the text under it is more contents lines, joined: titles and page numbers that
-    require nothing.
+    require nothing. A heading on a page number is a contents line when another heading
+    says it without the number, when the text under it runs on with more contents lines,
+    or when it stands beside a contents line and points to a later page. Text with
+    sentences under it is never a contents page.
     """
     labels = {_label_key(label) for chunk in chunks for label in chunk.section_path}
-    return {
+    paged: dict[int, tuple[re.Match[str], str]] = {}
+    for index, chunk in enumerate(chunks):
+        below = _below_heading(chunk)
+        if (line := _PAGED.match(_label_key(chunk.heading))) and not _PROSE.search(below):
+            paged[index] = (line, below)
+    contents = {
         index
-        for index, chunk in enumerate(chunks)
-        if (paged := _PAGED.match(_label_key(chunk.heading))) and paged["label"] in labels
+        for index, (line, below) in paged.items()
+        if line["label"] in labels
+        or (_CONTENTS_RUN.search(below) and _points_ahead(chunks[index], line))
     }
+    grew = True
+    while grew:  # the rest of the run: "8.3.2 Stores 38" beside "8.3.1 Volets 35"
+        grew = False
+        for index, (line, _) in paged.items():
+            beside = index - 1 in contents or index + 1 in contents
+            if index not in contents and beside and _points_ahead(chunks[index], line):
+                contents.add(index)
+                grew = True
+    return contents
+
+
+def _points_ahead(chunk: Chunk, line: re.Match[str]) -> bool:
+    """Whether a heading's page number is past the page the heading stands on."""
+    return chunk.page_start is None or int(line["page"]) > chunk.page_start
+
+
+def _below_heading(chunk: Chunk) -> str:
+    """A chunk's text under its heading line."""
+    text = chunk.text
+    return text[len(chunk.heading) :] if chunk.heading and text.startswith(chunk.heading) else text
 
 
 def extract_with_rules(chunks: list[Chunk]) -> list[Requirement]:

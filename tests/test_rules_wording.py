@@ -973,6 +973,28 @@ def test_a_contents_page_read_as_articles_requires_nothing() -> None:
     assert not any("manuels" in v for v in shutters)
 
 
+def test_a_contents_page_is_known_by_its_run_of_lines_and_never_holds_sentences() -> None:
+    def read(text: str) -> list[Requirement]:
+        document, _ = parse_document(text.encode(), "cctp.md")
+        return extract_with_rules(chunk_document(document))
+
+    articles = (
+        "# 3 Menuiseries extérieures\n\n## 3.1 Fenêtres\n\nFenêtres en bois.\n\n"
+        "## 3.2 Volets roulants\n\nVolets roulants à lames en aluminium.\n"
+    )
+    # entries worded unlike their articles: known by the lines run under them
+    contents = (
+        "# Sommaire\n\n## 3.1 Fenêtres 4\n\n## 3.2 Volets roulants manuels 6\n\n"
+        "Volets roulants à manivelle 6 3.2.1 Coffres 7\n\n## 3.3 Stores intérieurs 8\n\n"
+    )
+    shutters = _values(read(contents + articles), F.SHUTTERS)
+    assert "Volets roulants à lames en aluminium" in shutters
+    assert not any("manivelle" in v or "Stores" in v for v in shutters)
+    # the text after the last contents line, in sentences, is read
+    preamble = "# Sommaire\n\n## 3.1 Fenêtres 4\n\nLes châssis seront en PVC. Pose en applique.\n\n"
+    assert "PVC" in _values(read(preamble + articles), F.FRAME_MATERIAL)
+
+
 def test_part_descriptions_keep_counts_and_whole_names() -> None:
     reqs = _extract(
         "Ferrage 4 paumelles de 160 mm par vantail.\n\n"
