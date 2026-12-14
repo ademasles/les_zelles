@@ -107,9 +107,11 @@ _EXCLUSION_LEAD = re.compile(
     r"\bne\s+(?:font|fait)\s+pas\s+partie\b|\bprestations?\s+exclues?\b|\bsont\s+exclus\b", _I
 )
 # Sentences about parts in general, their upkeep or works outside the joinery: no part spec
-# ("ferrures de bonne qualité", "serrure livrée avec 3 clés", "remise en état des paumelles").
+# ("ferrures de bonne qualité", "serrure livrée avec 3 clés", "remise en état des paumelles",
+# "graissage des crémones").
 _NO_PART_SPEC = re.compile(
     r"bonne\s+qualité|notoirement|livrée?s?\s+avec\s+(?:\d|trois|deux)\s+cl|remise\s+en\s+état|"
+    r"\bgraiss(?:er|age)\b|\blubrifi(?:er|cation)\b|\bmaintenance\b|"
     r"\bcontrôle,|voir\s+article|\btels?\s+que\b|\betc\b|provisoires?|clé\s+de\s+chantier|"
     r"[àa]\s+charge\s+du\s+lot|titulaire\s+du\s+(?:présent\s+)?lot|le\s+cas\s+échéant|quelconque\s+oubli|"
     r"sont\s+décrits|raccordements?\s+électriques|\bminium\b|dimensionn|\bnoeuds?\b|\bassemblages?\b|"

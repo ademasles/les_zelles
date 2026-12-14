@@ -560,6 +560,15 @@ def test_a_part_s_description_goes_on_past_a_comma_ou_or_avec() -> None:
     }
 
 
+def test_a_part_named_for_its_upkeep_is_no_part_spec() -> None:
+    for body in (
+        "Graissage annuel des crémones et des paumelles.",
+        "Lubrifier les ferme-portes avant la réception.",
+        "Maintenance des ferme-portes pendant l'année de parfait achèvement.",
+    ):
+        assert not _values(_extract(body), F.HARDWARE), body
+
+
 def test_a_stop_on_a_shutter_slat_is_not_window_hardware() -> None:
     reqs = _extract("Une butée caoutchouc limite la course du tablier en position haute.")
     assert not _values(reqs, F.HARDWARE)
