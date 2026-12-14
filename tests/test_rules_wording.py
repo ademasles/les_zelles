@@ -1948,3 +1948,17 @@ def test_a_shutter_s_listed_parts_are_read_under_a_lead_in_that_names_it() -> No
     )
     said = _values(_extract(body, "2.2 Fenêtres"), F.SHUTTERS)
     assert not said & {"commandes à levier", "lames de ventilation"}
+
+
+def test_a_door_s_access_control_is_read_only_when_the_lot_supplies_it() -> None:
+    said = _values(
+        _extract("Porte du hall avec lecteur de badge et bouton poussoir de sortie."),
+        F.HARDWARE,
+    )
+    assert {"lecteur de badge", "bouton poussoir de sortie"} <= said
+    for other in (
+        "Le bouton poussoir intérieur est prévu par le lot électricité.",
+        "Gâche électrique compatible avec la pose ultérieure d'un lecteur de badge.",
+    ):
+        hardware = _values(_extract(other), F.HARDWARE)
+        assert not any("bouton" in v or "lecteur" in v for v in hardware), other

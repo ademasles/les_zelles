@@ -97,12 +97,18 @@ _PARTS = "|".join(
         r"(?:doubles?\s+)?vérins?",
         r"motorisations?\s+à\s+cha[îi]nes?",
         r"(?:parties\s+)?ouvrantes?\s+motorisées?",
-        # a door's hinges, stops, buttons and bolts; what holds it open; its access control
+        # a door's hinges, stops, buttons and bolts; what holds it open
         r"charnières?",
         r"butoirs?",
-        r"boutons?\s+(?:poussoirs?|(?:de|à)\s+condamnation)",
+        r"boutons?\s+(?:de|à)\s+condamnation",
         r"(?:systèmes?\s+(?:à\s+)?)?pênes?\s+dormants?",
         r"(?:systèmes?|dispositifs?)\s+de\s+maintien\s+(?:en\s+position\s+)?(?:de\s+la\s+porte\s+)?ouverte?s?",
+    ]
+)
+# A door's access control: what the electrician often supplies, and the joinery only prepares.
+_ACCESS_PARTS = "|".join(
+    [
+        r"boutons?\s+poussoirs?",
         r"contacts?\s+(?:de\s+position|de\s+feuillure|magnétiques?)",
         r"lecteurs?\s+de\s+badges?",
     ]
@@ -157,6 +163,21 @@ RULES: list[Rule] = [
         0.6,
         # the screws of a roof or of cladding are not the joinery's
         excludes=re.compile(r"charpente|couverture|toiture|bardage|crochets?", _I),
+    ),
+    Rule(  # a door's push button, badge reader or position contact that the lot supplies
+        F.HARDWARE,
+        re.compile(rf"{_START}(?:{_ACCESS_PARTS})\b{_HW}{{0,60}}", _I),
+        0.6,
+        # not one another lot provides ("prévu par le lot électricité") or fits later
+        # ("compatible avec la pose ultérieure d'un lecteur"), nor a shutter's control
+        excludes=re.compile(
+            r"\blots?\s+(?:électricité|électriques?|courants?\s+(?:faibles|forts)|CF[AO])\b"
+            r"|\bprévus?\s+(?:au|par\s+le|dans\s+le)\s+lot\b|\bhors\s+lot\b|\bcompatibles?\b"
+            r"|\bultérieure?s?\b|\battentes?\b|\bfourni(?:e|s|es)?\s+par\b"
+            r"|\bvolets?\b|\bstores?\b|\btabliers?\b|\bbannes?\b",
+            _I,
+        ),
+        before_excludes=_ABSENT,
     ),
     Rule(
         F.ACCESSIBILITY,
