@@ -395,15 +395,17 @@ RULES: list[Rule] = [
         ),
         0.6,
     ),
-    Rule(  # a crank and a box, named with what makes them: "manivelle amovible", "coffre tunnel"
+    Rule(  # a crank, and a box named by its kind: "manivelle amovible", "coffre tunnel"
         F.SHUTTERS,
         re.compile(
             r"\bmanivelles?(?:\s+(?:amovibles?|de\s+secours|décrochables?|coudées?))?\b"
-            r"|\bcoffre\s+(?![-–]|afin\b|de\s+serrure|avec\s+cylindre|en\s+tôle)[^.;,\n]{2,40}",
+            r"|\bcoffres?\s+(?:tunnels?|demi[- ]linteaux?|extérieurs?|intérieurs?|rénovation|isolés?"
+            r"|pans?\s+coupés?|quarts?\s+de\s+rond)\b",
             _I,
         ),
         0.65,
         excludes=re.compile(r"\b(?:Sw|Uw|Ug|TLw)\b", _I),
         before_excludes=_ONLY_NAMED,
+        inside_once=True,  # the box in "volets roulants …, coffre tunnel …" is that shutter's
     ),
 ]

@@ -296,6 +296,19 @@ def test_a_shutter_named_in_two_words_is_named_in_passing() -> None:
     )
 
 
+def test_a_shutter_box_is_read_by_its_kind_and_once_in_its_shutter() -> None:
+    def boxes(body: str) -> set[str]:
+        said = _values(_extract(body, "4.2 Occultations"), F.SHUTTERS)
+        return {v for v in said if v.lower().startswith(("coffre", "manivelle"))}
+
+    assert boxes("Chaque volet motorisé aura une manivelle de secours.") == {"manivelle de secours"}
+    assert boxes("Coffre extérieur laqué dans la teinte des coulisses.") == {"Coffre extérieur"}
+    # a box named with no kind is no box spec
+    assert not boxes("Le coffre recevra la lame finale du tablier.")
+    # the box of a shutter's own clause is read with that shutter, not again alone
+    assert not boxes("Volets roulants à lames aluminium, coffre tunnel isolé, manœuvre par sangle.")
+
+
 def test_an_installation_part_named_with_its_metal_is_the_article_s() -> None:
     reqs = _extract(
         "Les bavettes seront remplacées par des matériaux neufs.\n\n"
