@@ -187,6 +187,8 @@ _GUARD = (
     r"|mains?\s+courantes?|\blongueurs?\b|\blargeurs?\b|\bentraxes?\b"
     r"|signalétiques?|\blettrages?\b|\benseignes?\b"
 )
+# The words that say a part is there for people with reduced mobility.
+_ACCESS_WORD = r"accessib|handicap|mobilit|personnes?\s|PMR"
 # A height a user reaches, from a low pull handle's 0,40 m to a door marking's 1,60 m, and
 # the floor it is measured from.
 _REACH = r"\b(?:0[.,][4-9]\d|1[.,][0-6]\d)\s*ml?\b"
@@ -245,8 +247,10 @@ RULES: list[Rule] = [
             # "PMR" opens a value only when a figure follows it: "PMR, passage utile 0,90 m"
             rf"\bPMR\b(?={_RUN}{{0,60}}?\d\s*(?:cm|mm|m|N)\b){_RUN}{{0,60}}"
             # a threshold's words end where a capitalised word starts the next line's item
-            # ("seuil pour accès handicapés Serrure à cylindre")
-            rf"|\b(?:profilés?\s+(?:de\s+)?)?seuil(?:(?!\s(?-i:[A-ZÀ-Ý][a-zà-ÿ])){_CLAUSE}){{0,60}}"
+            # ("seuil plat de 2 cm Ferme-porte à bras"), unless it says what the threshold
+            # is for ("… la réglementation Accessibilité")
+            r"|\b(?:profilés?\s+(?:de\s+)?)?seuil"
+            rf"(?:(?!\s(?!{_ACCESS_WORD})(?-i:[A-ZÀ-Ý][a-zà-ÿ])){_CLAUSE}){{0,60}}"
             rf"|\beffort de man(?:œ|oe)uvre{_CLAUSE}{{0,40}}"
             r"|\b(?:hauteur|poignées?|organes?\s+de\s+man(?:œ|oe)uvre|commandes?|man(?:œ|oe)uvres?)\b"
             # a guard rail's or a sill's height keeps no one from reaching a handle

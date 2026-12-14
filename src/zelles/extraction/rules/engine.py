@@ -478,7 +478,7 @@ def _whole_parts(value: str, after: str, *, cut: bool) -> str:
     ("… fermée en haut, g" reads "… fermée en haut"), and no value ends inside a bracket:
     one that closes a few words on is finished, else the value stops before it. A value
     cut before its measure takes it ("… à partir de" + "1,50 m", "… de 1,50" + "m"), and
-    one cut after a linking word ends before it ("… 1,50 m de" reads "… 1,50 m"). One that
+    one cut after a linking word or a dash ends before it ("… 1,50 m de" reads "… 1,50 m"). One that
     runs into the next statement ends before it ("… des châssis : les poignées seront").
     """
     if (open_end := _OPEN_MEASURE.search(value)) is not None:
@@ -514,7 +514,7 @@ _OPEN_MEASURE = re.compile(
 _UNIT_AFTER = re.compile(r"\s*(?:mm|cm|ml|m|kg|daN)\b")
 _DANGLING = re.compile(
     r"(?:\s+(?:à\s+partir\s+de|au-delà\s+de|jusqu['’]\s*à|de|d['’]|du|des|à|au|aux|en|par|pour|"
-    r"sur|avec|et|ou))+$",
+    r"sur|avec|et|ou)|\s+[-–])+$",
     re.IGNORECASE,
 )
 _MEASURE_AFTER = re.compile(r"\s*\d+(?:[.,]\d+)?\s*(?:mm|cm|ml|m|kg|daN)\b")
@@ -696,8 +696,15 @@ def _same_part(kept: Requirement, new: Requirement) -> bool:
 
 
 def _informative(req: Requirement) -> tuple[bool, int]:
-    """How much a value says: an installation value naming a material or size first, then length."""
-    specific = req.field == F.INSTALLATION and bool(_INSTALL_DETAIL.search(req.value))
+    """How much a value says: an installation value naming a material or size, or a
+    threshold naming what makes it accessible ("Seuil PMR"), first; then length."""
+    if req.field == F.INSTALLATION:
+        specific = bool(_INSTALL_DETAIL.search(req.value))
+    elif req.field == F.ACCESSIBILITY:
+        value = req.value.lower()
+        specific = bool(_THRESHOLD.match(value) and _ACCESS_CONTEXT.search(value))
+    else:
+        specific = False
     return specific, len(req.value)
 
 

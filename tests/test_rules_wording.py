@@ -2691,10 +2691,22 @@ def test_a_door_s_useful_or_nominal_passage_is_read() -> None:
 
 
 def test_a_threshold_ends_before_the_next_line_s_item() -> None:
-    reqs = _extract(
-        "Porte d'entrée avec seuil pour accès handicapés Serrure avec cylindre sur organigramme."
+    def access(body: str, heading: str = "2.1 Menuiseries extérieures") -> set[str]:
+        return _values(_extract(body, heading), F.ACCESSIBILITY)
+
+    assert access("Porte de service avec seuil plat de 2 cm Ferme-porte à bras compas.") == {
+        "seuil plat de 2 cm"
+    }
+    # what the threshold is for goes on, capitalised or not
+    assert access("Seuil extra-plat respectant la réglementation Accessibilité en vigueur.") == {
+        "Seuil extra-plat respectant la réglementation Accessibilité en vigueur"
+    }
+    # the threshold that names its purpose is the article's, not a longer one beside it
+    body = (
+        "Seuil PMR - Ferrage par paumelles réglables.\n\n"
+        "Seuil en aluminium anodisé posé sur la chape du rez-de-chaussée."
     )
-    assert _values(reqs, F.ACCESSIBILITY) == {"seuil pour accès handicapés"}
+    assert access(body, "2.1 Porte d'entrée accessible PMR") == {"Seuil PMR"}
 
 
 def test_an_accessibility_height_is_a_reach_from_the_floor() -> None:
