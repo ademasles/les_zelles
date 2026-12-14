@@ -39,6 +39,15 @@ _SEALANT = (
     r"catégorie|pré-?comprimée?s?|imprégnée?s?|polymères?|hybrides?|injection|laine|"
     r"plastiques?|préformés?|étoupe|résine"
 )
+# Where a seal of the leaf or the glass sits, and what it is made of: "joint central en
+# EPDM", "joints de frappe à brosse".
+_SEAL_PLACE = (
+    r"de\s+(?:frappe|battement|vitrage)|centra(?:l|ux)|périphériques?|tubulaires?|"
+    r"d['’]étanchéité|à\s+lèvres?|intérieurs?|extérieurs?"
+)
+_SEAL_STUFF = (
+    r"EPDM|néoprènes?|TPE|thermoplastiques?|caoutchouc|brosses?|intumescents?"
+)
 # What a fixing is made of or how it holds: "pattes de fixation" or "fixations
 # mécaniques" alone are every frame's; "… en acier galvanisé", "… par chevilles" say which.
 _FIXING = (
@@ -252,4 +261,22 @@ RULES: list[Rule] = [
         0.65,
         excludes=_NO_INSTALL_SPEC,
     ),
-]
+    Rule(  # a leaf's or a glass's seal named with what it is made of: "joints de frappe en
+        # EPDM", "joint à brosse", "double rangée de joints néoprène", "joints intumescents"
+        F.INSTALLATION,
+        re.compile(
+            r"(?:\b(?:doubles?|triples?)\s+(?:barrières?|rangées?)\s+de\s+)?(?<![-\w])joints?"
+            rf"(?:\s+(?:{_SEAL_PLACE}))?\s*,?\s+(?:en\s+|à\s+)?(?:{_SEAL_STUFF})\b[^.;,\n]{{0,40}}"
+            r"|(?<![-\w])joints?\s+de\s+(?:frappe|battement)\b[^.;,\n]{0,40}",
+            _I,
+        ),
+        0.6,
+        requires=re.compile(
+            r"menuiser|ch[âa]ssis|fen[êe]tres?|portes?|ouvrants?|dormants?|vantaux|vantail|"
+            r"vitrages?|profil[ée]s?|\bbaies?\b",
+            _I,
+        ),
+        excludes=re.compile(
+            rf"dilatation|carrelages?|toitures?|terrasses?|bardages?|{_NO_INSTALL_SPEC.pattern}", _I
+        ),
+    ),]
