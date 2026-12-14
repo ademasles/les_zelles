@@ -176,6 +176,7 @@ _GENERIC_HEADS = frozenset(
     {"volet", "pose", "posé", "posée", "ral"}  # "RAL 8004 ou … RAL 8003": two colours
     | {"lame"}  # two things said of a shutter's slats: "lames aluminium", "lames de 40 mm"
     | {"caisson"}  # a box's make apart from its access: "caisson étanche", "caisson visitable"
+    | {"toile"}  # a cloth's make apart from its weight: "toile type Soltis", "toile 380 g/m²"
     | {"dan", "sur"}  # location items: "dans les coffres …", "dans les traverses …"
 )
 _FILLERS = frozenset({"en", "de", "du", "des", "la", "le", "les", "l", "d", "sur", "à", "par"})

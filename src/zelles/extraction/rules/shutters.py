@@ -424,12 +424,16 @@ RULES: list[Rule] = [
         # "toile screen en PVC et fibre de verre", "toile PVC enduite, occultante"
         F.SHUTTERS,
         re.compile(
-            r"\btoiles?\b(?:[^.;:\n]{0,50}?\b(?:fibres?\s+de\s+verre|polyester|PVC|acrylique"
-            r"|enduite?s?|occultantes?|micro-?perforée?s?|\d{3}\s*g\s*/\s*m[²2]))+",
+            # not on past a maker or a type, which another rule reads with its range
+            rf"\btoiles?\b(?:(?:(?!\btype\b|{_FABRIC_MAKERS})[^.;:\n]){{0,50}}?"
+            r"\b(?:fibres?\s+de\s+verre|polyester|PVC|acrylique|enduit(?:e|s|es)?"
+            r"|(?:semi-?\s?)?occultant(?:e|s|es)?|opaques?|occultation(?:\s+totale)?"
+            r"|micro-?perforée?s?|\d{3}\s*g\s*/\s*m[²2]))+",
             _I,
         ),
         0.6,
         near_requires=re.compile(rf"{_SHUTTER_NEAR.pattern}|\btoiles?\b", _I),
+        excludes=re.compile(r"moustiquaires?", _I),  # an insect screen's mesh is no blind's
         heading_excludes=re.compile(r"peinture|revêtements?\s+muraux|plafonds?", _I),
     ),
 ]

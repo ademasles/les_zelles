@@ -2969,6 +2969,20 @@ def test_a_blind_s_cloth_and_its_box_with_what_prices_them() -> None:
     assert not any("oile" in v for v in blinds("Toile de verre à peindre sur les murs du hall."))
 
 
+def test_a_cloth_keeps_its_opacity_and_its_make_beside_it() -> None:
+    def blinds(body: str) -> set[str]:
+        return _values(_extract(body, heading="7.1 Stores intérieurs"), F.SHUTTERS)
+
+    assert "Toile en polyester enduit, semi-occultante" in blinds(
+        "Toile en polyester enduit, semi-occultante."
+    )
+    assert blinds("Toile de 350 g/m², par exemple toile de type Soltis 86.") >= {
+        "Toile de 350 g/m2",
+        "toile de type Soltis 86",
+    }
+    assert not any("oile" in v for v in blinds("Moustiquaire, toile en fibre de verre enduite."))
+
+
 def test_a_text_s_number_never_takes_the_next_figure() -> None:
     reqs = _extract("Décret n° 2019-321 15 avril 2019, arrêté du 3 juin 2020 relatif aux portes.")
     values = _values(reqs, F.REGULATION)
