@@ -128,6 +128,11 @@ _NOT_THE_FRAME_NOR_FILM = re.compile(
 # What the contractor may choose to make, not what the tender asks for: "on pourra
 # réaliser des châssis composés", "les ouvrants pourront être réalisés …".
 _MAY = r"\bpourr(?:a|ont|ait|aient)\s+(?:réaliser|être\s+réalisée?s?|proposer|prévoir)\b"
+# How a part moves is no opening type: "tringles coulissantes", "ferme-porte à bras
+# coulissant". (A location line still says how an item opens when its text does not.)
+_NO_OPENING_BEFORE = re.compile(
+    r"\b(?:tringles?|ferrures?|fermes?-?\s?portes?)(?:\s+[\w'’-]+){0,2}\s+$", _I
+)
 # A door's leaf count: "un vantail", "2 vantaux", "double vantail".
 _LEAVES = (
     r"(?:un|1)\s+vantail\b|(?:deux|trois|quatre|[234])\s+vantaux\b"
@@ -296,6 +301,7 @@ RULES: list[Rule] = [
             rf"|{_MAY}",
             _I,
         ),
+        before_excludes=_NO_OPENING_BEFORE,
     ),
     Rule(  # a door's leaves: "porte vitrée à deux vantaux", "bloc-porte double vantail"
         F.OPENING_TYPE,

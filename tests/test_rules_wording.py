@@ -569,6 +569,17 @@ def test_a_part_named_for_its_upkeep_is_no_part_spec() -> None:
         assert not _values(_extract(body), F.HARDWARE), body
 
 
+def test_how_a_part_moves_is_no_opening_type() -> None:
+    for body in (
+        "Manœuvre par tringles coulissantes dans une rainure du dormant.",
+        "Ferme-porte à bras coulissant pour les portes du hall.",
+    ):
+        assert not _values(_extract(body), F.OPENING_TYPE), body
+    assert _values(
+        _extract("Ferrures oscillo-battantes sur fenêtres coulissantes."), F.OPENING_TYPE
+    ) == {"coulissantes"}
+
+
 def test_a_stop_on_a_shutter_slat_is_not_window_hardware() -> None:
     reqs = _extract("Une butée caoutchouc limite la course du tablier en position haute.")
     assert not _values(reqs, F.HARDWARE)
