@@ -417,8 +417,7 @@ def test_a_line_held_for_its_location_says_where_it_applies() -> None:
     recap = draft_recap(build_items(sheet, chunks), filename="cctp.md")
     held = [v for c, _, v in offered_once(recap) if recap.columns[c].title == GENERAL_COLUMN]
     assert [(v.value, v.check) for v in held] == [
-        ("Ventouses électromagnétiques", "its article applies to: porte du hall"),
-        ("lecteur de badge", "its article applies to: porte du hall"),
+        ("Ventouses électromagnétiques", "its article applies to: porte du hall")
     ]
 
 

@@ -1871,20 +1871,17 @@ def test_a_u_value_said_for_its_element_or_in_words() -> None:
     }
 
 
-def test_a_door_s_hinges_stops_buttons_and_access_parts_are_hardware() -> None:
+def test_a_door_s_hinges_stops_and_bolts_are_hardware() -> None:
     def hardware(body: str) -> set[str]:
         return _values(_extract(body, "2.5 Portes extérieures"), F.HARDWARE)
 
     assert hardware("Charnières inox, trois par vantail.") == {"Charnières inox"}
     assert hardware("Butoir de sol en caoutchouc.") == {"Butoir de sol en caoutchouc"}
     assert hardware("Fermes-portes à bras compas.") == {"Fermes-portes à bras compas"}
-    assert hardware("Bouton poussoir de sortie.") == {"Bouton poussoir de sortie"}
     assert hardware("Verrouillage par pêne dormant.") == {"pêne dormant"}
     assert hardware("Dispositif de maintien de la porte ouverte.") == {
         "Dispositif de maintien de la porte ouverte"
     }
-    assert hardware("Contact de position sur le dormant.") == {"Contact de position sur le dormant"}
-    assert hardware("Lecteur de badge en applique.") == {"Lecteur de badge en applique"}
 
 
 def test_a_blind_s_manual_override_and_outer_gtot_are_shutter_values() -> None:
@@ -1957,18 +1954,12 @@ def test_a_shutter_s_slats_and_its_bottom_slat_are_two_parts() -> None:
     )
 
 
-def test_a_door_s_access_control_is_read_only_when_the_lot_supplies_it() -> None:
-    said = _values(
+def test_a_door_s_access_control_is_left_to_the_electrician() -> None:
+    hardware = _values(
         _extract("Porte du hall avec lecteur de badge et bouton poussoir de sortie."),
         F.HARDWARE,
     )
-    assert {"lecteur de badge", "bouton poussoir de sortie"} <= said
-    for other in (
-        "Le bouton poussoir intérieur est prévu par le lot électricité.",
-        "Gâche électrique compatible avec la pose ultérieure d'un lecteur de badge.",
-    ):
-        hardware = _values(_extract(other), F.HARDWARE)
-        assert not any("bouton" in v or "lecteur" in v for v in hardware), other
+    assert not any("bouton" in v or "lecteur" in v for v in hardware)
 
 
 def test_tierce_without_its_accent_divides_a_door_only_beside_it() -> None:
