@@ -1842,8 +1842,8 @@ def test_the_usual_ways_of_opening_are_read() -> None:
 
 
 def test_a_u_value_said_for_its_element_or_in_words() -> None:
-    def uw(body: str) -> set[float]:
-        return _numbers(_extract(body), F.UW)
+    def uw(body: str, heading: str = "2.1 Menuiseries extérieures") -> set[float]:
+        return _numbers(_extract(body, heading), F.UW)
 
     assert uw("Uw fenêtre ≤ 1,4 W/m².K.") == {1.4}
     assert uw("Uw des portes-fenêtres et fenêtres : 1,5 W/m².K.") == {1.5}
@@ -1856,3 +1856,16 @@ def test_a_u_value_said_for_its_element_or_in_words() -> None:
     assert not uw("Le coefficient de transmission thermique du vitrage sera de 1,0 W/m².K.")
     assert not uw("Uw des menuiseries existantes : 4,8 W/m².K.")
     assert not uw("Le coefficient thermique de la fenêtre sera de 1,3.")
+    # no sign between the symbol and its value, a sign in words, other ways to write the unit
+    assert uw("Performance : Ud 1,6 W/m².K.") == {1.6}
+    assert uw("Uw 1.15 W/m².°C au plus.") == {1.15}
+    assert uw("Coefficient Uw des baies :   < ou égal à 1,35 W/m²°K.") == {1.35}
+    assert uw("Coefficient Uw de toutes les portes vitrées : inférieure ou égale à 1,9.") == {1.9}
+    # a bare symbol in words counts in the element's own article, not in a panel's
+    assert uw("Coefficient de transmission thermique U < 1,7 W/m².K.", "2.5 Portes") == {1.7}
+    assert not uw("Coefficient de transmission thermique U < 0,6 W/m².K.", "2.7 Panneaux")
+    # a second value for another part of the works
+    assert uw("Uw ≤ 1,3 W/m².K pour le bâtiment neuf et 1,7 pour la partie conservée.") == {
+        1.3,
+        1.7,
+    }
