@@ -2230,3 +2230,8 @@ def test_a_window_film_is_the_glass_s_unless_it_marks_the_door() -> None:
     reqs = _extract("Vitrophanie contrastée posée à 1,10 m pour les personnes malvoyantes.")
     assert _values(reqs, F.ACCESSIBILITY)
     assert "Vitrophanie" not in _values(reqs, F.GLAZING_TYPE)
+
+
+def test_a_glass_named_glace_keeps_its_word() -> None:
+    reqs = _extract("Remplacement de la glace claire du bureau par une glace dépolie.")
+    assert "glace dépolie" in _values(reqs, F.GLAZING_TYPE)

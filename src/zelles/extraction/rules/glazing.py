@@ -95,7 +95,7 @@ RULES: list[Rule] = [
     Rule(  # obscured or special glass, the gas filling, a named float glass
         F.GLAZING_TYPE,
         re.compile(
-            r"\b(?:verres?\s+|vitrages?\s+)?(?:sablé|dépoli|translucide|imprimé|granité|(?<!paroi\s)(?<!parois\s)opaque|occultant)e?s?\b|\b(?:remplissage\s+|lame\s+d'|gaz\s+)?argon\b|\bpeu\s+émissi(?:fs?|ves?)\b|\bisolation\s+thermique\s+renforcée\b|\bplanilux\b",
+            r"\b(?:verres?\s+|vitrages?\s+|glaces?\s+)?(?:sablé|dépoli|translucide|imprimé|granité|(?<!paroi\s)(?<!parois\s)opaque|occultant)e?s?\b|\b(?:remplissage\s+|lame\s+d'|gaz\s+)?argon\b|\bpeu\s+émissi(?:fs?|ves?)\b|\bisolation\s+thermique\s+renforcée\b|\bplanilux\b",
             _I,
         ),
         0.7,
