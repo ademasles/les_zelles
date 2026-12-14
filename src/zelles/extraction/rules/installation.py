@@ -45,9 +45,7 @@ _SEAL_PLACE = (
     r"de\s+(?:frappe|battement|vitrage)|centra(?:l|ux)|périphériques?|tubulaires?|"
     r"d['’]étanchéité|à\s+lèvres?|intérieurs?|extérieurs?"
 )
-_SEAL_STUFF = (
-    r"EPDM|néoprènes?|TPE|thermoplastiques?|caoutchouc|brosses?|intumescents?"
-)
+_SEAL_STUFF = r"EPDM|néoprènes?|TPE|thermoplastiques?|caoutchouc|brosses?|intumescents?"
 # What a fixing is made of or how it holds: "pattes de fixation" or "fixations
 # mécaniques" alone are every frame's; "… en acier galvanisé", "… par chevilles" say which.
 _FIXING = (
@@ -286,4 +284,5 @@ RULES: list[Rule] = [
         excludes=re.compile(
             rf"dilatation|carrelages?|toitures?|terrasses?|bardages?|{_NO_INSTALL_SPEC.pattern}", _I
         ),
-    ),]
+    ),
+]
