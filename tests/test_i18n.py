@@ -23,8 +23,10 @@ from zelles.recap import (
     KIND_LABELS,
     Recap,
     draft_recap,
+    gaps,
     recap_to_xlsx,
 )
+from zelles.review import in_language, review_recap
 
 F = SpecField
 NBSP = " "
@@ -166,3 +168,50 @@ def test_the_workbook_is_written_in_french() -> None:
 def test_the_workbook_is_still_written_in_english() -> None:
     wb = load_workbook(io.BytesIO(recap_to_xlsx(_recap(), "en")))
     assert wb.sheetnames == ["Recap", "To check", "Empty cells", "Sources", "Not on an item"]
+
+
+def test_the_web_app_s_recap_says_its_notes_and_questions_in_french() -> None:
+    recap = _recap()
+    reviewed = review_recap(recap, [])
+    shown = in_language(reviewed, "fr")
+    (gap,) = shown.gaps
+    assert (gap.row, gap.text) == (
+        "Composition du vitrage",
+        f"Quel vitrage{NBSP}? Rien n'a été lu pour cet ouvrage{NBSP}; 5.2.1 indique double"
+        " vitrage 4/16/4 argon.",
+    )
+    door = shown.recap.columns[-1]
+    (line,) = (v for cell in door.to_check for v in cell)
+    assert line.check == "sa règle a eu raison 5 fois sur 20 sur des marchés publics"
+    # rows and values keep the names the estimator's changes use; the draft is unchanged
+    assert shown.recap.template == recap.template
+    assert reviewed.recap.columns[-1] == recap.columns[-1]
+    assert in_language(reviewed, "en") is reviewed
+    assert [g.text for g in gaps(recap)] == [
+        "Which glazing? None was read for it; 5.2.1 has double vitrage 4/16/4 argon."
+    ]
+
+
+def test_a_line_held_for_a_question_says_why_in_french() -> None:
+    from zelles.recap import _ONE_VALUE, RecapValue, _held_asked
+
+    cctp = (
+        "# 4 Menuiseries extérieures\n\n"
+        "## 4.1 Généralités\n\nLes menuiseries seront thermolaquées, teinte RAL 7016.\n\n"
+        "## 4.2 Châssis des logements\n\n"
+        "Châssis aluminium à deux vantaux.\n\n"
+        "Les occultants extérieurs seront de teinte RAL 8004 ou RAL 8003.\n"
+    )
+    document, _ = parse_document(cctp.encode(), "cctp.md")
+    chunks = chunk_document(document)
+    sheet = SpecSheet(
+        document_id="d", filename="cctp.md", model="rules", requirements=extract_with_rules(chunks)
+    )
+    recap = draft_recap(build_items(sheet, chunks), filename="cctp.md")
+    shown = in_language(review_recap(recap, []), "fr")
+    held = [v.check for cell in shown.recap.columns[1].to_check for v in cell if v.asked]
+    assert held == [f"question posée{NBSP}: le marché donne à cet ouvrage une autre couleur"] * 2
+    # whatever the class or colour, the note is in French
+    for field in [*_ONE_VALUE, None]:
+        note = _held_asked(RecapValue(value="RAL 7016", field=field)).check
+        assert reword_note(note, "fr") in FRENCH.values()

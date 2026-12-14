@@ -108,6 +108,24 @@ def test_rejects_bad_uploads(client: TestClient) -> None:
     assert client.get("/api/v1/documents/0123456789abcdef").status_code == 404
 
 
+def test_a_refusal_is_worded_in_the_language_asked(client: TestClient) -> None:
+    files = {"file": ("plan.dwg", b"AC1032", "application/octet-stream")}
+    english = client.post("/api/v1/documents", files=files)
+    assert english.json()["detail"] == "unsupported file type: 'plan.dwg'"
+    french = client.post(
+        "/api/v1/documents", files=files, headers={"Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8"}
+    )
+    assert (french.status_code, french.json()["detail"]) == (
+        415,
+        "type de fichier non pris en charge\u00a0: 'plan.dwg'",
+    )
+    missing = client.get("/api/v1/documents/0123456789abcdef/recap", params={"lang": "fr"})
+    assert missing.json()["detail"] == "document introuvable ou pas encore analysé"
+    # the language the browser says is enough
+    other = client.get("/api/v1/jobs/nope", headers={"Accept-Language": "fr"})
+    assert other.json()["detail"] == "tâche introuvable"
+
+
 def test_api_key(tmp_path, sample_bytes: bytes) -> None:  # type: ignore[no-untyped-def]
     settings = Settings(data_dir=tmp_path, llm_model="none", api_key="s3cret")
     with TestClient(create_app(settings)) as c:
@@ -182,7 +200,16 @@ def test_lines_to_check_are_offered_and_taken(tmp_path, sample_bytes: bytes) -> 
             for i, cell in enumerate(col["to_check"])
             if cell
         )
-        assert line["check"].startswith("its rule was right")
+        # the notes are in the server's language, French unless asked otherwise
+        assert line["check"].startswith("sa règle a eu raison")
+        english = client.get(f"/api/v1/documents/{doc}/recap", params={"lang": "en"}).json()
+        assert english["recap"]["columns"][0]["title"] == draft["recap"]["columns"][0]["title"]
+        assert any(
+            v["check"].startswith("its rule was right")
+            for col in english["recap"]["columns"]
+            for cell in col["to_check"]
+            for v in cell
+        )
         take = {
             "column": column["title"],
             "row": rows[index]["label"],
@@ -198,7 +225,9 @@ def test_lines_to_check_are_offered_and_taken(tmp_path, sample_bytes: bytes) -> 
         assert counts["to_check"] == draft["counts"]["to_check"] - 1
         book = client.get(f"/api/v1/documents/{doc}/recap.xlsx").content
         workbook = load_workbook(io.BytesIO(book))
-        assert workbook.sheetnames[1] == "To check"
+        assert workbook.sheetnames[1] == "À vérifier"
+        english_book = client.get(f"/api/v1/documents/{doc}/recap.xlsx?lang=en").content
+        assert load_workbook(io.BytesIO(english_book)).sheetnames[1] == "To check"
         columns = reviewed["recap"]["columns"]
         general = {
             (v["field"], v["value"])
@@ -215,4 +244,26 @@ def test_lines_to_check_are_offered_and_taken(tmp_path, sample_bytes: bytes) -> 
             if col["kind"] is None or not (v["inherited"] and (v["field"], v["value"]) in general)
         ]
         # a general clause once, not again on the items it binds
-        assert workbook["To check"].max_row == len(once) + 1 == counts["to_check"] + 1
+        assert workbook["À vérifier"].max_row == len(once) + 1 == counts["to_check"] + 1
+
+
+def test_the_app_speaks_french_unless_asked_for_english(
+    client: TestClient, sample_bytes: bytes
+) -> None:
+    assert client.get("/api/v1/info").json()["lang"] == "fr"
+    french = client.get("/api/v1/i18n/fr").json()
+    assert french["texts"]["Recap review"] == "Revue du récap"
+    assert french["fields"]["uw"] == "Uw (fenêtre)"
+    english = client.get("/api/v1/i18n/en").json()
+    assert english["texts"] == {} and english["fields"]["uw"] == "Uw (window)"
+    assert client.get("/api/v1/i18n/de").status_code == 422
+
+    res = client.post(
+        "/api/v1/documents", files={"file": ("cctp.md", sample_bytes, "text/markdown")}
+    )
+    job = res.json()["job_id"]
+    assert _wait(client, job)["status"] == "done"
+    for lang, said in (("fr", "Terminé"), ("en", "Done")):
+        with client.stream("GET", f"/api/v1/jobs/{job}/events", params={"lang": lang}) as events:
+            data = next(line for line in events.iter_lines() if line.startswith("data:"))
+        assert json.loads(data.removeprefix("data:"))["message"] == said

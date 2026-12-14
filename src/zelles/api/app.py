@@ -9,19 +9,24 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile, status
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sse_starlette.sse import EventSourceResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from zelles import __version__
 from zelles.agent.loop import Agent, AgentResult
 from zelles.agent.tools import ToolContext, ToolError, ToolRegistry
 from zelles.config import Settings, get_settings
 from zelles.domain.dpgf import DpgfLine
+from zelles.domain.spec import FIELD_CATALOG
 from zelles.exports import to_csv, to_xlsx
 from zelles.extraction.confidence import rules_to_check
+from zelles.i18n import LANGS, Lang, reword, reword_note, tr
+from zelles.i18n.fr import FRENCH
 from zelles.ingest.dpgf import DpgfTooLargeError, read_dpgf
 from zelles.ingest.parsers import UnsupportedDocumentError, sniff_media_type
 from zelles.insights import ProductSpec, clarification_questions, compare_product
@@ -32,7 +37,7 @@ from zelles.pipeline import document_id_for
 from zelles.qa import Answer, answer_question
 from zelles.recap import draft_for, load_templates, recap_to_xlsx
 from zelles.rendering import highlight_boxes, render_page
-from zelles.review import ReviewAction, ReviewedRecap, keys_zip, review_recap
+from zelles.review import ReviewAction, ReviewedRecap, in_language, keys_zip, review_recap
 from zelles.storage.db import FeedbackRow
 from zelles.storage.workspace import DocumentNotFoundError, LoadedDocument, Workspace
 
@@ -85,6 +90,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             allow_headers=["*"],
         )
 
+    def asked_in(request: Request) -> Lang:
+        """The language a refusal is worded in: the request's ``lang``, else the first of its
+        Accept-Language; English when it says neither, so a script reads what it always read."""
+        said = request.query_params.get("lang") or request.headers.get("accept-language", "")
+        first = said.split(",")[0].split(";")[0].strip().lower().split("-")[0]
+        return next((lang for lang in LANGS if lang == first), "en")
+
+    @app.exception_handler(StarletteHTTPException)
+    async def refused(request: Request, exc: StarletteHTTPException) -> Response:
+        if isinstance(exc.detail, str):
+            worded = reword(exc.detail, asked_in(request))
+            exc = StarletteHTTPException(exc.status_code, worded, exc.headers)
+        return await http_exception_handler(request, exc)
+
     async def require_key(request: Request) -> None:
         expected = settings.api_key.get_secret_value() if settings.api_key else None
         if expected is None:
@@ -99,6 +118,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     StateDep = Annotated[State, Depends(st)]  # noqa: N806
     api = Depends(require_key)
+    LangQuery = Annotated[  # noqa: N806
+        Lang | None, Query(description="fr or en; the server's ZELLES_LANG when left out")
+    ]
 
     async def load(state: State, document_id: str) -> LoadedDocument:
         try:
@@ -120,6 +142,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "max_upload_mb": settings.max_upload_mb,
             # hosts outside this computer's network that receive the tender text
             "sends_text_to": text_destinations(settings),
+            "lang": settings.lang,
+        }
+
+    @app.get("/api/v1/i18n/{lang}", tags=["meta"])
+    async def catalogue(lang: Lang) -> dict[str, Any]:
+        """What the web app shows in ``lang``: its texts, keyed by their English, and the
+        fields' labels. It holds no tender text, so it needs no key."""
+        return {
+            "lang": lang,
+            "texts": FRENCH if lang == "fr" else {},
+            "fields": {f.value: tr(info.label, lang) for f, info in FIELD_CATALOG.items()},
+            "langs": list(LANGS),
         }
 
     # ------------------------------------------------------------------ documents
@@ -154,10 +188,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return state.workspace.list_documents()
 
     @app.get("/api/v1/documents/{document_id}", tags=["documents"], dependencies=[api])
-    async def get_sheet(state: StateDep, document_id: str) -> dict[str, Any]:
+    async def get_sheet(
+        state: StateDep, document_id: str, lang: LangQuery = None
+    ) -> dict[str, Any]:
+        """The spec sheet; what the check of each value says of it is in ``lang``."""
         doc = await load(state, document_id)
+        sheet = doc.sheet.model_dump(mode="json")
+        said = lang or settings.lang
+        for req in sheet["requirements"]:
+            req["notes"] = [reword(note, said) for note in req["notes"]]
         return {
-            "sheet": doc.sheet.model_dump(mode="json"),
+            "sheet": sheet,
             "coverage": round(doc.sheet.coverage(), 3),
             "conflicts": [c.model_dump(mode="json") for c in doc.graph.conflicts()],
             "graph_stats": doc.graph.stats(),
@@ -255,10 +296,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return await asyncio.to_thread(build)
 
     async def recap_response(
-        state: State, document_id: str, dpgf: list[DpgfLine] | None = None
+        state: State, document_id: str, lang: Lang | None, dpgf: list[DpgfLine] | None = None
     ) -> Response:
         reviewed = await reviewed_recap(state, document_id, dpgf)
-        body = await asyncio.to_thread(recap_to_xlsx, reviewed.recap)
+        body = await asyncio.to_thread(recap_to_xlsx, reviewed.recap, lang or settings.lang)
         stem = Path(reviewed.recap.filename).stem
         return Response(
             body,
@@ -267,18 +308,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     @app.get("/api/v1/documents/{document_id}/recap.xlsx", tags=["documents"], dependencies=[api])
-    async def recap(state: StateDep, document_id: str) -> Response:
+    async def recap(state: StateDep, document_id: str, lang: LangQuery = None) -> Response:
         """The technical recap: one column per joinery item, each value with its page.
 
         It carries the estimator's review: removed lines are left out, edits and added
         lines are in.
         """
-        return await recap_response(state, document_id)
+        return await recap_response(state, document_id, lang)
 
     @app.get("/api/v1/documents/{document_id}/recap", tags=["recap"], dependencies=[api])
-    async def recap_review(state: StateDep, document_id: str) -> ReviewedRecap:
-        """The drafted recap with the estimator's changes, and how much of the draft they kept."""
-        return await reviewed_recap(state, document_id)
+    async def recap_review(
+        state: StateDep, document_id: str, lang: LangQuery = None
+    ) -> ReviewedRecap:
+        """The drafted recap with the estimator's changes, and how much of the draft they kept.
+
+        Its questions and notes are in ``lang``; rows, columns and values are as the draft
+        and the review name them."""
+        return in_language(await reviewed_recap(state, document_id), lang or settings.lang)
 
     @app.post(
         "/api/v1/documents/{document_id}/recap/review",
@@ -310,7 +356,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.post("/api/v1/documents/{document_id}/recap.xlsx", tags=["documents"], dependencies=[api])
     async def recap_with_dpgf(
-        state: StateDep, document_id: str, dpgf: Annotated[UploadFile, File()]
+        state: StateDep,
+        document_id: str,
+        dpgf: Annotated[UploadFile, File()],
+        lang: LangQuery = None,
     ) -> Response:
         """The recap with the tender's DPGF (.xlsx): each item also lists its priced lines."""
         limit = settings.max_upload_mb * 1024 * 1024
@@ -325,7 +374,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(415, str(exc)) from exc
         except Exception as exc:  # a corrupt or password-protected workbook
             raise HTTPException(422, f"could not read the DPGF: {exc}") from exc
-        return await recap_response(state, document_id, lines)
+        return await recap_response(state, document_id, lang, lines)
 
     # ------------------------------------------------------------------ analysis
     class AskBody(BaseModel):
@@ -342,10 +391,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         "/api/v1/documents/{document_id}/check-product", tags=["analysis"], dependencies=[api]
     )
     async def check_product(
-        state: StateDep, document_id: str, product: ProductSpec
+        state: StateDep, document_id: str, product: ProductSpec, lang: LangQuery = None
     ) -> list[dict[str, Any]]:
         doc = await load(state, document_id)
-        return [c.model_dump(mode="json") for c in compare_product(doc.sheet, product)]
+        said = lang or settings.lang
+        return [
+            {**c.model_dump(mode="json"), "reason": reword_note(c.reason, said)}
+            for c in compare_product(doc.sheet, product)
+        ]
 
     @app.get(
         "/api/v1/documents/{document_id}/clarifications", tags=["analysis"], dependencies=[api]
@@ -384,21 +437,30 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return found
 
     @app.get("/api/v1/jobs/{job_id}/events", tags=["jobs"], dependencies=[api])
-    async def job_events(state: StateDep, job_id: str) -> EventSourceResponse:
+    async def job_events(
+        state: StateDep, job_id: str, lang: LangQuery = None
+    ) -> EventSourceResponse:
+        """The job's progress as it runs, its messages in ``lang``."""
         current = state.jobs.status(job_id)
         if current is None:
             raise HTTPException(404, "job not found")
         queue = state.jobs.subscribe(job_id)
+        said = lang or settings.lang
+
+        def told(event: dict[str, Any]) -> str:
+            if event.get("message"):
+                event = {**event, "message": reword(str(event["message"]), said)}
+            return json.dumps(event, default=str)
 
         async def stream() -> AsyncIterator[dict[str, str]]:
             try:
                 snapshot = state.jobs.status(job_id) or current
-                yield {"event": "progress", "data": json.dumps(snapshot)}
+                yield {"event": "progress", "data": told(snapshot)}
                 if snapshot["status"] in ("done", "failed"):
                     return
                 while True:
                     event = await queue.get()
-                    yield {"event": "progress", "data": json.dumps(event, default=str)}
+                    yield {"event": "progress", "data": told(event)}
                     if event.get("status") in ("done", "failed"):
                         return
             finally:
