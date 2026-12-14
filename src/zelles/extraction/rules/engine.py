@@ -436,13 +436,15 @@ def _whole_parts(value: str, after: str, *, cut: bool) -> str:
     ("… fermée en haut, g" reads "… fermée en haut"), and no value ends inside a bracket:
     one that closes a few words on is finished, else the value stops before it. A value
     cut before its measure takes it ("… à partir de" + "1,50 m", "… de 1,50" + "m"), and
-    one cut after a linking word ends before it ("… 1,50 m de" reads "… 1,50 m").
+    one cut after a linking word ends before it ("… 1,50 m de" reads "… 1,50 m"). One that
+    runs into the next statement ends before it ("… des châssis : les poignées seront").
     """
     if (open_end := _OPEN_MEASURE.search(value)) is not None:
         rest = _UNIT_AFTER if open_end.group(0)[-1].isdigit() else _MEASURE_AFTER
         if (measure := rest.match(after)) is not None:
             value, after = _clean(value + after[: measure.end()]), after[measure.end() :]
     value = _DANGLING.sub("", value) or value
+    value = _STATED_TAIL.sub("", value) or value
     head, comma, last = value.rpartition(",")
     if cut and comma and head.strip() and len(last.split()) <= 1:
         value, after = head.rstrip(" ,;:"), ""
@@ -474,6 +476,11 @@ _DANGLING = re.compile(
     re.IGNORECASE,
 )
 _MEASURE_AFTER = re.compile(r"\s*\d+(?:[.,]\d+)?\s*(?:mm|cm|ml|m|kg|daN)\b")
+# A clause after a colon or a comma that ends on its verb starts the next statement.
+_STATED_TAIL = re.compile(
+    r"\s*[:,]\s*[^:,]*?\b(?:seront|sera|sont|doivent|devront|doit|devra|pourront|pourra)$",
+    re.IGNORECASE,
+)
 
 
 # A heading that ends on a page number after its title: "4.2 Volets roulants 12".

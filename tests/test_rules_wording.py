@@ -697,6 +697,15 @@ def test_a_device_named_by_a_compound_word_is_no_bare_part() -> None:
     assert {"ferme-porte", "anti-pince-doigts"} <= hardware
 
 
+def test_a_part_ends_before_the_statement_that_follows_its_colon() -> None:
+    hardware = _values(
+        _extract("Poignées de manœuvre des fenêtres : les poignées seront en aluminium."),
+        F.HARDWARE,
+    )
+    assert "Poignées de manœuvre des fenêtres" in hardware
+    assert not any(value.endswith("seront") for value in hardware)
+
+
 def test_a_compound_device_described_elsewhere_or_a_maker_in_capitals_is_a_bare_name() -> None:
     text = (
         "# 2 Menuiseries extérieures\n\n## 2.1 Portes\n\n"
