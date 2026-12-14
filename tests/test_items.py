@@ -80,6 +80,25 @@ def test_a_title_with_no_text_names_an_item_only_with_a_mark_or_a_size() -> None
     ]
 
 
+def test_a_cover_line_read_as_a_title_names_no_item() -> None:
+    articles = (
+        "## 3 Description des ouvrages\n\n"
+        "### 3.1 Fenêtres des chambres\n\nFenêtres en bois oscillo-battantes.\n\n"
+        "### 3.2 Volets roulants\n\nVolets roulants en aluminium.\n"
+    )
+    cover = "# LOT 03 - MENUISERIES EXTÉRIEURES BOIS\n\n## VOLETS ET OCCULTATIONS\n\n"
+    names = [item.name for item in build_items(*_read(f"{cover}Indice B\n\n{articles}")).items]
+    assert names == ["3.1 Fenêtres des chambres", "3.2 Volets roulants"]
+    # a title before the articles that describes something is an article with no number
+    described = f"{cover}Volets roulants à lames en aluminium et coffre intérieur isolé.\n\n"
+    names = [item.name for item in build_items(*_read(f"{described}{articles}")).items]
+    assert names[0] == "VOLETS ET OCCULTATIONS"
+    # with no numbered article, no title is a cover line
+    unnumbered = f"{cover}Indice B\n\n## FENÊTRES DES CHAMBRES\n\nFenêtres en bois.\n"
+    names = [item.name for item in build_items(*_read(unnumbered)).items]
+    assert names == ["VOLETS ET OCCULTATIONS", "FENÊTRES DES CHAMBRES"]
+
+
 def _sheet(text: str) -> SpecSheet:
     return _read(text)[0]
 

@@ -853,7 +853,8 @@ _SIZED_TITLE = re.compile(r"\d\s*[x×]\s*\d", re.IGNORECASE)
 
 
 def _bare_titles(chunks: Sequence[Chunk]) -> set[str]:
-    """Titles with no text of their own, kept only so that no word is lost.
+    """Titles with no text of their own, kept only so that no word is lost, and the lines
+    of a cover page read as titles.
 
     A numbered line of a list read as a title ("1 La reconnaissance des lieux") or a
     cover line names no item and no part of the outline, unless it carries a mark or a
@@ -861,7 +862,33 @@ def _bare_titles(chunks: Sequence[Chunk]) -> set[str]:
     """
     bare = {c.scope for c in chunks if c.scope and c.text == c.heading}
     bare -= {c.scope for c in chunks if c.scope and c.text != c.heading}
+    bare |= _cover_lines(chunks)
     return {s for s in bare if s and not _CODE.search(s) and not _SIZED_TITLE.search(s)}
+
+
+# The most words a cover line has below it: an index, a date ("Indice B", "MARS 2026").
+_COVER_WORDS = 6
+
+
+def _cover_lines(chunks: Sequence[Chunk]) -> set[str]:
+    """The titles with no number before the first numbered article, with a few words at
+    most below them: the lines of a cover page ("OCCULTATIONS" under the lot's title)."""
+    ordered = sorted(chunks, key=lambda c: c.index)
+    first = next(
+        (c.index for c in ordered if c.heading[:1].isdigit() and c.text != c.heading), None
+    )
+    if first is None:
+        return set()  # nothing numbered: no article to come before
+    words: dict[str, int] = {}
+    later: set[str] = set()
+    for chunk in ordered:
+        if not chunk.scope or chunk.scope[:1].isdigit():
+            continue
+        if chunk.index >= first:
+            later.add(chunk.scope)
+        own = chunk.text.removeprefix(chunk.heading)
+        words[chunk.scope] = words.get(chunk.scope, 0) + len(own.split())
+    return {s for s, n in words.items() if n <= _COVER_WORDS and s not in later}
 
 
 def _read_texts(items: dict[str, JoineryItem], chunks: Sequence[Chunk]) -> dict[str, str]:
