@@ -126,6 +126,22 @@ _LEAVES = (
     r"(?:un|1)\s+vantail\b|(?:deux|trois|quatre|[234])\s+vantaux\b"
     r"|(?:simples?|doubles?)\s+vanta(?:il|ux)\b"
 )
+# Joinery said to open in some way; without it a pivot or a fold is a hardware part
+# ("pivots de sol").
+_OPENS = (
+    r"(?:ch[âa]ssis|portes?-fen[êe]tres?|fen[êe]tres?|ouvrants?|ouvertures?|vantaux|vantail"
+    r"|blocs?-portes?|portes?|baies?|impostes?|ensembles?|menuiseries?)"
+)
+_AXIS = r"(?:horizonta(?:l|ux)|vertica(?:l|ux)|centra(?:l|ux)|désaxée?s?)\b"
+# A part fitted to such joinery, a shutter's or a gate's leaves, or a scope ("pour les
+# portes à deux vantaux") say nothing of the item's own opening.
+_FOR_A_PART = re.compile(
+    r"(?:crémones?|serrures?|ferme-?\s?portes?|quincailleries?|poignées?|paumelles?"
+    r"|anti-?\s?paniques?|barres?|ventouses?|béquilles?|sélecteurs?|verrous?|gâches?"
+    r"|volets?|persiennes?|contrevents?|portails?|portillons?|grilles?)\b[^.;:\n]*$"
+    r"|\bpour\s+(?:les\s+|des\s+|la\s+|une\s+|l['’]\s*)?$",
+    _I,
+)
 
 
 RULES: list[Rule] = [
@@ -239,7 +255,7 @@ RULES: list[Rule] = [
     Rule(
         F.OPENING_TYPE,
         re.compile(
-            r"\b(?:oscillo[- ]?battant(?:e|s|es)?|(?:ouvrants?|ouvertures?)\s+à\s+la\s+française|à\s+la\s+française"
+            r"\b(?:oscillo[- ]?(?:battant|coulissant)(?:e|s|es)?|(?:ouvrants?|ouvertures?)\s+à\s+la\s+française|à\s+la\s+française"
             r"|(?:ouvrants?\s+)?à\s+l['’]anglaise|(?<!poignée\s)(?<!poignées\s)basculant(?:e|s|es)?"
             r"|projetant(?:e|s|es)?|(?:\d|deux|trois|quatre)\s+vantaux\s+coulissants?"
             r"|portes?\s+coulissantes?(?:\s+automatiques?)?"
@@ -281,15 +297,7 @@ RULES: list[Rule] = [
             _I,
         ),
         in_heading=True,  # a door item's title: "Bloc-porte du hall à double vantail"
-        # a part fitted to such doors, a shutter's or a gate's leaves, or a scope ("pour les
-        # portes à deux vantaux") say nothing of the item's own opening
-        before_excludes=re.compile(
-            r"(?:crémones?|serrures?|ferme-?\s?portes?|quincailleries?|poignées?|paumelles?"
-            r"|anti-?\s?paniques?|barres?|ventouses?|béquilles?|sélecteurs?|verrous?|gâches?"
-            r"|volets?|persiennes?|contrevents?|portails?|portillons?|grilles?)\b[^.;:\n]*$"
-            r"|\bpour\s+(?:les\s+|des\s+|la\s+|une\s+|l['’]\s*)?$",
-            _I,
-        ),
+        before_excludes=_FOR_A_PART,
     ),
     Rule(  # fixed parts named by where they sit: "fixe en allège", "fixes latéraux"
         F.OPENING_TYPE,
@@ -429,6 +437,44 @@ RULES: list[Rule] = [
         ),
         0.6,
         excludes=re.compile(rf"\b(?:NF\s+)?(?:DTU|EN)\s?\d|\bdépose|\banciens?\b|{_MAY}", _I),
+    ),
+    Rule(  # the other usual ways of opening, said of the joinery: "châssis pivotant",
+        # "porte à frappe", "fenêtre à guillotine", "vantail semi-fixe", "fenêtre 2 vantaux"
+        F.OPENING_TYPE,
+        re.compile(
+            rf"(?<![\w-]){_OPENS}(?:[ \t]+(?:vitrée?s?|de[ \t]+toit))?[ \t]+(?:"
+            rf"pivotant(?:e|s|es)?(?:[ \t]+(?:à[ \t]+axe[ \t]+)?{_AXIS})?"
+            rf"|à[ \t]+pivots?(?:[ \t]+{_AXIS})?|(?:à[ \t]+)?guillotine|à[ \t]+frappe"
+            r"|pliante?s?|repliables?|(?:en[ \t]+)?accordéon|à[ \t]+l['’]italienne"
+            r"|(?:à|par)[ \t]+rotation|semi-?[ \t]?fixes?|sectionnelles?|tournantes?"
+            r"|(?:à[ \t]+)?tambour)\b"
+            # a window's leaves (a door's, and equal or unequal ones, are read above)
+            r"|(?<![\w-])(?:ch[âa]ssis|portes?-fen[êe]tres?|fen[êe]tres?)(?:[ \t]+vitrée?s?)?"
+            rf"[ \t]+(?:à[ \t]+)?(?:{_LEAVES})(?![ \t]+(?:égaux|inégaux|tiercés))"
+            r"|\b(?:parties?|fen[êe]tres?|baies?|ensembles?)(?:[ \t]+vitrée?s?)?[ \t]+fixes?\b"
+            r"|\bfen[êe]tres?[ \t]+de[ \t]+désenfumage\b",
+            _I,
+        ),
+        0.6,
+        excludes=re.compile(
+            rf"\b(?:NF\s+)?(?:DTU|EN)\s?\d|\bdépose|\banciens?\b|\banciennes?\b|{_MAY}", _I
+        ),
+        before_excludes=_FOR_A_PART,
+        inside_once=True,  # "parties fixes" inside "parties fixes en allège" is one type
+    ),
+    Rule(  # a schedule's shorthand: "OF 2 vantaux", "OB 1 vantail", "OB/OF", "OF2"
+        F.OPENING_TYPE,
+        re.compile(
+            r"(?<![\w/+-])O[FB](?:[ \t]?[/+][ \t]?O[FB])?"
+            r"(?:[ \t]+(?:à[ \t]+)?(?:un|1|deux|trois|[234])[ \t]+[Vv]anta(?:il|ux)\b"
+            r"|[ \t]?[1-4](?![\w,]|\.\d)|(?![\w/+-]))"
+        ),
+        0.5,
+        requires=re.compile(
+            r"fen[êe]tres?|ch[âa]ssis|ouvrants?|vantaux|vantail|menuiseries?|baies?", _I
+        ),
+        excludes=re.compile(rf"\b(?:NF\s+)?(?:DTU|EN)\s?\d|\bdépose|\banciens?\b|{_MAY}", _I),
+        inside_once=True,  # "OF 2 vantaux" inside a door's "porte d'entrée OF 2 vantaux"
     ),
     Rule(  # a paint finish: "une couche de finition de peinture blanche"
         F.FINISH,

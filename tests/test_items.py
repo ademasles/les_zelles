@@ -872,7 +872,8 @@ def test_a_clause_under_a_title_of_its_article_binds_that_kind_of_opening() -> N
     items = _items(OPENINGS)
     tilt, door, unknown = items.values()
     assert _shown(tilt, F.HARDWARE) == ["poignée à clé", "compas de sécurité"]
-    assert _shown(tilt, F.OPENING_TYPE) == ["oscillo-battant"]  # its own, not the set's
+    # its own sash and fixed part, not the set's sliding sashes
+    assert _shown(tilt, F.OPENING_TYPE) == ["oscillo-battant", "partie fixe"]
     # an "ensemble" with a door leaf takes the doors' parts, and no window's
     assert _shown(door, F.HARDWARE) == ["ferme-porte à bras à coulisse", "cylindre européen"]
     assert _shown(door, F.OPENING_TYPE) == ["Porte vitrée à deux vantaux"]  # its own leaves

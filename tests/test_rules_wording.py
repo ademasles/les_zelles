@@ -1798,3 +1798,28 @@ def test_fire_resisting_glass_is_a_glazing_type() -> None:
     assert _values(_extract("Un cadre en acier avec vitrage feu."), F.GLAZING_TYPE) == {
         "vitrage feu"
     }
+
+
+def test_the_usual_ways_of_opening_are_read() -> None:
+    def kind(body: str, heading: str = "2.2 Fenêtres") -> set[str]:
+        return _values(_extract(body, heading), F.OPENING_TYPE)
+
+    assert kind("Châssis pivotants à axe horizontal.") == {"Châssis pivotants à axe horizontal"}
+    assert kind("Porte à frappe un vantail.", "2.5 Portes") == {"Porte à frappe"}
+    assert kind("Fenêtres à guillotine en bois.") == {"Fenêtres à guillotine"}
+    assert kind("Baie oscillo-coulissante.") == {"oscillo-coulissante"}
+    assert kind("Vantail semi-fixe.", "2.5 Portes") == {"Vantail semi-fixe"}
+    assert kind("Fenêtre 2 vantaux.") == {"Fenêtre 2 vantaux"}
+    assert kind("Baie vitrée fixe.") == {"Baie vitrée fixe"}
+    assert kind("Fenêtre de toit à rotation.") == {"Fenêtre de toit à rotation"}
+    assert kind("Fenêtres OF 2 vantaux.") == {"OF 2 vantaux"}
+    assert kind("Fenêtres type OB/OF.") == {"OB/OF"}
+    # a fixed part said where it sits is one type, not two
+    assert kind("Parties fixes en allège.") == {"Parties fixes en allège"}
+    # a hinge, a floor pivot, a part's scope, a removal or a fastening opens nothing
+    assert not kind("Fiches pivotantes en acier.")
+    assert not kind("Les portes seront équipées de pivots de sol.", "2.5 Portes")
+    assert not kind("Paumelles pour fenêtres 2 vantaux.")
+    assert not kind("Dépose des fenêtres fixes existantes.")
+    assert not kind("Le châssis fixé au gros oeuvre.")
+
