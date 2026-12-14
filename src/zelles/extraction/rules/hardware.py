@@ -181,10 +181,11 @@ _LEAD = r"(?:(?<![\d.,])(?:\d{1,2}|deux|trois|quatre)\s+|systèmes?\s+(?:de\s+|d
 _RUN = r"(?:[^.;\n]|(?<=\d)\.(?=\d))"
 _CLAUSE = r"(?:[^.;,\n]|(?<=\d)[.,](?=\d))"
 # What a height protects from or bears on, not what a user reaches: a guard rail, a
-# handrail, a sill; and a part's length or width is no height.
+# handrail, a sill; a part's length or width is no height, and a sign is not the joinery.
 _GUARD = (
     r"garde-?\s?corps|\bprotections?\b|\ballèges?\b|\bchutes?\b|barres?\s+d['’]appui"
     r"|mains?\s+courantes?|\blongueurs?\b|\blargeurs?\b|\bentraxes?\b"
+    r"|signalétiques?|\blettrages?\b|\benseignes?\b"
 )
 # A height a user reaches, from a low pull handle's 0,40 m to a door marking's 1,60 m, and
 # the floor it is measured from.

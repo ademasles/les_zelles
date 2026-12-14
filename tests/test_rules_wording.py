@@ -2673,6 +2673,7 @@ def test_an_accessibility_height_is_a_reach_from_the_floor() -> None:
     }
     # a sign's lettering, a handrail and a handle's length are no reach
     assert access("Hauteur du lettrage de la signalétique : 1,85 m.") == set()
+    assert access("Hauteur maximale de la signalétique des portes : 1,40 m.") == set()
     assert access("Main courante fixée à une hauteur de 0,90 m.") == set()
     assert access("Poignée de tirage de 1,20 m de longueur.") == set()
     assert access("Poignée de tirage en inox, longueur 1,20 m.") == set()
