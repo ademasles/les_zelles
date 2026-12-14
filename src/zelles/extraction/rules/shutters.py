@@ -105,7 +105,8 @@ RULES: list[Rule] = [
             _I,
         ),
         0.6,
-        heading_requires=re.compile(
+        # under a shutter's heading, or a lead-in that names it inside a window's article
+        lead_requires=re.compile(
             r"volets?|stores?|brise-?\s?soleil|BSO|persiennes?|protections?\s+solaires?|occultations?",
             _I,
         ),

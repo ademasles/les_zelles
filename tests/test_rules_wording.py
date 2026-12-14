@@ -1937,3 +1937,20 @@ def test_more_fitting_removal_trim_and_sealing_wordings_are_installation() -> No
     assert fitting("Mastic acrylique labellisé SNJF.", "2.3 Calfeutrement") == {
         "Mastic acrylique labellisé SNJF"
     }
+
+
+def test_a_shutter_s_listed_parts_are_read_under_a_lead_in_that_names_it() -> None:
+    body = (
+        "Fenêtres en aluminium laqué.\n\n"
+        "Volets roulants intégrés comprenant :\n"
+        "- tablier en lames d'aluminium double paroi\n"
+        "- moteur radio avec fin de course\n"
+    )
+    assert {"tablier en lames d'aluminium double paroi", "moteur radio avec fin de course"} <= (
+        _values(_extract(body, "2.2 Fenêtres aluminium"), F.SHUTTERS)
+    )
+    # a window's own list names no shutter
+    assert not _values(
+        _extract("Fenêtres en aluminium comprenant :\n- commandes à levier\n", "2.2 Fenêtres"),
+        F.SHUTTERS,
+    )

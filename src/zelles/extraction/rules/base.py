@@ -34,12 +34,16 @@ class Rule:
     heading_requires: re.Pattern[str] | None = None
     # the sentence or its two nearest headings must match this (not a lot's title)
     near_requires: re.Pattern[str] | None = None
+    # the section headings or the text just before the match must match this: a list
+    # under a lead-in that names its subject ("Volets roulants comprenant : - tablier …")
+    lead_requires: re.Pattern[str] | None = None
     # a value inside a longer one of its field in the article is that one read again
     inside_once: bool = False
     name: str = ""  # "<field>.<n>", given by ``_named``; carried by every value it finds
 
 
 _BEFORE = 80  # characters looked at by ``before_excludes``
+_LEAD = 600  # characters looked at by ``lead_requires``: a lead-in and the list under it
 
 # Fragments and subjects that rules of several families share.
 DB = r"\s*d\s?\(?B\)?(?:\s*\(?A\)?)?"  # "dB", "dB(A)", "d(B)"

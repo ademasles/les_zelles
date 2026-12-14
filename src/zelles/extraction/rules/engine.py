@@ -15,7 +15,7 @@ from zelles.domain.spec import (
     SpecField,
 )
 from zelles.domain.validators import validate
-from zelles.extraction.rules.base import _BEFORE, _I, _SHUTTER_SUBJECT, F, Rule
+from zelles.extraction.rules.base import _BEFORE, _I, _LEAD, _SHUTTER_SUBJECT, F, Rule
 from zelles.extraction.rules.catalog import RULES
 from zelles.retrieval.text import comparable
 
@@ -243,6 +243,11 @@ def _keep(
         return False
     if rule.near_requires is not None and not rule.near_requires.search(
         " ".join([sentence, *headings.split(" > ")[-2:]])
+    ):
+        return False
+    if rule.lead_requires is not None and not (
+        rule.lead_requires.search(headings)
+        or rule.lead_requires.search(body, max(0, match.start() - _LEAD), match.start())
     ):
         return False
     before = body[max(0, match.start() - _BEFORE) : match.start()]
