@@ -37,7 +37,9 @@ RULES: list[Rule] = [
     Rule(
         F.INSTALLATION,
         re.compile(
-            r"\bpos(?:e|ée?s?)\s+en\s+(?:applique|tunnel|rénovation)[^.;,\n]{0,40}|\bdépose\s+(?:des?\s+)?(?:menuiseries|châssis|fenêtres|ouvrages)\s+existant(?:e?s)?\b|\bdépose\s+(?:du\s+ou\s+des|des?|du)\s+(?:vantaux|ouvrants?|dormants?)\b|\b(?:menuiseries?|fenêtres?|châssis)\s+(?:PVC\s+|aluminium\s+|bois\s+)?de\s+rénovation\b|\bdépose\s+totale\b[^.;,\n]{0,40}|\bsur\s+dormant\s+existant\b",
+            # "posées en applique", "la pose se fera en applique", "mise en place en tunnel"
+            r"\b(?:pos(?:e|ée?s?)(?:\s+(?:se\s+fera|sera\s+(?:réalisée|faite)|est\s+prévue))?"
+            r"|mise\s+en\s+place)\s+en\s+(?:applique|tunnel|rénovation)[^.;,\n]{0,40}|\bdépose\s+(?:des?\s+)?(?:menuiseries|châssis|fenêtres|ouvrages)\s+existant(?:e?s)?\b|\bdépose\s+(?:du\s+ou\s+des|des?|du)\s+(?:vantaux|ouvrants?|dormants?)\b|\b(?:menuiseries?|fenêtres?|châssis)\s+(?:PVC\s+|aluminium\s+|bois\s+)?de\s+rénovation\b|\bdépose\s+totale\b[^.;,\n]{0,40}|\bsur\s+dormant\s+existant\b",
             _I,
         ),
         0.75,
@@ -154,7 +156,11 @@ RULES: list[Rule] = [
         F.INSTALLATION,
         re.compile(
             r"\bdépose\s+de\s+(?:toutes\s+)?(?:les\s+)?(?:menuiseries|fenêtres|châssis|portes)"
-            r"[^.;,\n]{0,15}existant\w*|\bremplacement\s+(?:complet|total|intégral)\b[^.;,\n]{0,40}",
+            r"[^.;,\n]{0,15}existant\w*|\bremplacement\s+(?:complet|total|intégral)\b[^.;,\n]{0,40}"
+            # "dépose et évacuation des murs-rideaux existants"
+            r"|\bdépose\s+et\s+(?:évacuation|enlèvement)\s+(?:de\s+(?:toutes?\s+)?(?:les\s+)?|des?\s+"
+            r"|du\s+)(?:menuiseries|châssis|fenêtres|portes|murs?[- ]rideaux?|ouvrages)\b"
+            r"[^.;,\n]{0,25}?existant\w*",
             _I,
         ),
         0.6,

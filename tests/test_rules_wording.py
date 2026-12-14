@@ -1972,3 +1972,18 @@ def test_a_blind_s_fabric_is_read_by_its_maker() -> None:
     assert _values(
         _extract("Toile Dickson Velarix 86, coloris gris.", "2.6 Stores"), F.SHUTTERS
     ) >= {"Toile Dickson Velarix 86"}
+
+
+def test_fitting_said_with_mise_en_place_or_a_verb_and_removal_of_what_exists() -> None:
+    def fitting(body: str) -> set[str]:
+        return _values(_extract(body, "2.3 Mise en oeuvre"), F.INSTALLATION)
+
+    assert fitting("Mise en place en applique extérieure.") == {
+        "Mise en place en applique extérieure"
+    }
+    assert fitting("La pose sera réalisée en tunnel.") == {"pose sera réalisée en tunnel"}
+    assert fitting("Dépose et enlèvement des menuiseries existantes.") == {
+        "Dépose et enlèvement des menuiseries existantes"
+    }
+    # what the new frames replace is said elsewhere: no removal without the existing ones
+    assert not fitting("Dépose et enlèvement des fenêtres en bois.")
