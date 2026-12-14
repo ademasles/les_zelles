@@ -989,6 +989,27 @@ def test_an_item_shows_a_colour_once_in_its_fullest_wording() -> None:
         "Fenêtres oscillo-battantes en aluminium.\n"
     ).values()
     assert _shown(item, F.COLOR) == ["Teinte RAL au choix de l'architecte"]
+    # said in other words in two general clauses, it is still said once
+    (item,) = _items(
+        "# 5 Menuiseries extérieures\n\n"
+        "## 5.1 Généralités\n\n"
+        "Teinte RAL suivant choix de l'architecte.\n\n"
+        "## 5.2 Aspect\n\n"
+        "Les coloris au choix de l'architecte seront présentés sur échantillons.\n\n"
+        "## 5.3 Fenêtres aluminium\n\n"
+        "Fenêtres oscillo-battantes en aluminium.\n"
+    ).values()
+    assert _shown(item, F.COLOR) == ["Teinte RAL suivant choix de l'architecte"]
+    (item,) = _items(
+        "# 5 Menuiseries extérieures\n\n"
+        "## 5.1 Généralités\n\n"
+        "Teinte au choix de l'architecte.\n\n"
+        "## 5.2 Aspect\n\n"
+        "Les coloris au choix de l'architecte seront présentés sur échantillons.\n\n"
+        "## 5.3 Fenêtres aluminium\n\n"
+        "Fenêtres oscillo-battantes en aluminium.\n"
+    ).values()
+    assert _shown(item, F.COLOR) == ["Teinte au choix de l'architecte"]
 
 
 @pytest.mark.parametrize(

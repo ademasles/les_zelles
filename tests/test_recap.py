@@ -91,6 +91,25 @@ def test_a_value_said_by_a_longer_one_is_left_out() -> None:
         ]
     )
     assert [v.value for v in lines] == ["RAL au choix du Maître d'Œuvre"]
+    # a colour left to a choice is said once, whatever its words
+    lines = _distinct(
+        [
+            RecapValue(value="coloris au choix de l'architecte", page=6),
+            RecapValue(value="Teinte RAL suivant choix de l'architecte", page=2, inherited=True),
+        ]
+    )
+    assert [v.value for v in lines] == ["Teinte RAL suivant choix de l'architecte"]
+    lines = _distinct(
+        [
+            RecapValue(value="coloris au choix de l'architecte", page=6),
+            RecapValue(value="Teinte au choix de l'architecte", page=2, inherited=True),
+            RecapValue(value="Teinte RAL au choix du maître d'œuvre", page=3, inherited=True),
+        ]
+    )
+    assert [v.value for v in lines] == [
+        "coloris au choix de l'architecte",
+        "Teinte RAL au choix du maître d'œuvre",
+    ]
 
 
 def test_columns_are_general_clauses_then_items_in_order() -> None:

@@ -1619,15 +1619,40 @@ def _shelters(req: Requirement, place: _Place, sun: set[str], text: str) -> bool
     return not (sun and kinds and not kinds & sun)
 
 
+# A colour left to a choice, in whatever words: what comes before the choice, then the
+# choice ("Teinte RAL suivant choix de l'architecte").
+_CHOICE = re.compile(
+    r"^(?:teintes?|coloris|couleurs?)\b(?P<before>.*?)\b(?:aux?|suivant|selon|et)\s+"
+    r"(?:le\s+)?(?P<choice>choix\s.+)$",
+    re.IGNORECASE,
+)
+
+
+def colour_said(value: str) -> str:
+    """What a colour value says, in one wording when it is left to a choice:
+    "Teinte RAL suivant choix de l'architecte" and "couleur RAL au choix de l'architecte"
+    both say "RAL choix de l'architecte"; any other value is itself."""
+    choice = _CHOICE.match(" ".join(value.split()))
+    if choice is None:
+        return value
+    # "teinte RAL ou autres selon le choix de ...": the RAL range is no more than an example
+    ral = re.search(r"\bRAL\b(?!\s+ou\s+autres?)", choice["before"], re.IGNORECASE)
+    return f"{'RAL ' if ral else ''}{choice['choice']}"
+
+
 def _drop_said_colours(item: JoineryItem) -> None:
-    """Drop a colour another colour of the item says in full: "au choix de l'architecte"
-    beside "RAL au choix de l'architecte"."""
+    """Drop a colour another colour of the item says in full, or says first: "coloris au
+    choix de l'architecte" beside "Teinte RAL au choix de l'architecte"."""
     values = item.values.get(F.COLOR, [])
-    said = [comparable(v.requirement.value) for v in values]
+    words = [comparable(v.requirement.value) for v in values]
+    said = [comparable(colour_said(v.requirement.value)) for v in values]
     kept = [
         v
-        for v, mine in zip(values, said, strict=True)
-        if not any(o != mine and mine in o for o in said)
+        for i, (v, mine) in enumerate(zip(values, said, strict=True))
+        if not any(
+            (other != mine and mine in other) or (other == mine and j < i and words[j] != words[i])
+            for j, other in enumerate(said)
+        )
     ]
     if values and len(kept) < len(values):
         item.values[F.COLOR] = kept
