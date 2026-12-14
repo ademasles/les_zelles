@@ -17,6 +17,9 @@ _LOT = re.compile(
     re.IGNORECASE,
 )
 _LEADERS = re.compile(r"\.{3,}|…")
+# A sentence that runs on after a lot's name: "Lot 07 - (Plomberie). Le Lot 03 conserve la
+# fourniture des habillages" speaks of a lot inside another one; it opens none.
+_RUNS_ON = re.compile(r"[.!?]\s+[A-ZÀ-Ý][a-zà-ÿ]+(?:\s+\S+){4,}")
 # A quantity inside the title ("3 PC 16 A avec terre") means a list item, not a heading.
 _QUANTITY = re.compile(r"\b\d+(?:[.,]\d+)?\s*(?:A|V|W|mm|cm|m|m2|m²|kg|dB|Pa|%)(?![\w*])")
 _NUMBERED = re.compile(
@@ -107,6 +110,8 @@ def detect_heading(line: str, *, style_level: int | None = None) -> Heading | No
     if m := _LOT.match(text):
         number = m.group(1).upper()
         title = m.group(2).strip(" -:.")
+        if _RUNS_ON.search(title) and not _is_mostly_upper(title):
+            return None
         if number == "UNIQUE":
             return Heading(level=0, number=None, title=f"Lot unique {title}".strip(), is_lot=True)
         return Heading(level=0, number=number, title=title, is_lot=True)

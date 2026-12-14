@@ -25,6 +25,8 @@ def test_clean_text_keeps_decimals_and_refs() -> None:
     [
         ("LOT 05 - MENUISERIES EXTÉRIEURES", 0, True),
         ("Lot n°5 : Menuiseries", 0, True),
+        ("Lot 3 - Menuiseries extérieures. Serrurerie", 0, True),
+        ("LOT 04 - MENUISERIES EXT. ALU. OCCULTATIONS ET FERMETURES", 0, True),
         ("3.2.1 Menuiseries PVC", 3, False),
         ("2.0031 FENETRE A FRAPPE", 2, False),  # numbered in steps of a ten-thousandth
         ("ARTICLE 2 - GÉNÉRALITÉS", 1, False),
@@ -38,7 +40,14 @@ def test_detect_heading(line: str, level: int, lot: bool) -> None:
 
 
 @pytest.mark.parametrize(
-    "line", ["1,3 W/m².K", "20 mm d'épaisseur", "Le présent lot comprend la fourniture."]
+    "line",
+    [
+        "1,3 W/m².K",
+        "20 mm d'épaisseur",
+        "Le présent lot comprend la fourniture.",
+        # a sentence about a lot, inside another lot's chapter
+        "Lot 07 - (Plomberie). Le Lot 03 conserve la fourniture des habillages bois.",
+    ],
 )
 def test_values_are_not_headings(line: str) -> None:
     assert detect_heading(line) is None
