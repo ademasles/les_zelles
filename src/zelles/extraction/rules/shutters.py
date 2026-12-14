@@ -424,8 +424,9 @@ RULES: list[Rule] = [
         # "toile screen en PVC et fibre de verre", "toile PVC enduite, occultante"
         F.SHUTTERS,
         re.compile(
-            # not on past a maker or a type, which another rule reads with its range
-            rf"\btoiles?\b(?:(?:(?!\btype\b|{_FABRIC_MAKERS})[^.;:\n]){{0,50}}?"
+            # not on past a maker, or a type that names a model, which another rule reads with its
+            # range
+            rf"\btoiles?\b(?:(?:(?!\btype\s+(?:de\s+)?(?-i:[A-Z0-9])|{_FABRIC_MAKERS})[^.;:\n]){{0,50}}?"
             r"\b(?:fibres?\s+de\s+verre|polyester|PVC|acrylique|enduit(?:e|s|es)?"
             r"|(?:semi-?\s?)?occultant(?:e|s|es)?|opaques?|occultation(?:\s+totale)?"
             r"|micro-?perforée?s?|\d{3}\s*g\s*/\s*m[²2]))+",

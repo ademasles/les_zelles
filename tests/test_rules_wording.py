@@ -2987,3 +2987,8 @@ def test_a_text_s_number_never_takes_the_next_figure() -> None:
     reqs = _extract("Décret n° 2019-321 15 avril 2019, arrêté du 3 juin 2020 relatif aux portes.")
     values = _values(reqs, F.REGULATION)
     assert not any("2019-321" in v and "2020" in v for v in values)
+
+
+def test_a_cloth_of_a_plain_type_keeps_its_material() -> None:
+    reqs = _extract("Toile du type tissu technique en fibre de verre et PVC.", heading="7.1 Stores")
+    assert "Toile du type tissu technique en fibre de verre et PVC" in _values(reqs, F.SHUTTERS)
