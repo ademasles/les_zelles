@@ -1424,6 +1424,11 @@ def test_a_colour_choice_said_again_keeps_its_first_words() -> None:
     assert colour("Couleur au choix du maître d'œuvre dans le nuancier RAL.") == {
         "Couleur au choix du maître d'œuvre dans le nuancier RAL"
     }
+    # another range leaves the chooser the same: one choice, in its first words
+    assert colour(
+        "Coloris RAL au choix de l'architecte dans le nuancier du gammiste. Habillages en "
+        "teinte au choix de l'architecte dans la gamme standard."
+    ) == {"Coloris RAL au choix de l'architecte dans le nuancier du gammiste"}
 
 
 def test_a_colour_left_to_the_architect_is_not_a_part_colour() -> None:

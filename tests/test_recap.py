@@ -99,6 +99,18 @@ def test_a_value_said_by_a_longer_one_is_left_out() -> None:
         ]
     )
     assert [v.value for v in lines] == ["Teinte RAL suivant choix de l'architecte"]
+    # nor does the range it is chosen in
+    lines = _distinct(
+        [
+            RecapValue(value="Teinte RAL au choix de l'architecte dans toute la gamme", page=3),
+            RecapValue(
+                value="coloris au choix de l'architecte dans le nuancier standard",
+                page=8,
+                inherited=True,
+            ),
+        ]
+    )
+    assert [v.value for v in lines] == ["Teinte RAL au choix de l'architecte dans toute la gamme"]
     lines = _distinct(
         [
             RecapValue(value="coloris au choix de l'architecte", page=6),
