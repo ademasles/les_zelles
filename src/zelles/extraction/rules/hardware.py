@@ -63,12 +63,13 @@ _NAMED_PART = (
 # before a second device ("anti-fausse manœuvre et anti-pince-doigts" are two). A part
 # named with a capital starts the next part of a list whose lines ran together
 # ("… sur passe générale Béquille double …"); a note in brackets is read whole, commas
-# and all ("(3 points, type X ou équivalent)").
+# and all ("(3 points, type X ou équivalent)"), unless it says who supplies the part or
+# where it is described.
 _HW = (
     rf"(?:(?!\s+(?:avec(?!\s+{_COMPONENT}\b)|ou(?!{_SAME_ALTERNATIVE})"
     rf"|et(?!{_BOTH_ENDS}|\s+(?!anti)(?:{_QUALIFIER})\b)|pour|suivant|selon|compris|comprenant)\b"
     rf"|\s+(?=(?-i:[A-ZÀ-Ý]))(?:{_NAMED_PART})\b)"
-    rf"(?:[^.;,\n()]|(?<=\d)[.,](?=\d)|\([^.;\n()]{{0,40}}\)|{_SAME_PART}))"
+    rf"(?:[^.;,\n()]|(?<=\d)[.,](?=\d)|\((?![^)]*(?:chapitre|charge|\bnom\b|fourni|posée?|voir))[^.;\n()]{{0,40}}\)|{_SAME_PART}))"
 )
 # A part named as missing is no requirement: "vantail non muni de poignée", "sans serrure",
 # "pas de poignée côté extérieur", "aucune serrure".

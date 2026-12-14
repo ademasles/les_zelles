@@ -657,6 +657,10 @@ def test_a_part_ends_at_the_next_part_s_capital_and_keeps_its_bracket_note() -> 
     assert hardware("Serrure multipoints (3 points, type ACME ou équivalent).") == {
         "Serrure multipoints (3 points, type ACME ou équivalent)"
     }
+    # a note on who supplies it says nothing about the part
+    assert hardware("Serrure 3 points (fournie et posée par le lot 05) sur les portes.") == {
+        "Serrure 3 points"
+    }
 
 
 def test_a_part_named_for_its_upkeep_is_no_part_spec() -> None:
