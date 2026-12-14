@@ -125,7 +125,19 @@ RULES: list[Rule] = [
     Rule(
         F.OPENING_TYPE,
         re.compile(
-            r"\b(?:oscillo[- ]?battant(?:e|s|es)?|(?:ouvrants?|ouvertures?)\s+à\s+la\s+française|à\s+la\s+française|basculant(?:e|s|es)?|projetant(?:e|s|es)?|coulissant(?:e|s|es)?(?:\s+à\s+galandage)?|galandage|levant[- ]coulissant|châssis\s+fixes?|portes?\s+d'entrée|portes?\s+battantes?\s+motorisées?|soufflets?)\b",
+            r"\b(?:oscillo[- ]?battant(?:e|s|es)?|(?:ouvrants?|ouvertures?)\s+à\s+la\s+française|à\s+la\s+française"
+            r"|(?:ouvrants?\s+)?à\s+l['’]anglaise|(?<!poignée\s)(?<!poignées\s)basculant(?:e|s|es)?"
+            r"|projetant(?:e|s|es)?|(?:\d|deux|trois|quatre)\s+vantaux\s+coulissants?"
+            r"|portes?\s+coulissantes?(?:\s+automatiques?)?"
+            r"|(?<!attache\s)(?<!attaches\s)(?<!pêne\s)(?<!volet\s)(?<!volets\s)coulissant(?:e|s|es)?(?:\s+à\s+galandage)?"
+            r"|galandage|levant[- ]coulissant"
+            r"|ch[âa]ssis\s+(?:vitrés?\s+)?fixes?(?:\s+(?:de\s+forme\s+)?(?:trap[ée]zo[ïi]d\w*|triangulaires?|pentagon\w*|cintrés?|en\s+imposte))?"
+            r"|ch[âa]ssis\s+composés?|impostes?\s+(?:vitrées?\s+)?fixes?"
+            r"|(?:ch[âa]ssis|ouvrants?|exutoires?)\s+(?:de\s+)?désenfumage"
+            r"|(?:parties\s+)?ouvrant(?:e|s|es)?\s+(?:à|en)\s+soufflets?"
+            r"|(?:ouvrants?|vantaux|vantail|ch[âa]ssis|fenêtres?|impostes?)\s+rabatt(?:ables?|ant(?:e|s|es)?)"
+            r"|(?:fenêtres?\s+|ouvrants?\s+|ch[âa]ssis\s+)?tiercé(?:e|s|es)?|ouvrants?\s+cachés?"
+            r"|(?:simple|double)\s+action|portes?\s+d['’]entrée|portes?\s+battantes?\s+motorisées?|soufflets?)\b",
             _I,
         ),
         0.7,
@@ -138,7 +150,9 @@ RULES: list[Rule] = [
     Rule(  # "type … ou équivalent" names a profile only when the subject is a profile/window
         F.PROFILE_SYSTEM,
         re.compile(
-            r"\b(?:type|gamme|profilés?)\s+[^.;\n]{2,60}?ou\s+(?:techniquement\s+)?équivalent", _I
+            r"\b(?:type|gamme|profilés?)\s+[^.;\n]{2,60}?ou\s+(?:techniquement\s+)?"
+            r"(?:équivalent|similaire)",
+            _I,
         ),
         0.65,
         excludes=_PRODUCT_NOT_PROFILE,

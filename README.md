@@ -17,11 +17,11 @@ les_zelles does that read and **shows its work**: every value comes with the exa
 
 ## Results on real tenders
 
-Measured on **public joinery tenders** found on BOAMP and split by buyer: 13 for training, 6 for validation and 13 in a sealed test set. Keys for the validation and test tenders are written from the CCTP alone, never from the system's own draft, and validation misses are not read while tuning. Scores are strict: the expected value must be in the extracted value, not just in its quote.
+Measured on **public joinery tenders** found on BOAMP and split by buyer into training (13 tenders, 12 with a key), validation (15) and a sealed test set. Keys for the validation and test tenders are written from the CCTP alone, never from the system's own draft, and validation misses are not read while tuning. Scores are strict: the expected value must be in the extracted value, not just in its quote.
 
-| Configuration (scorer v5) | Validation, blind (6) | Train (12 keyed) | Cost per CCTP |
+| Configuration (scorer v5) | Validation, blind (15) | Train (12 keyed) | Cost per CCTP |
 |---|---|---|---|
-| Rules only (default) | **0.457** strict · 0.584 lenient | 0.658 strict · 0.720 lenient | $0, about 3 s |
+| Rules only (default) | **0.447** strict · 0.550 lenient | 0.717 strict · 0.756 lenient | $0, about 3 s |
 
 What the numbers say:
 
