@@ -407,15 +407,21 @@ RULES: list[Rule] = [
             _I,
         ),
         0.75,
-        # the finish of a shutter's guides or of a handle is not the joinery's finish, and a
-        # warranty on the coating names it in passing
+        # the finish of a shutter's guides or of a handle is not the joinery's finish
         excludes=re.compile(
             r"coulisses?|volets?|\blames?\b|tabliers?|coffres?|bavettes?|poignées?|quincaillerie|"
-            r"paumelles?|fiches?|garnitures?|\bgaranti",
+            r"paumelles?|fiches?|garnitures?",
             _I,
         ),
-        # a step done before or after the coating names it in passing
-        before_excludes=re.compile(r"\b(?:avant|après)\s+(?:le\s+|la\s+|l['’]\s*)?$", _I),
+        # a step done before or after the coating, or a warranty given on it ("la garantie
+        # décennale sur le laquage"), names it in passing; a warranty said elsewhere in the
+        # sentence does not
+        before_excludes=re.compile(
+            r"\b(?:avant|après)\s+(?:le\s+|la\s+|l['’]\s*)?$"
+            r"|\bgaranti\w*\b[^.;\n]{0,60}?\b(?:pour|sur|de|du|des|au|aux)\s+"
+            r"(?:le\s+|la\s+|les\s+|l['’]\s*)?$",
+            _I,
+        ),
         normalize=_finish,
     ),
     Rule(  # "PVC plaxé", "plaxés ou laqués bi-couleur": the profiles' own finish

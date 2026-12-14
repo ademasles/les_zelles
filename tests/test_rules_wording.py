@@ -655,6 +655,23 @@ def test_a_warranty_on_a_coating_names_no_finish() -> None:
     assert not _values(
         _extract("La garantie du thermolaquage contre le farinage sera de dix ans."), F.FINISH
     )
+    assert not _values(
+        _extract("Une garantie décennale sera donnée sur le laquage des profilés."), F.FINISH
+    )
+
+
+def test_a_warranty_said_beside_a_finish_keeps_the_finish() -> None:
+    assert {"thermolaqué", "label Qualicoat"} <= _values(
+        _extract(
+            "Profilés thermolaqués, label Qualicoat, avec une garantie de dix ans contre le "
+            "farinage."
+        ),
+        F.FINISH,
+    )
+    assert "label Qualimarine" in _values(
+        _extract("Menuiseries en aluminium, label Qualimarine, garantie décennale comprise."),
+        F.FINISH,
+    )
 
 
 def test_a_finish_said_in_full_elsewhere_is_said_once() -> None:
