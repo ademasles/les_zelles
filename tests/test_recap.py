@@ -390,3 +390,19 @@ def test_a_line_to_check_the_cell_already_says_is_not_offered() -> None:
     # the window's "PVC blanc" already says its held "PVC"; the door states no colour
     assert [v.value for v in window.cells[0]] == ["PVC blanc"] and window.to_check[0] == []
     assert [v.value for v in door.to_check[0]] == ["Aluminium"]
+
+
+def test_a_cell_keeps_the_longer_of_two_lines_that_say_the_same() -> None:
+    from zelles.recap import _distinct
+
+    own = RecapValue(value="pose en tunnel", field=F.INSTALLATION)
+    other = RecapValue(value="calfeutrement par mousse imprégnée", field=F.INSTALLATION)
+    parent = RecapValue(value="pose en tunnel sur précadre", field=F.INSTALLATION, inherited=True)
+    twin = RecapValue(
+        value="calfeutrement par mousse imprégnée", field=F.INSTALLATION, inherited=True
+    )
+    lines = _distinct([parent, own, twin, other])
+    assert [(v.value, v.inherited) for v in lines] == [
+        ("calfeutrement par mousse imprégnée", False),
+        ("pose en tunnel sur précadre", True),
+    ]
