@@ -640,6 +640,18 @@ def test_a_finish_label_keeps_its_class_and_a_coating_where_it_is_done() -> None
     } <= finish
 
 
+def test_a_finish_said_in_full_elsewhere_is_said_once() -> None:
+    text = (
+        "# 2 Menuiseries extérieures\n\n## 2.1 Généralités\n\n"
+        "Profilés thermolaqués, label Qualicoat.\n\n## 2.2 Fenêtres\n\n"
+        "Fenêtres en aluminium thermolaquées d'usine, label Qualicoat classe 2.\n"
+    )
+    document, _ = parse_document(text.encode(), "cctp.md")
+    finish = _values(extract_with_rules(chunk_document(document)), F.FINISH)
+    assert {"label Qualicoat classe 2", "thermolaqué d'usine"} <= finish
+    assert not {"label Qualicoat", "thermolaqué"} & finish
+
+
 def test_a_device_named_by_a_compound_word_is_no_bare_part() -> None:
     hardware = _values(
         _extract(

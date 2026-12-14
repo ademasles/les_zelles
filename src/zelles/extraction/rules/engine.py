@@ -614,7 +614,9 @@ def extract_with_rules(chunks: list[Chunk]) -> list[Requirement]:
                 quoted = [first.citation.quote if first.citation else "", *first.also_quoted]
                 if sentence not in quoted:  # "- Portes : A*3 E*7B V*A3" said again
                     first.also_quoted.append(sentence)
-    return _drop_repeated_standards(_drop_bare_parts(_drop_said_by_others(list(found.values()))))
+    return _drop_finish_said_fuller(
+        _drop_repeated_standards(_drop_bare_parts(_drop_said_by_others(list(found.values()))))
+    )
 
 
 # a kept value: its field, where it was read, its key, and whether a longer value drops it
@@ -757,6 +759,29 @@ def _drop_bare_parts(reqs: list[Requirement]) -> list[Requirement]:
             and not re.search(rf"{_SUPPLIED}{re.escape(r.value)}\b", r.citation.quote, _I)
         )
     ]
+
+
+# What a finish's fuller wording adds: its label's class, where the coating is done.
+_FINISH_MORE = re.compile(r"(?:\s+(?:seaside|classe?\s+\d|d'\s*usine|en\s+usine))+")
+
+
+def _drop_finish_said_fuller(reqs: list[Requirement]) -> list[Requirement]:
+    """Drop a finish that the tender says elsewhere in full: "Qualicoat" beside
+    "Qualicoat classe 2", "thermolaqué" beside "thermolaqué d'usine"."""
+
+    def said(value: str) -> str:
+        return re.sub(r"^label\s+", "", comparable(value))
+
+    finishes = {said(r.value) for r in reqs if r.field == F.FINISH}
+
+    def fuller_elsewhere(value: str) -> bool:
+        mine = said(value)
+        return any(
+            other.startswith(mine) and _FINISH_MORE.fullmatch(other[len(mine) :]) is not None
+            for other in finishes
+        )
+
+    return [r for r in reqs if not (r.field == F.FINISH and fuller_elsewhere(r.value))]
 
 
 def _drop_repeated_standards(reqs: list[Requirement]) -> list[Requirement]:
