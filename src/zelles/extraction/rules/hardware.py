@@ -142,7 +142,7 @@ _WORD_PARTS = "|".join(
 )
 _DESCRIBED = r"(?![ \t]*(?:[,.;:)\n]|$|(?:et|ou|avec|pour|suivant|selon|compris)\b))"
 # A count or the system a part belongs to, said before it: "3 ventouses de 500 daN",
-# "système de condamnation par clé".
+# "système de condamnation par clé". A count alone describes no part ("12 gâches").
 _LEAD = r"(?:(?<![\d.,])(?:\d{1,2}|deux|trois|quatre)\s+|systèmes?\s+(?:de\s+|d['’]\s*)?)"
 
 
@@ -167,8 +167,7 @@ RULES: list[Rule] = [
     Rule(  # further hardware named in a fitting list
         F.HARDWARE,
         re.compile(
-            rf"{_START}(?:{_LEAD}(?:{_PARTS}|{_WORD_PARTS})\b|(?:{_PARTS})\b"
-            rf"|(?:{_WORD_PARTS})\b{_DESCRIBED}){_HW}{{0,60}}",
+            rf"{_START}(?:{_LEAD})?(?:(?:{_PARTS})\b|(?:{_WORD_PARTS})\b{_DESCRIBED}){_HW}{{0,60}}",
             _I,
         ),
         0.6,

@@ -503,6 +503,8 @@ def test_a_part_named_by_one_word_needs_the_words_that_describe_it() -> None:
     }
     assert hardware("Gâches haut et bas en inox.") == {"Gâches haut et bas en inox"}
     assert hardware("Porte de hall avec 3 ventouses de 500 daN.") == {"3 ventouses de 500 daN"}
+    assert not hardware("Fourniture de 8 butoirs.")
+    assert not hardware("Prévoir 10 cylindres et 30 clés.")
     assert hardware("Système de condamnation par clé sur chaque vantail.") == {
         "Système de condamnation par clé sur chaque vantail"
     }
