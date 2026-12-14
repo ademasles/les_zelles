@@ -71,6 +71,12 @@ _SEALING_ARTICLE = re.compile(
 _FILM_ARTICLE = re.compile(
     r"(?:^|>\s)[^>]*(?:vitrophanies?|\bfilms?\b|adh[ée]sifs?|stickers?)[^>]*$", _I
 )
+# The last heading names a shutter or a blind: the windows its text names are where it goes.
+_SHUTTER_ARTICLE = re.compile(
+    r"(?:^|>\s)[^>]*(?:\bvolets?\b|\bstores?\b|brises?[- ]soleils?|\bBSO\b|persiennes?"
+    r"|\boccultations?\b|\bjalousies?\b)[^>]*$",
+    _I,
+)
 _SEAL_SUBJECT = re.compile(r"\bjoints?\b|\bmousses?\b|\bbandes?\b|calfeutrement|compriband", _I)
 _PRODUCT_NOT_PROFILE = re.compile(
     rf"{_GLASS_SUBJECT.pattern}|{_SHUTTER_SUBJECT.pattern}|{_HARDWARE_SUBJECT.pattern}|"
@@ -451,7 +457,7 @@ RULES: list[Rule] = [
             # a window's leaves (a door's, and equal or unequal ones, are read above)
             r"|(?<![\w-])(?:ch[âa]ssis|portes?-fen[êe]tres?|fen[êe]tres?)(?:[ \t]+vitrée?s?)?"
             rf"[ \t]+(?:à[ \t]+)?(?:{_LEAVES})(?![ \t]+(?:égaux|inégaux|tiercés))"
-            r"|\b(?:parties?|fen[êe]tres?|baies?|ensembles?)(?:[ \t]+vitrée?s?)?[ \t]+fixes?\b"
+            r"|\b(?:fen[êe]tres?|baies?)(?:[ \t]+vitrée?s?)?[ \t]+fixes?\b"
             r"|\bfen[êe]tres?[ \t]+de[ \t]+désenfumage\b",
             _I,
         ),
@@ -460,21 +466,21 @@ RULES: list[Rule] = [
             rf"\b(?:NF\s+)?(?:DTU|EN)\s?\d|\bdépose|\banciens?\b|\banciennes?\b|{_MAY}", _I
         ),
         before_excludes=_FOR_A_PART,
-        inside_once=True,  # "parties fixes" inside "parties fixes en allège" is one type
+        heading_excludes=_SHUTTER_ARTICLE,
+        inside_once=True,  # "fenêtre fixe" inside "fenêtre fixe en imposte" is one type
     ),
-    Rule(  # a schedule's shorthand: "OF 2 vantaux", "OB 1 vantail", "OB/OF", "OF2"
+    Rule(  # a schedule's shorthand, read as the words it stands for so that it is the
+        # same value as the long form: "OB" oscillo-battant, "OF2" ouvrant à la française
         F.OPENING_TYPE,
-        re.compile(
-            r"(?<![\w/+-])O[FB](?:[ \t]?[/+][ \t]?O[FB])?"
-            r"(?:[ \t]+(?:à[ \t]+)?(?:un|1|deux|trois|[234])[ \t]+[Vv]anta(?:il|ux)\b"
-            r"|[ \t]?[1-4](?![\w,]|\.\d)|(?![\w/+-]))"
-        ),
+        re.compile(r"(?<![\w-])O([FB])(?![^\W\d]|-)"),
         0.5,
         requires=re.compile(
             r"fen[êe]tres?|ch[âa]ssis|ouvrants?|vantaux|vantail|menuiseries?|baies?", _I
         ),
         excludes=re.compile(rf"\b(?:NF\s+)?(?:DTU|EN)\s?\d|\bdépose|\banciens?\b|{_MAY}", _I),
-        inside_once=True,  # "OF 2 vantaux" inside a door's "porte d'entrée OF 2 vantaux"
+        heading_excludes=_SHUTTER_ARTICLE,
+        inside_once=True,  # the "OF" of a door's "porte d'entrée OF 2 vantaux"
+        normalize=lambda m: "oscillo-battant" if m.group(1) == "B" else "ouvrant à la française",
     ),
     Rule(  # a paint finish: "une couche de finition de peinture blanche"
         F.FINISH,

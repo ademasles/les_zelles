@@ -1812,10 +1812,14 @@ def test_the_usual_ways_of_opening_are_read() -> None:
     assert kind("Fenêtre 2 vantaux.") == {"Fenêtre 2 vantaux"}
     assert kind("Baie vitrée fixe.") == {"Baie vitrée fixe"}
     assert kind("Fenêtre de toit à rotation.") == {"Fenêtre de toit à rotation"}
-    assert kind("Fenêtres OF 2 vantaux.") == {"OF 2 vantaux"}
-    assert kind("Fenêtres type OB/OF.") == {"OB/OF"}
+    # a schedule's shorthand is the same value as the words it stands for
+    assert kind("Fenêtres OF 2 vantaux.") == {"ouvrant à la française"}
+    assert kind("Fenêtres type OB/OF.") == {"oscillo-battant", "ouvrant à la française"}
     # a fixed part said where it sits is one type, not two
     assert kind("Parties fixes en allège.") == {"Parties fixes en allège"}
+    # fixed parts in general, and the windows a blind is fitted to, are no item's type
+    assert not kind("Les menuiseries seront composées d'ouvrants et de parties fixes.")
+    assert not kind("Pose devant les châssis vitrés OB du séjour.", "2.6 Volets roulants")
     # a hinge, a floor pivot, a part's scope, a removal or a fastening opens nothing
     assert not kind("Fiches pivotantes en acier.")
     assert not kind("Les portes seront équipées de pivots de sol.", "2.5 Portes")
