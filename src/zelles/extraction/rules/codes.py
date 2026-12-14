@@ -39,8 +39,8 @@ def _continued_code(match: re.Match[str]) -> str:
 
 
 # A text's number: "n° 2006-555", "N°2006-555", "no 2006-555", "n° 69 596" (a space or a
-# point may split its groups).
-_TEXT_NUMBER = re.compile(r"\bn\s?[°o]\s*(\d+(?:[ .-]\d+)*)\b", _I)
+# point may split its groups of three, never a year and dash number from the next figure).
+_TEXT_NUMBER = re.compile(r"\bn\s?[°o]\s*(\d{2,4}-\d+|\d+(?:[ .]\d{3})*)\b", _I)
 
 
 def _date_text(match: re.Match[str]) -> str:
@@ -51,9 +51,10 @@ def _date_text(match: re.Match[str]) -> str:
     return f"{kind} du {match.group(2)}"
 
 
-# A regulation text and its date: "Arrêté … du 12 mars 2001".
+# A regulation text and its date: "Arrêté … du 12 mars 2001"; a comma ends the text, so one
+# text never takes the next one's date.
 _DATED_TEXT = re.compile(
-    r"\b(arrêtés?|décrets?|circulaires?|ordonnances?)\b[^.;\n]{0,70}?\bdu\s+(\d{1,2}(?:er)?\s+[a-zéû]+\s+\d{4})\b",
+    r"\b(arrêtés?|décrets?|circulaires?|ordonnances?)\b[^.;,\n]{0,70}?\bdu\s+(\d{1,2}(?:er)?\s+[a-zéû]+\s+\d{4})\b",
     _I,
 )
 # A line above starts with a regulation text ("- Décret … du 12 mars 2001"): an earlier item

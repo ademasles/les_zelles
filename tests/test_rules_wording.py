@@ -2967,3 +2967,9 @@ def test_a_blind_s_cloth_and_its_box_with_what_prices_them() -> None:
         "Coffre rond en aluminium extrudé de 110 mm, joues moulées."
     )
     assert not any("oile" in v for v in blinds("Toile de verre à peindre sur les murs du hall."))
+
+
+def test_a_text_s_number_never_takes_the_next_figure() -> None:
+    reqs = _extract("Décret n° 2019-321 15 avril 2019, arrêté du 3 juin 2020 relatif aux portes.")
+    values = _values(reqs, F.REGULATION)
+    assert not any("2019-321" in v and "2020" in v for v in values)
