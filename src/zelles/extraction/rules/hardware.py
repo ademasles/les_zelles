@@ -10,6 +10,7 @@ from zelles.extraction.rules.base import (
     _I,
     _SHUTTER_SUBJECT,
     _TYPE_X,
+    MARKING,
     F,
     Rule,
 )
@@ -207,7 +208,7 @@ RULES: list[Rule] = [
             r"|limitée?s?|maximale?s?)\b[^.;:\n]{0,30}?\b\d{1,3}\s*N\b"
             r"|\b(?:bandes?|bandeaux?)\s+(?:de\s+)?(?:visualisation|repérage|signalisation|vigilance)\b"
             rf"{_RUN}{{0,80}}|\b(?:bandes?|bandeaux?|éléments?)\s+(?:visuels?\s+)?contrastée?s?\b"
-            rf"{_RUN}{{0,80}}|\bvitrophanies?\b{_RUN}{{0,80}}|\b(?:marquages?|repérages?)\s+"
+            rf"{_RUN}{{0,80}}|\b(?:marquages?|repérages?)\s+"
             r"(?:visuels?\s+)?des\s+(?:vitrages?|parois\s+vitrées|portes?\s+vitrées|surfaces?\s+vitrées)\b"
             rf"{_RUN}{{0,80}}",
             _I,
@@ -244,5 +245,11 @@ RULES: list[Rule] = [
         ),
         heading_excludes=_FITTED_ARTICLE,
         before_excludes=_NOT_SUPPLIED,
+    ),
+    Rule(  # a film on a glazed door, as its marking for the partially sighted
+        F.ACCESSIBILITY,
+        re.compile(rf"\bvitrophanies?\b{_RUN}{{0,80}}", _I),
+        0.6,
+        context_requires=MARKING,
     ),
 ]

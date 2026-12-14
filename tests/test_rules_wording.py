@@ -2221,3 +2221,12 @@ def test_the_glass_s_plain_words_in_the_plural() -> None:
         "Vitrages : verres dépolis pour les sanitaires, vitrages peu émissifs ailleurs."
     )
     assert _values(reqs, F.GLAZING_TYPE) >= {"verres dépolis", "peu émissifs"}
+
+
+def test_a_window_film_is_the_glass_s_unless_it_marks_the_door() -> None:
+    reqs = _extract("Vitrophanie dégradée sur la face intérieure des vitrages du hall.")
+    assert "Vitrophanie" in _values(reqs, F.GLAZING_TYPE)
+    assert not _values(reqs, F.ACCESSIBILITY)
+    reqs = _extract("Vitrophanie contrastée posée à 1,10 m pour les personnes malvoyantes.")
+    assert _values(reqs, F.ACCESSIBILITY)
+    assert "Vitrophanie" not in _values(reqs, F.GLAZING_TYPE)

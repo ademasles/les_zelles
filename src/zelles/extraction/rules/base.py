@@ -108,6 +108,13 @@ _TYPE_X = (
     r"ou\s+(?:techniquement\s+)?(?:équivalent|similaire)"
 )
 _GLASS_SUBJECT = re.compile(r"\bvitrages?\b|\bverres?\b|\bglaces?\b", _I)
+# Words that make a film on a glazed door the marking for the partially sighted, an
+# accessibility item; without them, a "vitrophanie" decorates or hides the glass.
+MARKING = re.compile(
+    r"\bPMR\b|malvoyant|handicap|contrast|repérage|visualisation|signalisation|vigilance"
+    r"|\bmarquages?\b|\bhauteurs?\b",
+    _I,
+)
 # The makers of blind fabrics, whose name in a joinery CCTP is a blind's fabric: never a
 # frame's profile.
 _FABRIC_MAKERS = r"(?:Soltis|(?:Serge\s+)?Ferrari|Dickson|Sattler|Mermet|Copaco|Verosol)\b"

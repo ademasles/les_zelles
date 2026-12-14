@@ -8,6 +8,7 @@ from zelles.extraction.rules.base import (
     _GLASS_SUBJECT,
     _I,
     _TYPE_X,
+    MARKING,
     F,
     Rule,
 )
@@ -218,5 +219,13 @@ RULES: list[Rule] = [
             r"\b(?:vitrages?|verres?|glaces?|Ug|Sg)\b|(?<![\w,.])g\s*[:=<>≤≥]", _I
         ),
         before_excludes=re.compile(r"\b(?:Uw|Ud|Ucw|S\s?w|TL\s?w)\b", _I),
+    ),
+    Rule(  # a film that decorates or hides the glass: "vitrophanie dégradée"; the marking
+        # for the partially sighted is accessibility (MARKING)
+        F.GLAZING_TYPE,
+        re.compile(r"\bvitrophanies?\b", _I),
+        0.6,
+        excludes=MARKING,
+        heading_excludes=MARKING,
     ),
 ]
