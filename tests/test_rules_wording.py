@@ -1823,3 +1823,19 @@ def test_the_usual_ways_of_opening_are_read() -> None:
     assert not kind("Dépose des fenêtres fixes existantes.")
     assert not kind("Le châssis fixé au gros oeuvre.")
 
+
+def test_a_u_value_said_for_its_element_or_in_words() -> None:
+    def uw(body: str) -> set[float]:
+        return _numbers(_extract(body), F.UW)
+
+    assert uw("Uw fenêtre ≤ 1,4 W/m².K.") == {1.4}
+    assert uw("Uw des portes-fenêtres et fenêtres : 1,5 W/m².K.") == {1.5}
+    assert uw("Ud de la porte d'entrée = 1,7 W/m².K.") == {1.7}
+    assert uw("U w ≤ 1,2 W/m².K.") == {1.2}
+    assert uw("Uw max = 1,6.") == {1.6}
+    assert uw("Uw ⩽ 1,1 W/m².K.") == {1.1}
+    assert uw("Le coefficient de transmission thermique de la fenêtre sera de 1,3 W/m².K.") == {1.3}
+    # the glass's value, the old windows' or a figure with no unit is no Uw
+    assert not uw("Le coefficient de transmission thermique du vitrage sera de 1,0 W/m².K.")
+    assert not uw("Uw des menuiseries existantes : 4,8 W/m².K.")
+    assert not uw("Le coefficient thermique de la fenêtre sera de 1,3.")

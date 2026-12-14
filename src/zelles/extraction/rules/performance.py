@@ -13,9 +13,25 @@ from zelles.extraction.rules.base import (
 )
 
 NUM = r"(\d+(?:[.,]\d+)?)"
-CMP = r"(?:\s*(?:[:=]|≤|≥|<\s*/?\s*=|>\s*/?\s*=|<|>|inférieur(?:e)?\s+(?:ou\s+égal\s+)?à|supérieur(?:e)?\s+(?:ou\s+égal\s+)?à|de|d'au plus|d'au moins|maxi(?:mum)?|mini(?:mum)?)\s*)*"
+CMP = (
+    r"(?:\s*(?:[:=]|[≤≦⩽]|[≥≧⩾]|<\s*/?\s*=|>\s*/?\s*=|<|>"
+    r"|inférieur(?:e)?\s+(?:ou\s+égal\s+)?à|supérieur(?:e)?\s+(?:ou\s+égal\s+)?à|de|d'au plus"
+    r"|d'au moins|max(?:i(?:mum|male?)?)?\.?|min(?:i(?:mum|male?)?)?\.?)\s*)*"
+)
 U_UNIT = r"(?:\s*W\s*/\s*\(?\s*m\s*2\s*[.·]?\s*K\s*\)?)?"
 PAREN = r"(?:\s*\([^)\n]{0,60}\))?"  # "SWC (facteur solaire hiver sans protection) = 0,38"
+U_STATED = r"\s*W\s*/\s*\(?\s*m\s*2\s*[.·]?\s*(?:K|°\s?C)\s*\)?"
+# The element a U-value is given for, between its symbol and its value: "Uw fenêtre",
+# "Uw des portes-fenêtres", "Ud de la porte d'entrée", "Uw des fenêtres et portes-fenêtres".
+_ELEMENT = (
+    r"(?:portes?-fen[êe]tres?|fen[êe]tres?|baies?|ch[âa]ssis|menuiseries?|ensembles?"
+    r"|blocs?-portes?|portes?(?:[ \t]+d['’][ \t]?entrée)?|murs?[- ]rideaux?)"
+)
+_FOR_ELEMENT = (
+    r"[ \t]+(?:(?:de[ \t]+la|de[ \t]+l['’]|des|du|d['’]une?|pour[ \t]+(?:les|la|le|l['’]))[ \t]*)?"
+    rf"{_ELEMENT}(?:[ \t]+(?:vitrée?s?|extérieure?s?))?"
+    rf"(?:[ \t]*(?:,|et|ou)[ \t]+(?:(?:les|la|le|l['’]|des)[ \t]*)?{_ELEMENT})*"
+)
 
 # What sits just before a dB value that belongs to a shutter box or an air inlet.
 _NOT_FACADE_DB = re.compile(
@@ -34,6 +50,27 @@ _INLET_ITEM = re.compile(
 RULES: list[Rule] = [
     # Uw is the whole element's U-value: Ud for doors and Ucw for curtain walls count too.
     Rule(F.UW, re.compile(rf"\b(?:Uw|Ud|Ucw)\b(?:\s+moyen)?{PAREN}{CMP}{NUM}{U_UNIT}", _I), 0.9),
+    Rule(  # a U-value given for its element, or split by a PDF: "Uw fenêtre ≤ 1,3",
+        # "Uw des portes-fenêtres : 1,5", "Ud de la porte d'entrée = 1,8", "U w = 1,3"
+        F.UW,
+        re.compile(
+            rf"(?:\bU[ \t]w\b(?:{_FOR_ELEMENT})?|\b(?:Uw|Ud|Ucw)\b{_FOR_ELEMENT})"
+            rf"{PAREN}{CMP}{NUM}{U_UNIT}",
+            _I,
+        ),
+        0.85,
+    ),
+    Rule(  # the U-value in words, with its unit: "le coefficient de transmission thermique
+        # de la fenêtre sera de 1,3 W/m².K"
+        F.UW,
+        re.compile(
+            r"\bcoefficients?\s+(?:de\s+transmission\s+)?(?:thermiques?|surfaciques?)"
+            rf"(?:\s+globale?)?{_FOR_ELEMENT}(?:\s+(?:sera|devra\s+être|doit\s+être|est))?"
+            rf"{CMP}{NUM}{U_STATED}",
+            _I,
+        ),
+        0.7,
+    ),
     Rule(F.UG, re.compile(rf"\bUg\b{PAREN}{CMP}{NUM}{U_UNIT}", _I), 0.9),
     Rule(F.UJN, re.compile(rf"\b(?:Ujn|Uws)\b{PAREN}{CMP}{NUM}{U_UNIT}", _I), 0.85),
     Rule(F.SW, re.compile(rf"\b(?:Sw|facteur solaire(?:\s+Sw)?)\b{CMP}{NUM}\s*%?", _I), 0.85),
