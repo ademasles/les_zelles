@@ -54,17 +54,21 @@ _SAME_ALTERNATIVE = (
     rf"\s+(?:{_OTHER_MATERIAL}|\d|à|variable|laquée?s?|anodisée?s?|chromée?s?|au\s+sol|"
     r"mura(?:l|ux)|A2P)\b"
 )
-# "et" before a word that qualifies the part goes on ("réglables et renforcées"), not
-# before a second device ("anti-fausse manœuvre et anti-pince-doigts" are two).
-_HW = (
-    rf"(?:(?!\s+(?:avec(?!\s+{_COMPONENT}\b)|ou(?!{_SAME_ALTERNATIVE})"
-    rf"|et(?!{_BOTH_ENDS}|\s+(?!anti)(?:{_QUALIFIER})\b)|pour|suivant|selon|compris|comprenant)\b)"
-    rf"(?:[^.;,\n()]|(?<=\d)[.,](?=\d)|\([^.;,\n()]{{0,30}}\)|{_SAME_PART}))"
-)
 # Parts whose product a tender names: the key keeps the part with it.
 _NAMED_PART = (
     r"serrures?|crémones?|fermes?-?\s?portes?|poignées?|béquilles?|cylindres?|paumelles?|gâches?|"
     r"barres?\s+anti-?\s?paniques?|ventouses?|charnières?|butoirs?"
+)
+# "et" before a word that qualifies the part goes on ("réglables et renforcées"), not
+# before a second device ("anti-fausse manœuvre et anti-pince-doigts" are two). A part
+# named with a capital starts the next part of a list whose lines ran together
+# ("… sur passe générale Béquille double …"); a note in brackets is read whole, commas
+# and all ("(3 points, type X ou équivalent)").
+_HW = (
+    rf"(?:(?!\s+(?:avec(?!\s+{_COMPONENT}\b)|ou(?!{_SAME_ALTERNATIVE})"
+    rf"|et(?!{_BOTH_ENDS}|\s+(?!anti)(?:{_QUALIFIER})\b)|pour|suivant|selon|compris|comprenant)\b"
+    rf"|\s+(?=(?-i:[A-ZÀ-Ý]))(?:{_NAMED_PART})\b)"
+    rf"(?:[^.;,\n()]|(?<=\d)[.,](?=\d)|\([^.;\n()]{{0,40}}\)|{_SAME_PART}))"
 )
 # A part named as missing is no requirement: "vantail non muni de poignée", "sans serrure",
 # "pas de poignée côté extérieur", "aucune serrure".

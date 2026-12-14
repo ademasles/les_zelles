@@ -626,6 +626,21 @@ def test_a_part_s_description_goes_on_past_a_comma_ou_or_avec() -> None:
     }
 
 
+def test_a_part_ends_at_the_next_part_s_capital_and_keeps_its_bracket_note() -> None:
+    def hardware(body: str) -> set[str]:
+        return _values(_extract(body), F.HARDWARE)
+
+    # two lines of a list run together: the capital starts the next part
+    assert hardware("Cylindre européen sur passe générale Béquille double en inox brossé.") == {
+        "Cylindre européen sur passe générale",
+        "Béquille double en inox brossé",
+    }
+    # a note in brackets is the part's own, commas and all
+    assert hardware("Serrure multipoints (3 points, type ACME ou équivalent).") == {
+        "Serrure multipoints (3 points, type ACME ou équivalent)"
+    }
+
+
 def test_a_part_named_for_its_upkeep_is_no_part_spec() -> None:
     for body in (
         "Graissage annuel des crémones et des paumelles.",
