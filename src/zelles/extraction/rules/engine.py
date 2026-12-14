@@ -745,30 +745,36 @@ def _drop_bare_parts(reqs: list[Requirement]) -> list[Requirement]:
 
 
 # What a value's fuller wording adds, by field: a finish label's class or where the
-# coating is done, the body that issues a technical assessment.
+# coating is done, the body that issues a technical assessment; and what it puts before:
+# the AFNOR prefix of a standard or a mark.
 _SAID_MORE = {
     F.FINISH: re.compile(r"(?:\s+(?:seaside|classe?\s+\d|d'\s*usine|en\s+usine))+"),
     F.CERTIFICATIONS: re.compile(r"\s+du\s+cstb"),
 }
+_SAID_BEFORE = {F.STANDARDS: "nf ", F.CERTIFICATIONS: "nf "}
 
 
 def _drop_said_fuller(reqs: list[Requirement]) -> list[Requirement]:
     """Drop a value that the tender says elsewhere in full: "Qualicoat" beside
     "Qualicoat classe 2", "thermolaqué" beside "thermolaqué d'usine", "Avis Technique"
-    beside "Avis Technique du CSTB"."""
+    beside "Avis Technique du CSTB", "DTU 36.5" beside "NF DTU 36.5"."""
 
     def said(value: str) -> str:
         return re.sub(r"^label\s+", "", comparable(value))
 
-    told = {field: {said(r.value) for r in reqs if r.field == field} for field in _SAID_MORE}
+    told = {
+        field: {said(r.value) for r in reqs if r.field == field}
+        for field in {*_SAID_MORE, *_SAID_BEFORE}
+    }
 
     def fuller_elsewhere(req: Requirement) -> bool:
-        if (more := _SAID_MORE.get(req.field)) is None:
-            return False
-        mine = said(req.value)
-        return any(
+        mine, others = said(req.value), told.get(req.field, set())
+        if (prefix := _SAID_BEFORE.get(req.field)) is not None and prefix + mine in others:
+            return True
+        more = _SAID_MORE.get(req.field)
+        return more is not None and any(
             other.startswith(mine) and more.fullmatch(other[len(mine) :]) is not None
-            for other in told[req.field]
+            for other in others
         )
 
     return [r for r in reqs if not fuller_elsewhere(r)]

@@ -704,6 +704,18 @@ def test_a_certification_said_in_full_elsewhere_is_said_once() -> None:
     assert "Avis Technique" not in found
 
 
+def test_a_standard_or_a_mark_said_with_its_nf_prefix_elsewhere_is_said_once() -> None:
+    text = (
+        "# 2 Menuiseries extérieures\n\n## 2.1 Généralités\n\n"
+        "Pose conforme au NF DTU 36.5, profilés certifiés NF-CSTBat.\n\n"
+        "## 2.2 Fenêtres\n\nFenêtres posées selon le DTU 36.5, certifiées CSTBat.\n"
+    )
+    document, _ = parse_document(text.encode(), "cctp.md")
+    reqs = extract_with_rules(chunk_document(document))
+    assert _values(reqs, F.STANDARDS) == {"NF DTU 36.5"}
+    assert "CSTBat" not in _values(reqs, F.CERTIFICATIONS)
+
+
 def test_a_device_named_by_a_compound_word_is_no_bare_part() -> None:
     hardware = _values(
         _extract(
