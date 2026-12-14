@@ -153,8 +153,9 @@ Settled while keying the 12 train tenders. Each one is now a rule.
 **Where a value goes**
 
 - Wood species go under `finish`, and `frame_material` stays `bois`.
-- Heritage constraints (ABF, Monuments Historiques, PSMV, site classé) and
-  regulation articles (`CO 48`) go under `regulation`.
+- Heritage constraints (ABF, Monuments Historiques, PSMV, site classé),
+  regulation articles (`CO 48`) and the fire regulation's technical
+  instructions (`IT 249`, `règle du C+D`) go under `regulation`.
 - Fire classes go under `fire_rating` as written: resistance (`EI 30`, `E 30`,
   `pare-flammes 1/2 h`) and reaction to fire (`B-s2,d0`, `M1`).
 - A figure with no numeric field of its own is written as text under the part
@@ -164,6 +165,9 @@ Settled while keying the 12 train tenders. Each one is now a rule.
   la baie protégée") is a `gtot`.
 - A plain "facteur solaire" given with the window's Uw and TLw is `sw`; the
   glass's ("facteur solaire du vitrage", `g`) is text under `glazing_type`.
+  Likewise a plain "transmission lumineuse" given with the window's Uw is
+  `tlw`; the glass's ("du vitrage", `TLg`, a bare `TL` among the glass's own
+  figures) is text under `glazing_type`.
 - A thermal break (`rupture de pont thermique`) goes under `profile_system`
   wherever the lot's joinery is required to have one.
 - `uw` holds the U-value of the whole element, so `Ud` (doors) and `Ucw`
@@ -328,7 +332,8 @@ the recap test set (five train tenders) and for any tender whose recap is checke
   access control against an automatic door's equipment, parts every joinery
   has, finishes and labels the joinery does not use, types named in general
   text, solar factors, thermal breaks, AEV order, a class beside its figure,
-  colours left to the architect.
+  colours left to the architect, the fire regulation's technical
+  instructions, a plain light transmission.
 - **2026-12-12:** questions for the question agent (`questions.json`).
 - **2026-12-11:** item keys (`items.json`) for the recap test set.
 - **2026-12-11:** the source note says who reads the public tenders: a cloud
