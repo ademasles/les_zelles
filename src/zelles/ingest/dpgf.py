@@ -14,11 +14,17 @@ from __future__ import annotations
 import io
 import re
 from collections.abc import Iterator, Sequence
+from typing import Any
 
 from zelles.domain.dpgf import DpgfLine, article_number, marks_in
 from zelles.retrieval.text import fold
 
 _HEADER_ROWS = 30  # the header sits in the first rows
+# A sheet may declare every column of a million rows while it holds a few hundred cells:
+# its cells are read, not its declared range, and within these bounds.
+_MAX_ROWS = 10_000  # per sheet: a DPGF prices a few thousand lines at most
+_MAX_COLUMNS = 60
+_MAX_CELLS = 1_000_000  # cells kept in the whole workbook
 _DESIGNATION = re.compile(
     r"designation|libelle|objet|description|ouvrages?|travaux|nature|prestations?|intitule"
 )
@@ -53,6 +59,10 @@ _DIMENSIONS = re.compile(
 _DOTTED = re.compile(r"^\s*\d{1,3}\s?[.,]\s?\d")
 
 
+class DpgfTooLargeError(ValueError):
+    """A workbook with more cells than any DPGF holds."""
+
+
 def read_dpgf(data: bytes, filename: str) -> list[DpgfLine]:
     """The priced lines of a DPGF workbook (.xlsx, .xlsm)."""
     if not filename.lower().endswith((".xlsx", ".xlsm")):
@@ -60,10 +70,17 @@ def read_dpgf(data: bytes, filename: str) -> list[DpgfLine]:
     from openpyxl import load_workbook  # noqa: PLC0415
 
     workbook = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+    sheets: list[tuple[str, list[list[str]]]] = []
+    kept = 0
     try:
-        sheets = [
-            (sheet.title, _rows(sheet.iter_rows(values_only=True))) for sheet in workbook.worksheets
-        ]
+        for sheet in workbook.worksheets:
+            rows = _sheet_rows(sheet)
+            kept += sum(len(row) for row in rows)
+            if kept > _MAX_CELLS:
+                raise DpgfTooLargeError(
+                    f"{filename}: over {_MAX_CELLS:,} cells, more than a DPGF holds"
+                )
+            sheets.append((sheet.title, rows))
     finally:
         workbook.close()
     read = [(title, rows, lines) for title, rows in sheets if (lines := _sheet_lines(title, rows))]
@@ -73,8 +90,20 @@ def read_dpgf(data: bytes, filename: str) -> list[DpgfLine]:
     return [line for _, _, lines in read for line in lines]
 
 
-def _rows(rows: Iterator[tuple[object, ...]]) -> list[list[str]]:
-    return [["" if v is None else str(v).strip() for v in row] for row in rows]
+def _sheet_rows(sheet: Any) -> list[list[str]]:
+    """A sheet's rows as text, each cut after its last filled cell.
+
+    The cells the file holds are read, not the range it declares, and only the first
+    ``_MAX_ROWS`` rows of ``_MAX_COLUMNS`` cells.
+    """
+    sheet.reset_dimensions()
+    rows = []
+    for values in sheet.iter_rows(max_row=_MAX_ROWS, max_col=_MAX_COLUMNS, values_only=True):
+        cells = ["" if v is None else str(v).strip() for v in values]
+        while cells and not cells[-1]:
+            cells.pop()
+        rows.append(cells)
+    return rows
 
 
 def _names_joinery(rows: list[list[str]]) -> bool:
