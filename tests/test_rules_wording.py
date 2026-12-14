@@ -2216,11 +2216,14 @@ def test_a_shutter_s_listed_parts_are_read_under_a_lead_in_that_names_it() -> No
     assert not said & {"commandes à levier", "lames de ventilation"}
 
 
-def test_a_shutter_s_slats_and_its_bottom_slat_are_two_parts() -> None:
-    body = "Composition :\n- lames aluminium double paroi\n- lame finale en aluminium extrudé\n"
-    assert {"lames aluminium double paroi", "lame finale en aluminium extrudé"} <= _values(
-        _extract(body, "2.6 Volets roulants"), F.SHUTTERS
+def test_a_shutter_s_end_slat_is_no_part_of_its_own() -> None:
+    body = (
+        "Composition :\n- lames aluminium double paroi\n- lame finale en aluminium extrudé\n"
+        "- lames finales renforcées\n"
     )
+    shutters = _values(_extract(body, "2.6 Volets roulants"), F.SHUTTERS)
+    assert "lames aluminium double paroi" in shutters
+    assert not any("finale" in v for v in shutters)
 
 
 def test_a_door_s_access_control_is_left_to_the_electrician() -> None:

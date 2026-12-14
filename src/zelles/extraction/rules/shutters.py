@@ -145,11 +145,13 @@ RULES: list[Rule] = [
         inside_once=True,  # "filaire" in "manœuvre électrique filaire"
     ),
     Rule(  # an item listed under a shutter article: "- tablier composé de lames …", "- motorisation …"
+        # (not the end slat, a part of the apron the tender does not price apart)
         F.SHUTTERS,
         re.compile(
-            r"(?<=\n)[-*•–]?\s*((?:la\s+|le\s+|les\s+)?(?:motorisation|moteurs?|tabliers?|lames?|coulisses?|"
+            r"(?<=\n)[-*•–]?\s*((?:la\s+|le\s+|les\s+)?(?:motorisation|moteurs?|tabliers?|"
+            r"lames?(?!\s+finales?\b)|coulisses?|"
             r"commandes?|inverseurs?|verrouillages?|treuils?|sangles?|manivelles?|fins?\s+de\s+course|"
-            r"capteurs?|anémomètres?|stations?\s+météo|automatismes?|télécommandes?|lame\s+finale)"
+            r"capteurs?|anémomètres?|stations?\s+météo|automatismes?|télécommandes?)"
             # up to 80 characters, ended after the last whole part when there is one
             r"\b(?!\s*:)(?:[^;\n]{3,80}(?=\s*(?:[,;\n]|\.(?!\d)|\Z))|[^;\n]{3,80}))",
             _I,
