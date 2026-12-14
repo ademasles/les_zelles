@@ -290,7 +290,8 @@ RULES: list[Rule] = [
             r"|(?:fenêtres?|ouvrants?|ch[âa]ssis|portes?|portails?|(?:(?:\d|deux|trois)\s+)?vantaux)"
             r"\s+tierces?"
             r"|ouvrants?\s+cachés?"
-            r"|(?:simple|double)\s+action|portes?\s+d['’]entrée|portes?\s+battantes?\s+motorisées?|soufflets?)\b",
+            r"|(?:(?<!-)portes?\s+(?:à\s+)?|à\s+)?(?:simple|double)\s+action|portes?\s+d['’]entrée"
+            r"|portes?\s+battantes?\s+motorisées?|soufflets?)\b",
             _I,
         ),
         0.7,
