@@ -59,7 +59,10 @@ and their meaning are the catalogue in `src/zelles/domain/spec.py`.
    distinct bound.
 5. **No inference.** If the CCTP says "double vitrage 4/16/4 argon" there is no
    `ug` entry, even though a Ug follows from it. If it says "conforme à la
-   RE2020" with no figure, `regulation` gets `RE2020` and nothing more.
+   RE2020" with no figure, `regulation` gets `RE2020` and nothing more. A
+   figure that looks misprinted is keyed as printed too (a handle `à 11,0 m
+   du sol`): correcting it would be inference, and the estimator asks the
+   buyer.
 6. **Equivalence clauses** ("ou techniquement équivalent") are not values.
    The named reference is written under `profile_system`.
 
@@ -84,7 +87,7 @@ fields.
 | `hardware` | one entry per part named: handle, hinge, lock, closer, strike | general "quincaillerie de qualité" |
 | `shutters` | type, box, slat material, drive: `volet roulant`, `coffre tunnel`, `manœuvre électrique` | the acoustic rating of the box |
 | `air_inlets` | type, airflow module, acoustic rating, `hygroréglable` | the ventilation system of the building |
-| `installation` | `pose en applique`, `pose en tunnel`, `rénovation sur dormant existant`, `dépose totale`, sealing | site logistics |
+| `installation` | `pose en applique`, `pose en tunnel`, `rénovation sur dormant existant`, `dépose totale`, sealing and fixings that name a product or a method | site logistics, a bare seal or fixing |
 | `standards` | each code as cited: `NF DTU 36.5`, `NF EN 14351-1` | the year unless the CCTP gives it |
 | `certifications` | marks and labels: `CE`, `NF`, `Avis Technique`, `CEKAL`, `Acotherm`, `SNFQ`, `PEFC` | |
 | `regulation` | frameworks: `RE2020`, `RT existant`, `ERP`, `sismique` | standards |
@@ -133,18 +136,49 @@ Settled while keying the 12 train tenders. Each one is now a rule.
 - **Existing joinery.** Work on existing joinery or cladding is not keyed, but
   existing hardware re-used on the new joinery (`crémones existantes`) is keyed
   under `hardware`.
+- **Access control.** Badge readers, push buttons and alarm or position
+  contacts are the electrician's: they are not keyed, even in the joinery
+  article. A door part they imply (an electric strike, a motor lock) is.
+- **Automatic doors.** When the lot supplies an automatic door, its own
+  equipment is keyed under `hardware`, one entry per part: operator or motor,
+  radars and detectors, program selector or programmer, key switch or key
+  release, backup supply, electric locking, manual release, safety cells.
+- **Parts every joinery has.** A part that every tender's joinery has and that
+  is not priced apart (a blind's bottom bar or load bar, a cover strip) is not
+  keyed.
+- **Finishes and labels the joinery does not use.** A finish named only in a
+  copied clause is boilerplate, and so is a label that certifies only that
+  finish. The label is keyed when an article asks for the finish it certifies.
+  A wood label (`PEFC`, `FSC`) is keyed when the lot's joinery or its parts are
+  made of wood, each label offered as its own entry.
+- **Labelling bodies.** A body that labels the lot's products (`SNJF` for
+  sealants, `EWAA` for anodising) is keyed under `certifications` wherever the
+  text cites it, its rules or directives included: they ask for the labelled
+  product.
+- **Types named in general text.** A type or part named only in general text
+  that no article uses is not keyed; a heading that titles one of the lot's
+  articles counts as an article.
 
 **Where a value goes**
 
 - Wood species go under `finish`, and `frame_material` stays `bois`.
-- Heritage constraints (ABF, Monuments Historiques, PSMV, site classé) and
-  regulation articles (`CO 48`) go under `regulation`.
+- Heritage constraints (ABF, Monuments Historiques, PSMV, site classé),
+  regulation articles (`CO 48`) and the fire regulation's technical
+  instructions (`IT 249`, `règle du C+D`) go under `regulation`.
 - Fire classes go under `fire_rating` as written: resistance (`EI 30`, `E 30`,
   `pare-flammes 1/2 h`) and reaction to fire (`B-s2,d0`, `M1`).
 - A figure with no numeric field of its own is written as text under the part
   it describes: a glass `Sg` under `glazing_type`, a shutter box `Uc` or a
   `gtot` under `shutters`. A glass `Sg` is never `sw`, and a `TLg` is never
-  `tlw`.
+  `tlw`. The solar factor of the bay with its blind down ("facteur solaire de
+  la baie protégée") is a `gtot`.
+- A plain "facteur solaire" given with the window's Uw and TLw is `sw`; the
+  glass's ("facteur solaire du vitrage", `g`) is text under `glazing_type`.
+  Likewise a plain "transmission lumineuse" given with the window's Uw is
+  `tlw`; the glass's ("du vitrage", `TLg`, a bare `TL` among the glass's own
+  figures) is text under `glazing_type`.
+- A thermal break (`rupture de pont thermique`) goes under `profile_system`
+  wherever the lot's joinery is required to have one.
 - `uw` holds the U-value of the whole element, so `Ud` (doors) and `Ucw`
   (curtain walls) go there too.
 - `acoustic` also holds a façade target that the CCTP sets for the joinery
@@ -152,10 +186,24 @@ Settled while keying the 12 train tenders. Each one is now a rule.
   as `DnT,A,tr` is one entry.
 - `shutters` holds every shutter, blind and sun protection the lot supplies,
   outside, inside or within the glazing, with its controls (motor, crank,
-  weather station) and named products.
+  weather station) and named products. The end slat belongs to the apron and
+  is not keyed apart.
 - PMR requirements (threshold height, handle height and type, glazing
   markings, operating force) go under `accessibility`, one entry each, and are
-  not repeated under `hardware`.
+  not repeated under `hardware`. A window film (`vitrophanie`) is a glazing
+  marking only when the text says so (marking, contrast, PMR, a height);
+  otherwise it decorates or hides the glass and is text under `glazing_type`.
+- Sealing and fixings go under `installation` when the text says what they are
+  made of or how they hold: `joint élastomère sur fond de joint`, `calfeutrement
+  par mousse imprégnée`, `pattes en acier galvanisé`, `scellement chimique`. The
+  bare word (`calfeutrement périphérique`, `joints d'étanchéité`, `pattes de
+  fixation`, `fixation mécanique`) names what every frame has and is not keyed,
+  nor is a duty to seal or fix.
+- A leaf's or a glass's own seal (a weatherstrip such as `joint de frappe`, a
+  glazing gasket, a brush or an intumescent seal), and the sealant of the
+  frame's own corner joints, are part of the window, the door or its glazing,
+  not of how it is fitted: they are not keyed under `installation`, whatever
+  they are made of. A seal between the frame and the structure is.
 - `opening_type` holds how an opening opens, one entry per type as written:
   `oscillo-battant`, `coulissant`, `châssis fixe`, `soufflet`, `porte à 2
   vantaux`. Not the item's full description (`Porte vitrée à 2 vantaux égaux
@@ -183,16 +231,30 @@ Settled while keying the 12 train tenders. Each one is now a rule.
   general chapters, only codes cited for the joinery. A list that shares a
   prefix is split, repeating the prefix as the first code writes it:
   `NF P 85-530/540` gives `NF P 85-530` and `NF P 85-540`, and
-  `D.T.U. n° 39.1, 39.4` gives `D.T.U. n° 39.1` and `D.T.U. n° 39.4`.
+  `D.T.U. n° 39.1, 39.4` gives `D.T.U. n° 39.1` and `D.T.U. n° 39.4`. A range
+  is keyed by its two ends: `NF P 85-401 à 409` gives `NF P 85-401` and
+  `NF P 85-409`.
 - **One value, two notations.** A standard or a build-up written twice in
-  two notations is one entry. A code with several revision years is one entry
+  two notations is one entry. A standard is keyed in its first notation, and
+  the other one in brackets is left out: `DTU 39 (NF P 78-201)` gives
+  `DTU 39`. A code with several revision years is one entry
   as written. Alternative classes ("B-s2,d0 ou M1") are one `fire_rating` entry
   as written.
 - **Tables.** Each distinct value in a table is its own entry (`33.2`, `44.2`,
   `55.2`, `66.2`).
 - **Colours.** A colour name given with its RAL code is one entry, the RAL
   code. "Peinture blanche" gives a `finish` (`peinture`) and a `color`
-  (`blanche`).
+  (`blanche`). A colour left to the architect is keyed as written
+  (`teinte au choix de l'architecte`), from its colour word to its chooser and
+  the range it is chosen in (`teinte RAL au choix de l'architecte dans la gamme
+  du fabricant`), for anything the lot supplies (frames, panels, blinds,
+  shutters), not for joints, hardware or films. It is one entry per tender and
+  chooser, in its first wording. A choice with no colour word (`laqué au choix
+  du maître d'œuvre`) is no `color` entry.
+- **AEV.** One entry per classification, its classes in A, E, V order, even
+  when the three stand on separate lines.
+- **A class beside its figure.** A class that restates the figure next to it
+  (`AC1` beside its dB) is not a second entry.
 - **Hardware models** are written with their part (`ferme-porte DC700`).
   A hardware entry is the part with the words that identify it (model, maker,
   finish, function), cut at the first clause that adds another part or a
@@ -249,7 +311,9 @@ every quote. Add `--blind` on validation, so that only counts are printed.
    A recap reviewed in the web UI gives another draft: Recap review, then
    Draft keys, downloads `expected.draft.json` and `items.draft.json` with the
    lines as they stand after the review. It leans towards the system like the
-   rules' draft, so it serves train tenders only.
+   rules' draft, so it serves train tenders only. Train tenders added from
+   December 2026 are keyed like validation, from the CCTP alone, so that they
+   measure the rules as fairly as validation does.
 2. **Read.** Read the joinery lot end to end and add what the draft missed.
    Delete what it found but the rules above exclude.
 3. **Check.** One pass per field against the table above. Write doubts in
@@ -296,6 +360,15 @@ the recap test set (five train tenders) and for any tender whose recap is checke
 
 ## Change log
 
+- **2026-12-14:** doubts settled on the train tenders keyed without a draft:
+  access control against an automatic door's equipment, parts every joinery
+  has, finishes and labels the joinery does not use, types named in general
+  text, solar factors, thermal breaks, AEV order, a class beside its figure,
+  colours left to the architect, the fire regulation's technical
+  instructions, a plain light transmission, window films, the colour choices
+  of what the lot supplies, sealing and fixings, a shutter's end slat, ranges
+  of codes and a code in two notations, wood labels and labelling bodies,
+  misprinted figures, a window's own seals.
 - **2026-12-12:** questions for the question agent (`questions.json`).
 - **2026-12-11:** item keys (`items.json`) for the recap test set.
 - **2026-12-11:** the source note says who reads the public tenders: a cloud

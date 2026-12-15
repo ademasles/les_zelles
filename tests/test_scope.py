@@ -31,3 +31,15 @@ def test_reads_everything_when_the_lot_split_is_not_trustworthy() -> None:
     assert focus_on_joinery(no_joinery).lots == []
     stray = [_chunk(0, "Lot 02 - Gros oeuvre", 100_000), _chunk(1, "Lot 05 - Menuiseries", 100)]
     assert len(focus_on_joinery(stray).chunks) == 2  # a stray heading, not the chapter
+
+
+def test_a_chapter_of_a_few_pages_is_kept_in_a_cctp_for_every_trade() -> None:
+    chunks = [
+        _chunk(0, None, 20_000),
+        _chunk(1, "Lot 02 - Gros oeuvre", 400_000),
+        _chunk(2, "Lot 05 - Menuiseries extérieures", 9_000),  # 2% of the text
+        _chunk(3, "Lot 09 - Plomberie", 200_000),
+    ]
+    focus = focus_on_joinery(chunks)
+    assert [c.id for c in focus.chunks] == ["c0", "c2"]
+    assert focus.dropped == 2

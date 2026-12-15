@@ -504,6 +504,10 @@ class Requirement(BaseModel):
         default=None, description="What it applies to: a lot, a building, an opening type."
     )
     citation: Citation | None = None
+    also_quoted: list[str] = Field(
+        default_factory=list,
+        description="Other lines that state the same value: one class a list gives several kinds.",
+    )
     source: RequirementSource = RequirementSource.LLM
     status: RequirementStatus = RequirementStatus.UNVERIFIED
     confidence: float = Field(default=0.5, ge=0.0, le=1.0)
