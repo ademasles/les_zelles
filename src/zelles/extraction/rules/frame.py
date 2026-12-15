@@ -29,6 +29,21 @@ def _material(match: re.Match[str]) -> str:
 _STANDARD_TITLE = re.compile(
     r"\b(?:NF\s+)?DTU\b|D\.T\.U|\b(?:NF|XP|FD)\s?[A-Z]?\s?\d|\bnormes?\b", _I
 )
+# The material of a part, not of the frame: "joint d'étanchéité en PVC",
+# "bavettes en aluminium", "tablettes PVC". The verb of a sentence about the frame is
+# not crossed: "les menuiseries avec joints seront en aluminium". Nor is a material
+# that something is put on ("thermolaquage sur aluminium").
+_PART_BEFORE = re.compile(
+    r"\b(?:joints?|garnitures?|cales?|mastics?|bavettes?|habillages?|tapées?|pré-?cadres?|"
+    r"fourrures?|seuils?|tablettes?|appuis?|parcloses?|capots?|quincailleries?)"
+    r"(?:\s+(?!(?:seront|sera|sont|est|réalisée?s?|exécutée?s?)\b)[\w'’-]+){0,2}?\s+(?:en\s+)?$"
+    r"|\bsur\s+(?:l['’]\s*|les?\s+|la\s+|du\s+|des\s+)?$",
+    _I,
+)
+# An article on sealing products or caulking names the frames it suits, not their material.
+_SEALING_ARTICLE = re.compile(
+    r"(?:^|>\s)[^>]*(?:[ée]tanch[ée]it[ée]|calfeutrements?|\bjoints?\b|\bmastics?\b)[^>]*$", _I
+)
 _SEAL_SUBJECT = re.compile(r"\bjoints?\b|\bmousses?\b|\bbandes?\b|calfeutrement|compriband", _I)
 _PRODUCT_NOT_PROFILE = re.compile(
     rf"{_GLASS_SUBJECT.pattern}|{_SHUTTER_SUBJECT.pattern}|{_HARDWARE_SUBJECT.pattern}|"
@@ -89,6 +104,8 @@ RULES: list[Rule] = [
             r"|\bBET\b|\bcales?\b|\blaiton\b|\(\s*(?:bois|alu\w*|PVC)\s*,\s*(?:bois|alu\w*|PVC)\s*,",
             _I,
         ),
+        before_excludes=_PART_BEFORE,
+        heading_excludes=_SEALING_ARTICLE,
         normalize=_material,
     ),
     Rule(  # "Bois massif", "bois lamellé-collé": wood named by its kind, even near "lame"
@@ -108,7 +125,19 @@ RULES: list[Rule] = [
     Rule(
         F.OPENING_TYPE,
         re.compile(
-            r"\b(?:oscillo[- ]?battant(?:e|s|es)?|(?:ouvrants?|ouvertures?)\s+à\s+la\s+française|à\s+la\s+française|basculant(?:e|s|es)?|projetant(?:e|s|es)?|coulissant(?:e|s|es)?(?:\s+à\s+galandage)?|galandage|levant[- ]coulissant|châssis\s+fixes?|portes?\s+d'entrée|portes?\s+battantes?\s+motorisées?|soufflets?)\b",
+            r"\b(?:oscillo[- ]?battant(?:e|s|es)?|(?:ouvrants?|ouvertures?)\s+à\s+la\s+française|à\s+la\s+française"
+            r"|(?:ouvrants?\s+)?à\s+l['’]anglaise|(?<!poignée\s)(?<!poignées\s)basculant(?:e|s|es)?"
+            r"|projetant(?:e|s|es)?|(?:\d|deux|trois|quatre)\s+vantaux\s+coulissants?"
+            r"|portes?\s+coulissantes?(?:\s+automatiques?)?"
+            r"|(?<!attache\s)(?<!attaches\s)(?<!pêne\s)(?<!volet\s)(?<!volets\s)coulissant(?:e|s|es)?(?:\s+à\s+galandage)?"
+            r"|galandage|levant[- ]coulissant"
+            r"|ch[âa]ssis\s+(?:vitrés?\s+)?fixes?(?:\s+(?:de\s+forme\s+)?(?:trap[ée]zo[ïi]d\w*|triangulaires?|pentagon\w*|cintrés?|en\s+imposte))?"
+            r"|ch[âa]ssis\s+composés?|impostes?\s+(?:vitrées?\s+)?fixes?"
+            r"|(?:ch[âa]ssis|ouvrants?|exutoires?)\s+(?:de\s+)?désenfumage"
+            r"|(?:parties\s+)?ouvrant(?:e|s|es)?\s+(?:à|en)\s+soufflets?"
+            r"|(?:ouvrants?|vantaux|vantail|ch[âa]ssis|fenêtres?|impostes?)\s+rabatt(?:ables?|ant(?:e|s|es)?)"
+            r"|(?:fenêtres?\s+|ouvrants?\s+|ch[âa]ssis\s+)?tiercé(?:e|s|es)?|ouvrants?\s+cachés?"
+            r"|(?:simple|double)\s+action|portes?\s+d['’]entrée|portes?\s+battantes?\s+motorisées?|soufflets?)\b",
             _I,
         ),
         0.7,
@@ -121,7 +150,9 @@ RULES: list[Rule] = [
     Rule(  # "type … ou équivalent" names a profile only when the subject is a profile/window
         F.PROFILE_SYSTEM,
         re.compile(
-            r"\b(?:type|gamme|profilés?)\s+[^.;\n]{2,60}?ou\s+(?:techniquement\s+)?équivalent", _I
+            r"\b(?:type|gamme|profilés?)\s+[^.;\n]{2,60}?ou\s+(?:techniquement\s+)?"
+            r"(?:équivalent|similaire)",
+            _I,
         ),
         0.65,
         excludes=_PRODUCT_NOT_PROFILE,

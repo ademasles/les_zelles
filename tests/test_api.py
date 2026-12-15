@@ -2,6 +2,7 @@ import io
 import json
 import time
 import zipfile
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -10,6 +11,8 @@ from openpyxl import load_workbook
 
 from zelles.api.app import create_app
 from zelles.config import Settings
+from zelles.storage.db import DocumentRow, JobRow, ReviewRow
+from zelles.storage.workspace import Workspace
 
 
 @pytest.fixture
@@ -262,3 +265,93 @@ def test_lines_to_check_are_offered_and_taken(tmp_path, sample_bytes: bytes) -> 
         ]
         # a general clause once, not again on the items it binds
         assert workbook["To check"].max_row == len(once) + 1 == counts["to_check"] + 1
+
+
+def _analysed(client: TestClient, data: bytes, name: str = "cctp.md") -> str:
+    res = client.post("/api/v1/documents", files={"file": (name, data, "text/markdown")})
+    assert _wait(client, res.json()["job_id"])["status"] == "done"
+    document_id: str = res.json()["document_id"]
+    return document_id
+
+
+def _age(workspace: Workspace, document_id: str, days: float) -> None:
+    with workspace.sessions.begin() as session:
+        row = session.get(DocumentRow, document_id)
+        assert row is not None
+        row.created_at = datetime.now(UTC) - timedelta(days=days)
+
+
+def test_a_document_is_deleted_with_its_files_and_review(
+    client: TestClient, settings: Settings, sample_bytes: bytes
+) -> None:
+    doc = _analysed(client, sample_bytes)
+    draft = client.get(f"/api/v1/documents/{doc}/recap").json()
+    rows = [row for section in draft["recap"]["template"]["sections"] for row in section["rows"]]
+    column = draft["recap"]["columns"][1]
+    index, line = next((i, cell[0]) for i, cell in enumerate(column["cells"]) if cell)
+    change = {
+        "column": column["title"],
+        "row": rows[index]["label"],
+        "field": line["field"],
+        "action": "remove",
+        "value": line["value"],
+    }
+    assert client.post(f"/api/v1/documents/{doc}/recap/review", json=change).status_code == 201
+    folder = settings.data_dir / "documents" / doc
+    assert folder.exists()
+
+    assert client.delete(f"/api/v1/documents/{doc}").status_code == 204
+    assert not folder.exists()
+    assert client.get(f"/api/v1/documents/{doc}").status_code == 404
+    assert client.get("/api/v1/documents").json() == []
+    workspace: Workspace = client.app.state.zelles.workspace  # type: ignore[attr-defined]
+    with workspace.sessions() as session:
+        for table in (ReviewRow, JobRow):
+            assert session.query(table).filter(table.document_id == doc).count() == 0
+    assert client.delete(f"/api/v1/documents/{doc}").status_code == 404
+    assert client.delete("/api/v1/documents/not-an-id").status_code == 404
+
+    # sent again, it is analysed afresh: nothing of the old review is left
+    assert _analysed(client, sample_bytes) == doc
+    assert client.get(f"/api/v1/documents/{doc}/recap").json()["counts"]["removed"] == 0
+
+
+def test_a_document_being_analysed_is_not_deleted(client: TestClient, sample_bytes: bytes) -> None:
+    doc = _analysed(client, sample_bytes)
+    workspace: Workspace = client.app.state.zelles.workspace  # type: ignore[attr-defined]
+    with workspace.sessions.begin() as session:
+        session.add(JobRow(id="0" * 32, document_id=doc, status="running"))
+    res = client.delete(f"/api/v1/documents/{doc}")
+    assert res.status_code == 409 and "analysed" in res.json()["detail"]
+    assert workspace.purge(0) == []  # nor by the retention period
+    assert client.get(f"/api/v1/documents/{doc}").status_code == 200
+
+
+def test_documents_past_the_retention_period_are_deleted(
+    settings: Settings, sample_bytes: bytes
+) -> None:
+    with TestClient(create_app(settings)) as c:
+        old = _analysed(c, sample_bytes)
+        new = _analysed(c, sample_bytes + b"\nAutre lot.\n")
+        workspace: Workspace = c.app.state.zelles.workspace  # type: ignore[attr-defined]
+        _age(workspace, old, 40)
+        assert workspace.purge(30, dry_run=True) == [old]
+        assert (settings.data_dir / "documents" / old).exists()
+        assert workspace.purge(30) == [old]
+        assert not (settings.data_dir / "documents" / old).exists()
+        assert [d["id"] for d in c.get("/api/v1/documents").json()] == [new]
+        _age(workspace, new, 40)
+
+    # with a retention period set, the server deletes them on its own
+    with TestClient(create_app(settings.model_copy(update={"retention_days": 30}))) as c:
+        for _ in range(100):
+            if not c.get("/api/v1/documents").json():
+                break
+            time.sleep(0.02)
+        assert c.get("/api/v1/documents").json() == []
+        assert not (settings.data_dir / "documents" / new).exists()
+
+
+def test_the_retention_period_must_be_positive(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="greater than 0"):
+        Settings(data_dir=tmp_path, retention_days=0)

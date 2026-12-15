@@ -87,3 +87,33 @@ def test_a_run_says_first_where_the_tender_text_goes() -> None:
     with console.capture() as local:
         _say_where_text_goes(Settings(llm_model="ollama:qwen3:8b", embedding_model="none"))
     assert local.get() == ""
+
+
+def test_purge_deletes_the_documents_past_an_age(tmp_path: Path) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from zelles.config import Settings
+    from zelles.storage.db import DocumentRow
+    from zelles.storage.workspace import Workspace
+
+    data = tmp_path / "data"
+    workspace = Workspace(Settings(data_dir=data, llm_model="none", embedding_model="none"))
+    for document_id in ("0123456789abcdef", "fedcba9876543210"):
+        workspace.register(document_id, f"{document_id}.pdf", "application/pdf", b"%PDF-1.4")
+    with workspace.sessions.begin() as session:
+        row = session.get(DocumentRow, "0123456789abcdef")
+        assert row is not None
+        row.created_at = datetime.now(UTC) - timedelta(days=40)
+    workspace.close()
+    env = {"ZELLES_LLM_MODEL": "none", "ZELLES_EMBEDDING_MODEL": "none", "COLUMNS": "200"}
+    args = ["purge", "--older-than", "30", "--data-dir", str(data)]
+
+    listed = CliRunner().invoke(app, [*args, "--dry-run"], env=env)
+    assert listed.exit_code == 0, listed.output
+    assert "0123456789abcdef" in listed.output and "1 document(s) to delete" in listed.output
+    assert (data / "documents" / "0123456789abcdef").exists()
+
+    done = CliRunner().invoke(app, args, env=env)
+    assert done.exit_code == 0 and "1 document(s) deleted" in done.output
+    assert not (data / "documents" / "0123456789abcdef").exists()
+    assert (data / "documents" / "fedcba9876543210").exists()

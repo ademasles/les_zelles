@@ -58,6 +58,23 @@ def _read(text: str) -> tuple[SpecSheet, list[Chunk]]:
     return sheet, chunks
 
 
+def test_a_title_with_no_text_names_an_item_only_with_a_mark_or_a_size() -> None:
+    sheet, chunks = _read(
+        "# LOT 05 - MENUISERIES EXTÉRIEURES\n\n"
+        "## 1 Les fenêtres existantes sont déposées\n\n"
+        "## 2 Fenêtres PVC des logements\n\nOuvrants à la française, profilés PVC blanc.\n\n"
+        "### 2.1 Sans objet\n\n"
+        "## 3 Fenêtre F1 de la cuisine\n\n"
+        "## 4 Châssis fixe 1200x1350\n"
+    )
+    assert "1 Les fenêtres existantes sont déposées" in [c.text for c in chunks]
+    assert [item.name for item in build_items(sheet, chunks).items] == [
+        "2 Fenêtres PVC des logements",  # "2.1 Sans objet" does not make it a parent
+        "3 Fenêtre F1 de la cuisine",
+        "4 Châssis fixe 1200x1350",
+    ]
+
+
 def _sheet(text: str) -> SpecSheet:
     return _read(text)[0]
 
@@ -381,6 +398,68 @@ def test_an_item_class_replaces_its_parent_class() -> None:
     assert [v.requirement.value for v in p1.values[F.FRAME_MATERIAL]] == ["Aluminium"]
 
 
+def test_an_item_takes_its_heading_s_size_else_those_its_text_gives() -> None:
+    sheet, chunks = _read(
+        "# 3 Menuiseries aluminium\n\n"
+        "## 3.1 Généralités\n\n"
+        "Dimensions des baies : 1200 x 1350 au plus.\n\n"
+        "## 3.2 Porte d'entrée P1 1800 x 2150\n\n"
+        "Porte à deux vantaux de 900 x 2150, imposte vitrée 1800 x 400.\n\n"
+        "## 3.3 Fenêtres F1\n\n"
+        "Dimensions : 1,20 x 1,35 m. Traverse intermédiaire 70 x 50.\n"
+        "Type F1b : 900 x 1350. Rappel : 1,20 x 1,35 m.\n\n"
+        "## 3.4 Châssis fixe\n\n"
+        "Châssis fixe vitré.\n\n"
+        "## 3.5 Volets roulants\n\n"
+        "Volets à lames aluminium, dimensions 1200 x 1350.\n"
+    )
+    door, window, fixed, shutter = build_items(sheet, chunks).items
+    # the heading gives the door's size; its leaves' and transom's follow in the text
+    assert [(s.size, s.quote) for s in door.sizes] == [
+        ("1800 x 2150", "3.2 Porte d'entrée P1 1800 x 2150")
+    ]
+    # a profile's section is no size, and a size said twice is listed once
+    assert [(s.size, s.quote) for s in window.sizes] == [
+        ("1200 x 1350", "Dimensions : 1,20 x 1,35 m."),
+        ("900 x 1350", "Type F1b : 900 x 1350."),
+    ]
+    assert all(s.chunk_id for s in [*door.sizes, *window.sizes])
+    assert fixed.sizes == []
+    # past a comma, the slats' words no longer say whose size it is
+    assert [s.size for s in shutter.sizes] == ["1200 x 1350"]
+
+
+def test_an_item_s_own_size_is_told_from_its_parts_a_limit_and_a_profile_s() -> None:
+    sheet, chunks = _read(
+        "# 4 Menuiseries extérieures\n\n"
+        "## 4.1 Ensemble vitré E1\n\n"
+        "Ensemble de 2600 x 2200 mm composé d'une porte de 1000 x 2200 mm "
+        "et d'un châssis fixe de 1600 x 2200 mm. Variante E1b : 1600 x 2200 mm.\n\n"
+        "## 4.2 Portail P3\n\n"
+        "Portail battant avec poteaux latéraux 3000 x 1800 mm.\n\n"
+        "## 4.3 Châssis rampant C2\n\n"
+        "Châssis de 1,10 x 2,20/2,55 m, montants de 70 x 50.\n\n"
+        "## 4.4 Porte P4\n\n"
+        "Porte de 1000 x 2200 mm, passage libre au moins 900 x 2040 mm.\n"
+    )
+    ensemble, gate, sloped, door = build_items(sheet, chunks).items
+    # the sizes a sentence lists after the item's own are its parts'; one the text also
+    # gives as the item's own is the item's own
+    assert [(s.size, s.note) for s in ensemble.sizes] == [
+        ("2600 x 2200", None),
+        ("1000 x 2200", "part"),
+        ("1600 x 2200", None),
+    ]
+    # a size that states its unit is no profile's section, even after "poteaux"
+    assert [s.size for s in gate.sizes] == ["3000 x 1800"]
+    # a sloped bay keeps both heights; its posts' section, with no unit, is left out
+    assert [s.size for s in sloped.sizes] == ["1100 x 2200/2550"]
+    assert [(s.size, s.note) for s in door.sizes] == [
+        ("1000 x 2200", None),
+        ("900 x 2040", "minimum"),
+    ]
+
+
 def test_a_solid_door_takes_no_glazing_clause() -> None:
     sheet, chunks = _read(
         "# 3 Menuiseries aluminium\n\n"
@@ -438,3 +517,38 @@ def test_a_lot_is_known_by_its_number() -> None:
         == "5"
     )
     assert _lot_key(None) is None
+
+
+def test_the_nearest_heading_that_states_a_material_gives_it() -> None:
+    sheet, chunks = _read(
+        "# 1 Prescriptions générales\n\n"
+        "Les châssis seront en PVC.\n\n"
+        "# 2 Menuiseries extérieures\n\n"
+        "## 2.1 Fenêtres du bâtiment A\n\n"
+        "Les fenêtres de ce chapitre seront en aluminium.\n\n"
+        "### 2.1.1 Fenêtre F1\n\n"
+        "Fenêtre de 1200 x 1350 mm.\n\n"
+        "### 2.1.2 Fenêtre F2\n\n"
+        "Fenêtre de 600 x 800 mm.\n"
+    )
+    book = build_items(sheet, chunks)
+    assert [i.name for i in book.items] == ["2.1.1 Fenêtre F1", "2.1.2 Fenêtre F2"]
+    for item in book.items:
+        assert [v.requirement.value for v in item.values[F.FRAME_MATERIAL]] == ["Aluminium"]
+
+
+def test_a_heading_that_names_a_material_keeps_out_another_material() -> None:
+    sheet, chunks = _read(
+        "# 1 Prescriptions générales\n\n"
+        "Les châssis seront en PVC. Teinte RAL 7016.\n\n"
+        "# 2 Menuiseries aluminium\n\n"
+        "## 2.1 Fenêtre F1\n\n"
+        "Fenêtre de 1200 x 1350 mm.\n\n"
+        "# 3 Menuiseries PVC\n\n"
+        "## 3.1 Fenêtre F2\n\n"
+        "Fenêtre de 600 x 800 mm.\n"
+    )
+    f1, f2 = build_items(sheet, chunks).items
+    assert F.FRAME_MATERIAL not in f1.values  # the lot's PVC is not its frame
+    assert f1.values[F.COLOR]  # the lot's other clauses still bind it
+    assert [v.requirement.value for v in f2.values[F.FRAME_MATERIAL]] == ["PVC"]

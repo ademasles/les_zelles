@@ -14,15 +14,15 @@ from __future__ import annotations
 import io
 import re
 import tomllib
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
 from zelles.domain.documents import Chunk
-from zelles.domain.dpgf import DpgfLine, link_lines
-from zelles.domain.items import ItemBook, ItemKind, JoineryItem, build_items
+from zelles.domain.dpgf import DpgfLine, check_sizes, link_lines
+from zelles.domain.items import ItemBook, ItemKind, ItemSize, JoineryItem, build_items
 from zelles.domain.spec import FIELD_CATALOG, Category, Requirement, SpecField, SpecSheet
 from zelles.domain.topics import known_topics, topic_of
 from zelles.extraction.confidence import RuleRecord
@@ -172,6 +172,23 @@ class RecapValue(BaseModel):
         return f"{'↑ ' if self.inherited else ''}{self.value}{page}"
 
 
+class RecapSize(ItemSize):
+    """A size the CCTP gives an item, and whether the item's DPGF lines give it too."""
+
+    dpgf: bool | None = Field(
+        default=None,
+        description="Whether a DPGF line of the item gives the same size (a sloped bay's"
+        " width and first height): None when its lines give no size, or there is no DPGF."
+        " A part's size or a limit is only said to agree: a DPGF need not give them.",
+    )
+
+    def line(self) -> str:
+        where = [n for n in (self.note, f"p. {self.page}" if self.page is not None else "") if n]
+        said = f" ({', '.join(where)})" if where else ""
+        check = "" if self.dpgf is None else " = DPGF" if self.dpgf else " ≠ DPGF"
+        return f"{self.size}{said}{check}"
+
+
 class RecapColumn(BaseModel):
     """One column of the recap: the general clauses, or one item."""
 
@@ -179,6 +196,9 @@ class RecapColumn(BaseModel):
     group: str | None = None
     codes: list[str] = Field(default_factory=list)
     kind: ItemKind | None = None
+    sizes: list[RecapSize] = Field(
+        default_factory=list, description="The sizes the CCTP gives the item, in mm."
+    )
     cells: list[list[RecapValue]] = Field(
         default_factory=list, description="One cell per template row, in row order."
     )
@@ -225,18 +245,31 @@ def _says(line: str, key: str) -> bool:
     return re.search(rf"(?<!\S){re.escape(key)}(?!\S)", line) is not None
 
 
-def _distinct(values: list[RecapValue]) -> list[RecapValue]:
+def distinct[T](
+    values: Iterable[T], text: Callable[[T], str], inherited: Callable[[T], bool]
+) -> list[T]:
     """One line per value, the item's own statement first.
 
-    A value already said by a longer one in the same cell is left out:
-    "remplissage argon" beside "double vitrage 4/16/4 à remplissage argon".
+    A value that a longer line of the same cell already says is left out, even the
+    item's own: "remplissage argon" beside "double vitrage 4/16/4 à remplissage argon",
+    an item's "pose en tunnel" beside its parent's "pose en tunnel sur précadre".
+    The item scores count the same lines (``zelles.evaluation.items``).
     """
-    out: list[tuple[str, RecapValue]] = []
-    for value in sorted(values, key=lambda v: (v.inherited, -len(v.value))):
-        key = comparable(value.value)
-        if not any(_says(kept, key) for kept, _ in out):
-            out.append((key, value))
-    return [value for _, value in out]
+    ordered = sorted(values, key=lambda v: (inherited(v), -len(text(v))))
+    keys = [comparable(text(v)) for v in ordered]
+    return [
+        value
+        for i, (key, value) in enumerate(zip(keys, ordered, strict=True))
+        if not any(
+            _says(other, key) and (len(other) > len(key) or j < i)
+            for j, other in enumerate(keys)
+            if j != i
+        )
+    ]
+
+
+def _distinct(values: list[RecapValue]) -> list[RecapValue]:
+    return distinct(values, lambda v: v.value, lambda v: v.inherited)
 
 
 def _item_values(item: JoineryItem) -> dict[SpecField, list[RecapValue]]:
@@ -312,7 +345,8 @@ def draft_recap(
 
     Fields that no row of the form takes get rows of their own in a last section, so each
     value stays in its item's column. With the tender's DPGF, each item also lists the
-    lines that price it, and its marks gain theirs. The values the book holds apart are
+    lines that price it, its marks gain theirs, and each size the CCTP gives it says
+    whether those lines give the same. The values the book holds apart are
     offered to check on the row that would take them, with their rule's record from
     ``check``.
     """
@@ -347,6 +381,10 @@ def draft_recap(
         column = _column(item.name, values, template, item.kind, held)
         column.group, column.kind, column.lines = item.group, item.kind, lines
         column.codes = list(dict.fromkeys([*item.codes, *(m for ln in lines for m in ln.marks)]))
+        column.sizes = [
+            RecapSize(**size.model_dump(), dpgf=dpgf)
+            for size, dpgf in check_sizes(item.sizes, lines)
+        ]
         columns.append(column)
     return Recap(
         filename=filename,
@@ -528,6 +566,10 @@ def recap_to_xlsx(recap: Recap) -> bytes:
     ws.append(["", *(_safe(c.title) for c in recap.columns)])
     ws.append(["Type", *(KIND_LABELS[c.kind] if c.kind else "" for c in recap.columns)])
     ws.append(["Marks", *(", ".join(c.codes) for c in recap.columns)])
+    if any(c.sizes for c in recap.columns):
+        ws.append(
+            ["Sizes (mm)", *(_safe("\n".join(s.line() for s in c.sizes)) for c in recap.columns)]
+        )
     ws.append(["Chapter", *(_safe(c.group or "") for c in recap.columns)])
     if recap.has_dpgf:
         ws.append(
@@ -554,17 +596,8 @@ def recap_to_xlsx(recap: Recap) -> bytes:
         ws.column_dimensions[ws.cell(3, col).column_letter].width = 36
     ws.freeze_panes = f"B{body}"
 
-    sources = wb.create_sheet("Sources")
-    sources.append(["Column", "Row", "Value", "Page", "Inherited", "Quote", "Review"])
-    rows = recap.template.rows()
-    for column in recap.columns:
-        for row, cell in zip(rows, column.cells, strict=True):
-            for v in _shown(cell):
-                sources.append(
-                    [_safe(column.title), _safe(row.label), _safe(v.value), v.page,
-                     "yes" if v.inherited else "", _safe(v.quote), _safe(_review_note(v))]
-                )  # fmt: skip
-    _header(sources, head_font, head_fill, {"A": 30, "B": 28, "C": 40, "F": 90, "G": 30})
+    _sources(wb.create_sheet("Sources"), recap)
+    _header(wb["Sources"], head_font, head_fill, {"A": 30, "B": 28, "C": 40, "F": 90, "G": 30})
 
     if offered:
         _to_check(wb.create_sheet("To check", 1), offered)
@@ -611,6 +644,38 @@ def _to_check(ws: object, offered: list[tuple[str, str, RecapValue, list[str]]])
             [_safe(title), _safe(label), _safe(v.value), v.page,
              "yes" if v.inherited else "", _safe(v.quote), _safe(v.check or ""), _safe(on)]
         )  # fmt: skip
+
+
+def _sized(size: ItemSize) -> str:
+    return f"{size.size} ({size.note})" if size.note else size.size
+
+
+def _sources(ws: object, recap: Recap) -> None:
+    """Every size and value of the recap with its page and quote, column by column."""
+    from openpyxl.worksheet.worksheet import Worksheet  # noqa: PLC0415
+
+    assert isinstance(ws, Worksheet)
+    ws.append(["Column", "Row", "Value", "Page", "Inherited", "Quote", "Review"])
+    rows = recap.template.rows()
+    for column in recap.columns:
+        for size in column.sizes:
+            ws.append(
+                [
+                    _safe(column.title),
+                    "Sizes (mm)",
+                    _sized(size),
+                    size.page,
+                    "",
+                    _safe(size.quote),
+                    "",
+                ]
+            )
+        for row, cell in zip(rows, column.cells, strict=True):
+            for v in _shown(cell):
+                ws.append(
+                    [_safe(column.title), _safe(row.label), _safe(v.value), v.page,
+                     "yes" if v.inherited else "", _safe(v.quote), _safe(_review_note(v))]
+                )  # fmt: skip
 
 
 def _not_on_an_item(ws: object, recap: Recap) -> None:

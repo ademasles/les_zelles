@@ -15,12 +15,14 @@ regulations bind the whole tender and stay with the general clauses.
 from __future__ import annotations
 
 import re
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Iterable, Iterator, Sequence
 from enum import StrEnum
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
 from zelles.domain.documents import Chunk
+from zelles.domain.sizes import size_matches
 from zelles.domain.spec import FIELD_CATALOG, Requirement, SpecField, SpecSheet
 
 _I = re.IGNORECASE
@@ -140,6 +142,21 @@ _GLAZING = frozenset(
 )
 _UD = re.compile(r"\bUd\b")
 _UW = re.compile(r"\bUw\b", _I)
+# a size just after these words, with no unit stated, is a profile's section: "tube 40 x 40"
+_SECTION = re.compile(
+    r"\b(?:tubes?|profil\w*|corni[èe]res?|fers?|plats?|sections?|t[ôo]les?|lames?|montants?|"
+    r"traverses?|poteaux?|raidisseurs?|renforts?|parcloses?|(?:couvre-)?joints?)\b"
+    r"[^.;:,]{0,30}$",
+    _I,
+)
+# after the item's own size, these bring in its parts: "2600 x 2200 composé d'une porte de ..."
+_PART_LIST = re.compile(r"\b(?:compos|constitu)[ée]e?s?\s+d|\bcomprenant\b|\bdont\b", _I)
+# a limit, not the size itself: "dimensions minimales : 900 x 2100", "1200 x 1350 au plus"
+_MINIMUM = r"minim(?:um|ale?s?|aux)|mini|au\s+moins"
+_MAXIMUM = r"maxim(?:um|ale?s?|aux)|maxi|au\s+plus"
+SizeNote = Literal["part", "minimum", "maximum"]
+# where a sentence ends, as the rules quote a value: a size is quoted the same way
+_SENTENCE_END = re.compile(r"(?<=[.;!?])(?<!\b[A-Z]\.)\s+(?=[A-ZÀ-Ÿ0-9])|\n")
 
 
 def kind_of(heading: str) -> ItemKind | None:
@@ -172,6 +189,23 @@ class ItemValue(BaseModel):
     )
 
 
+class ItemSize(BaseModel, frozen=True):
+    """A size the CCTP gives an item, width by height in mm, and where it says so."""
+
+    size: str = Field(
+        description="Width x height in mm: '1200 x 1350'; a sloped bay's two heights:"
+        " '1100 x 2200/2550'."
+    )
+    quote: str = Field(default="", description="The heading or sentence that gives it.")
+    page: int | None = None
+    chunk_id: str | None = None
+    note: SizeNote | None = Field(
+        default=None,
+        description="A size that is not the item's own: a part's, listed after it (a leaf, a"
+        " side light), or a limit ('900 x 2100 minimum').",
+    )
+
+
 class JoineryItem(BaseModel):
     """One joinery item of the tender and the values that apply to it."""
 
@@ -183,6 +217,10 @@ class JoineryItem(BaseModel):
     kind: ItemKind
     solid: bool = Field(
         default=False, description="A solid door or panel: it takes no glazing clause."
+    )
+    sizes: list[ItemSize] = Field(
+        default_factory=list,
+        description="The sizes its heading gives, else those its own text gives, in order.",
     )
     values: dict[SpecField, list[ItemValue]] = Field(default_factory=dict)
     held: dict[SpecField, list[ItemValue]] = Field(
@@ -305,15 +343,16 @@ def build_items(
     """
     place = _Place(chunks)
     reqs = sorted(sheet.requirements, key=place.position)
+    bare = _bare_titles(chunks or ())
     # every heading of the outline, with its path, in reading order
     outline: dict[str, list[str]] = {}
     lots: dict[str, str | None] = {}
     for chunk in sorted(chunks or (), key=lambda c: c.index):
-        if chunk.scope:
+        if chunk.scope and chunk.scope not in bare:
             outline.setdefault(chunk.scope, list(chunk.section_path))
             lots.setdefault(chunk.scope, _lot_key(chunk.lot))
     for req in reqs:
-        if req.scope:
+        if req.scope and req.scope not in bare:
             outline.setdefault(req.scope, place.path(req))
     scopes = set(outline)
     candidates = {s for s in scopes if kind_of(s) is not None and not _OTHER_TRADE.search(s)}
@@ -377,16 +416,112 @@ def build_items(
     )
 
 
+_SIZED_TITLE = re.compile(r"\d\s*[x×]\s*\d", re.IGNORECASE)
+
+
+def _bare_titles(chunks: Sequence[Chunk]) -> set[str]:
+    """Titles with no text of their own, kept only so that no word is lost.
+
+    A numbered line of a list read as a title ("1 La reconnaissance des lieux") or a
+    cover line names no item and no part of the outline, unless it carries a mark or a
+    size ("3.1.4 M7", "Châssis 120x215").
+    """
+    bare = {c.scope for c in chunks if c.scope and c.text == c.heading}
+    bare -= {c.scope for c in chunks if c.scope and c.text != c.heading}
+    return {s for s in bare if s and not _CODE.search(s) and not _SIZED_TITLE.search(s)}
+
+
 def _read_texts(items: dict[str, JoineryItem], chunks: Sequence[Chunk]) -> None:
-    """Each item's plan marks from its own text, and whether a door is solid."""
-    texts: dict[str, list[str]] = {}
-    for chunk in chunks:
+    """Each item's plan marks and sizes from its own text, and whether a door is solid."""
+    own: dict[str, list[Chunk]] = {}
+    for chunk in sorted(chunks, key=lambda c: c.index):
         if chunk.scope in items:
             item = items[chunk.scope]
             item.codes = list(dict.fromkeys([*item.codes, *_codes_in(chunk.text)]))
-            texts.setdefault(chunk.scope, []).append(chunk.text)
+            own.setdefault(chunk.scope, []).append(chunk)
     for scope, item in items.items():
-        item.solid = item.kind is ItemKind.DOOR and _is_solid(scope, texts.get(scope, []))
+        texts = [chunk.text for chunk in own.get(scope, [])]
+        item.solid = item.kind is ItemKind.DOOR and _is_solid(scope, texts)
+        item.sizes = _sizes(scope, own.get(scope, []))
+
+
+def _sizes(heading: str, chunks: Sequence[Chunk]) -> list[ItemSize]:
+    """The sizes the heading gives, else those of the item's own text, once each.
+
+    A heading's size is the item's own ("Porte 1800 x 2150"); the text may follow it
+    with its leaves' and transom's. A size given as the item's own and as a part or a
+    limit is listed as the item's own.
+    """
+    first = chunks[0] if chunks else None
+    named = [
+        ItemSize(
+            size=size,
+            quote=heading,
+            page=first.page_start if first else None,
+            chunk_id=first.id if first else None,
+            note=_limit(heading, match),
+        )
+        for size, match, _ in size_matches(heading)
+    ]
+    found = named or [size for chunk in chunks for size in _text_sizes(chunk)]
+    once: dict[str, ItemSize] = {}
+    for item_size in found:
+        if item_size.size not in once or (once[item_size.size].note and not item_size.note):
+            once[item_size.size] = item_size
+    return list(once.values())
+
+
+def _text_sizes(chunk: Chunk) -> Iterator[ItemSize]:
+    """The sizes a chunk gives, each quoted by its sentence, but a profile's section.
+
+    A size that states no unit just after a profile word is a section ("traverse 70 x
+    50"). The sizes a sentence lists after the item's own are its parts' ("2600 x 2200
+    composé d'une porte de 1000 x 2200"), and a size can be a limit ("900 x 2100
+    minimum"): both are noted as such.
+    """
+    text = chunk.text
+    own: tuple[int, int] | None = None  # the sentence of a size kept, and where that size ends
+    for size, match, unit_stated in size_matches(text):
+        start, end = _sentence_at(text, match.start())
+        if not unit_stated and _SECTION.search(text[start : match.start()]):
+            continue
+        part = own and own[0] == start and _PART_LIST.search(text, own[1], match.start())
+        if not own or own[0] != start:
+            own = (start, match.end())
+        yield ItemSize(
+            size=size,
+            quote=text[start:end].strip(),
+            page=chunk.page_at(match.start()),
+            chunk_id=chunk.id,
+            note="part" if part else _limit(text[start:end], match, start),
+        )
+
+
+def _limit(sentence: str, match: re.Match[str], offset: int = 0) -> SizeNote | None:
+    """Whether the words around a size make it a limit: 'au moins 900 x 2100'."""
+    before, after = sentence[: match.start() - offset], sentence[match.end() - offset :]
+    if _says(_MINIMUM, "≥>", before, after):
+        return "minimum"
+    if _says(_MAXIMUM, "≤<", before, after):
+        return "maximum"
+    return None
+
+
+def _says(words: str, signs: str, before: str, after: str) -> bool:
+    """Whether the words or signs of a limit come just before a size, or just after it."""
+    return bool(
+        re.search(rf"\b(?:{words})\b[^.;,]{{0,25}}$|[{signs}]\s*$", before, _I)
+        or re.match(rf"\s*(?:{words})\b", after, _I)
+    )
+
+
+def _sentence_at(text: str, pos: int) -> tuple[int, int]:
+    start = 0
+    for end in _SENTENCE_END.finditer(text):
+        if end.start() >= pos:
+            return start, end.start()
+        start = end.end()
+    return start, len(text)
 
 
 def _by_field(reqs: Sequence[Requirement]) -> dict[SpecField, list[Requirement]]:
@@ -510,14 +645,18 @@ def _inherit(
     shutters_apart: bool = False,
     offer: bool = False,
 ) -> None:
-    """Give an item the general clauses that bind it; with ``offer``, as held values."""
+    """Give an item the general clauses that bind it; with ``offer``, as held values.
+
+    A class or material the item does not state comes from the nearest heading that
+    states it: a chapter's "aluminium" is not joined by the lot's "PVC". When the item
+    states no frame material, the nearest of its headings that names one stands for it.
+    """
     ud_stated = any(r.field == F.UW and _UD.search(r.value) for r in general)
-    own_material = {
-        m.group(1).lower()[:3]
-        for r in item.own(F.FRAME_MATERIAL)
-        if (m := _MATERIAL.search(r.value))
-    }
+    material = _materials(r.value for r in item.own(F.FRAME_MATERIAL))
+    if not material and item.kind is not ItemKind.SHUTTER:  # a shutter's heading names its slats
+        material = _heading_material(path)
     own = item.own_fields()
+    bound: list[tuple[Requirement, int]] = []
     for req in general:
         field = req.field
         # A parent item's description adds to its children's ("Brise-soleil orientable"
@@ -533,8 +672,35 @@ def _inherit(
         chapter = _chapter(place.path(req), req.scope, above_items)
         if path and chapter and path[: len(chapter)] != chapter:
             continue  # a general clause of another chapter or lot
-        material = _MATERIAL.search(req.scope or "")
-        if material and own_material and material.group(1).lower()[:3] not in own_material:
+        if not _same_material(_materials([req.scope or ""]), material):
             continue  # "Menuiseries bois" clauses do not bind an aluminium door
-        into = item.held if offer else item.values
-        into.setdefault(field, []).append(ItemValue(requirement=req, inherited=True))
+        if field == F.FRAME_MATERIAL and not _same_material(_materials([req.value]), material):
+            continue  # the lot's "PVC" is not the frame of "3.2 Fenêtres aluminium"
+        bound.append((req, len(chapter)))
+    nearest: dict[SpecField, int] = {}
+    for req, depth in bound:
+        if req.field in _CLASSES:
+            nearest[req.field] = max(nearest.get(req.field, depth), depth)
+    into = item.held if offer else item.values
+    for req, depth in bound:
+        if req.field in _CLASSES and depth < nearest[req.field]:
+            continue  # a nearer heading states this class or material
+        into.setdefault(req.field, []).append(ItemValue(requirement=req, inherited=True))
+
+
+def _materials(texts: Iterable[str]) -> set[str]:
+    """The frame materials some texts name, by their first three letters: {"alu", "pvc"}."""
+    return {m.group(1).lower()[:3] for text in texts for m in _MATERIAL.finditer(text)}
+
+
+def _same_material(named: set[str], material: set[str]) -> bool:
+    """Whether a text naming these materials can describe an item of this material."""
+    return not named or not material or "mix" in named | material or bool(named & material)
+
+
+def _heading_material(path: list[str]) -> set[str]:
+    """The materials named by the nearest heading of an item's path that names any."""
+    for heading in reversed(path):
+        if found := _materials([heading]):
+            return found
+    return set()

@@ -16,10 +16,12 @@ window's number, a provision sum) goes to no item and says why.
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 
 from pydantic import BaseModel, Field
 
-from zelles.domain.items import ItemBook, JoineryItem, is_mark, kind_of
+from zelles.domain.items import ItemBook, ItemSize, JoineryItem, is_mark, kind_of
+from zelles.domain.sizes import base_size
 from zelles.retrieval.text import stem, tokenize
 
 # parts of one to three digits: "1.0016" is no article number, nor a DPGF's own "3-01"
@@ -135,6 +137,36 @@ _SITE = re.compile(
 )
 _OPTION = re.compile(r"\bPSE\s?(\d+)", re.IGNORECASE)
 _PROVISION = re.compile(r"\bprovisions?\b|\bsommes?\s+[àa]\s+valoir", re.IGNORECASE)
+
+
+def check_sizes(
+    sizes: Sequence[ItemSize], lines: Sequence[DpgfLine]
+) -> list[tuple[ItemSize, bool | None]]:
+    """Each size the CCTP gives an item, and whether one of the item's DPGF lines gives it.
+
+    A size agrees when a line gives its width and first height. A part's size that a line
+    gives without the size of the item it is a part of is priced apart, as a variant or
+    a part of its own: it is the item's own size. A part's size or a limit that no line
+    gives does not differ, since a DPGF need not give it. None when the lines give no
+    size to compare with.
+    """
+    by_line = [{base_size(s) for s in line.dimensions} for line in lines]
+    given = set().union(*by_line)
+    checked: list[tuple[ItemSize, bool | None]] = []
+    whole: ItemSize | None = None  # the last size of the item's own, the one a part is of
+    for size in sizes:
+        base, shown = base_size(size.size), size
+        if size.note is None:
+            whole = size
+        elif size.note == "part" and whole is not None and whole.quote == size.quote:
+            of = base_size(whole.size)
+            if any(base in sizes_given and of not in sizes_given for sizes_given in by_line):
+                shown = size.model_copy(update={"note": None})
+        if base in given:
+            checked.append((shown, True))
+        else:
+            checked.append((shown, None if not given or shown.note else False))
+    return checked
 
 
 def _words(text: str) -> set[str]:

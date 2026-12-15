@@ -13,12 +13,19 @@ from __future__ import annotations
 
 import io
 import re
-from collections.abc import Iterator, Sequence
+from collections.abc import Sequence
+from typing import Any
 
 from zelles.domain.dpgf import DpgfLine, article_number, marks_in
+from zelles.domain.sizes import sizes_in
 from zelles.retrieval.text import fold
 
 _HEADER_ROWS = 30  # the header sits in the first rows
+# A sheet may declare every column of a million rows while it holds a few hundred cells:
+# its cells are read, not its declared range, and within these bounds.
+_MAX_ROWS = 10_000  # per sheet: a DPGF prices a few thousand lines at most
+_MAX_COLUMNS = 60
+_MAX_CELLS = 1_000_000  # cells kept in the whole workbook
 _DESIGNATION = re.compile(
     r"designation|libelle|objet|description|ouvrages?|travaux|nature|prestations?|intitule"
 )
@@ -40,17 +47,11 @@ _JOINERY_SHEET = re.compile(
     r"menuiseries?\s+(?:ext|alu|pvc|metal|bois\s+ext)|"
     r"facades?\s+(?:vitrees?|rideaux?)|murs?\s+rideaux?|\bmext\b"
 )
-# a size, or two leaves added up: "93+73"
-_NUM = r"\d{1,4}(?:[.,]\d{1,3})?(?:\s?\+\s?\d{1,4}(?:[.,]\d{1,3})?)*"
-_DIMENSIONS = re.compile(
-    rf"(?<![\d.,])({_NUM})\s*(?:mm|cm|m)?\s*(?:l\b|larg\w*)?\s*[x×*]\s*(?:h\b|ht\b|haut\w*)?\s*"
-    rf"({_NUM})(?![\d.,]*\d)"
-    rf"|\bL\s*[=:]?\s*({_NUM})\s*(?:mm|cm|m)?\s*[x×*/,]?\s*H\s*[=:]?\s*({_NUM})"
-    # "102 / 170+130" is one bay with its transom; "240/174 + 188/174" two bays side by side
-    r"|(?<![\d/])(\d{3,4}(?:\s?\+\s?\d{2,4})*)\s*/\s*(\d{3,4}(?:\s?\+\s?\d{2,4}(?!\s*/))*)(?![\d/])",
-    re.IGNORECASE,
-)
 _DOTTED = re.compile(r"^\s*\d{1,3}\s?[.,]\s?\d")
+
+
+class DpgfTooLargeError(ValueError):
+    """A workbook with more cells than any DPGF holds."""
 
 
 def read_dpgf(data: bytes, filename: str) -> list[DpgfLine]:
@@ -60,10 +61,17 @@ def read_dpgf(data: bytes, filename: str) -> list[DpgfLine]:
     from openpyxl import load_workbook  # noqa: PLC0415
 
     workbook = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+    sheets: list[tuple[str, list[list[str]]]] = []
+    kept = 0
     try:
-        sheets = [
-            (sheet.title, _rows(sheet.iter_rows(values_only=True))) for sheet in workbook.worksheets
-        ]
+        for sheet in workbook.worksheets:
+            rows = _sheet_rows(sheet)
+            kept += sum(len(row) for row in rows)
+            if kept > _MAX_CELLS:
+                raise DpgfTooLargeError(
+                    f"{filename}: over {_MAX_CELLS:,} cells, more than a DPGF holds"
+                )
+            sheets.append((sheet.title, rows))
     finally:
         workbook.close()
     read = [(title, rows, lines) for title, rows in sheets if (lines := _sheet_lines(title, rows))]
@@ -73,8 +81,20 @@ def read_dpgf(data: bytes, filename: str) -> list[DpgfLine]:
     return [line for _, _, lines in read for line in lines]
 
 
-def _rows(rows: Iterator[tuple[object, ...]]) -> list[list[str]]:
-    return [["" if v is None else str(v).strip() for v in row] for row in rows]
+def _sheet_rows(sheet: Any) -> list[list[str]]:
+    """A sheet's rows as text, each cut after its last filled cell.
+
+    The cells the file holds are read, not the range it declares, and only the first
+    ``_MAX_ROWS`` rows of ``_MAX_COLUMNS`` cells.
+    """
+    sheet.reset_dimensions()
+    rows = []
+    for values in sheet.iter_rows(max_row=_MAX_ROWS, max_col=_MAX_COLUMNS, values_only=True):
+        cells = ["" if v is None else str(v).strip() for v in values]
+        while cells and not cells[-1]:
+            cells.pop()
+        rows.append(cells)
+    return rows
 
 
 def _names_joinery(rows: list[list[str]]) -> bool:
@@ -170,7 +190,7 @@ def _sheet_lines(sheet: str, rows: list[list[str]]) -> list[DpgfLine]:
                 quantity=None if for_memory else quantity,
                 for_memory=for_memory,
                 marks=marks_in(f"{_at(row, cols.mark)} {designation}"),
-                dimensions=tuple(dimensions(designation)),
+                dimensions=tuple(sizes_in(designation)),
             )
         )
     return lines
@@ -193,43 +213,6 @@ def _quantity(text: str) -> float | None:
         return float(text.replace(",", "."))
     except ValueError:
         return None
-
-
-def dimensions(text: str) -> Iterator[str]:
-    """Sizes a designation gives, in mm: '1,34 x 2,54' -> '1340 x 2540'.
-
-    A size with a decimal part under 30 is in metres. A size in whole numbers is in
-    centimetres when one side is under 400 and none reaches 1000 (no window is 130 mm
-    wide, and "436 / 174" is a 4.36 m bay), otherwise in millimetres ("1200 x 350" is a
-    transom). Two leaves written "93+73" add up.
-    """
-    for match in _DIMENSIONS.finditer(text):
-        sides = [_parts(g) for g in match.groups() if g]
-        if any(side is None for side in sides):
-            continue
-        whole = [v for side in sides for t, v in side or () if not _metres(t, v)]
-        cm = bool(whole) and min(whole) < 400 and max(whole) < 1000
-        sizes = [sum(_one_size(t, v, cm=cm) for t, v in side or ()) for side in sides]
-        if all(s >= 100 for s in sizes):  # "2 x 3 points" is no size
-            yield f"{sizes[0]} x {sizes[1]}"
-
-
-def _parts(text: str) -> list[tuple[str, float]] | None:
-    parts = [p.strip() for p in text.split("+")]
-    try:
-        return [(p, float(p.replace(",", "."))) for p in parts]
-    except ValueError:
-        return None
-
-
-def _metres(text: str, value: float) -> bool:
-    return bool(re.search(r"[.,]", text)) and value < 30
-
-
-def _one_size(text: str, value: float, *, cm: bool) -> int:
-    if _metres(text, value):
-        return round(value * 1000)
-    return round(value * 10) if cm else round(value)
 
 
 def _designation(row: list[str], cols: _Columns) -> str:

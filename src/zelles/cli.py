@@ -1,4 +1,4 @@
-"""Command-line interface: ``zelles analyze``, ``ask``, ``agent``, ``serve``, ``mcp``, ``eval``, ``corpus``."""
+"""Command-line interface: ``zelles analyze``, ``ask``, ``agent``, ``serve``, ``mcp``, ``purge``, ``eval``, ``corpus``."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from zelles.observability import configure_logging
 
 if TYPE_CHECKING:
     from zelles.agent.loop import ToolCalls
-    from zelles.evaluation.harness import EvalReport, ItemCounts
+    from zelles.evaluation.harness import EvalReport, ItemCounts, SizeCounts
     from zelles.pipeline import Analysis, RunPlan
 
 app = typer.Typer(
@@ -359,6 +359,37 @@ def mcp(model: ModelOpt = None) -> None:
     run(_settings(model, None))
 
 
+@app.command()
+def purge(
+    older_than: Annotated[
+        float,
+        typer.Option(
+            "--older-than", min=0, help="Delete the documents added more than this many days ago."
+        ),
+    ],
+    data_dir: Annotated[
+        Path | None, typer.Option("--data-dir", help="The server's data folder (ZELLES_DATA_DIR).")
+    ] = None,
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="List them, delete nothing.")] = False,
+) -> None:
+    """Delete stored documents past an age, with their files, analysis and review."""
+    from zelles.storage.workspace import Workspace  # noqa: PLC0415
+
+    settings = _settings(None, None)
+    if data_dir is not None:
+        settings = settings.model_copy(update={"data_dir": data_dir})
+    workspace = Workspace(settings)
+    try:
+        names = {d["id"]: d["title"] or d["filename"] for d in workspace.list_documents()}
+        due = workspace.purge(older_than, dry_run=dry_run)
+    finally:
+        workspace.close()
+    for document_id in due:
+        console.print(f"{document_id}  {names.get(document_id, '')}")
+    verb = "to delete" if dry_run else "deleted"
+    console.print(f"{len(due)} document(s) {verb}; any being analysed is kept.")
+
+
 def _load_report(path: Path, hint: str) -> EvalReport:
     from zelles.evaluation.harness import EvalReport  # noqa: PLC0415
 
@@ -432,12 +463,46 @@ def _print_items(it: ItemCounts) -> None:
         if causes:
             ranked = sorted(causes.items(), key=lambda kv: -kv[1])
             console.print(f"  {title}: " + " · ".join(f"{n} {labels[c]}" for c, n in ranked))
+    fields = sorted(
+        set(it.shown_by_field) | set(it.expected_by_field),
+        key=lambda f: (
+            -(it.shown_by_field.get(f, 0) - it.found_by_field.get(f, 0)),
+            -it.expected_by_field.get(f, 0),
+            f,
+        ),
+    )
+    if fields:
+        by_field = Table(title="Item values by field, most wrong first")
+        for col in ("Field", "Shown", "Right on their item", "In the key"):
+            by_field.add_column(col)
+        for f in fields:
+            shown, right = it.shown_by_field.get(f, 0), it.found_by_field.get(f, 0)
+            by_field.add_row(f, str(shown), str(right), str(it.expected_by_field.get(f, 0)))
+        console.print(by_field)
     if it.values_to_check or it.lines_to_check:
         console.print(
             f"  to check: {it.lines_to_check} lines offered apart, a shared clause once · "
             f"{it.values_to_check} values on the items found, "
             f"{it.found_to_check} of them right on their own item"
         )
+
+
+def _print_book(report: EvalReport) -> None:
+    """The item book's counts: against the item keys, and its sizes against the DPGFs."""
+    if report.items is not None:
+        _print_items(report.items)
+    if report.sizes is not None:
+        _print_sizes(report.sizes)
+
+
+def _print_sizes(sz: SizeCounts) -> None:
+    unread = f" · {sz.unread} DPGF unreadable" if sz.unread else ""
+    console.print(
+        f"sizes            {sz.sized} of {sz.items} items sized from the CCTP, "
+        f"{sz.priced} from the DPGF, {sz.both} from both · "
+        f"{sz.agreed} of {sz.checked} CCTP sizes on those given by the DPGF too "
+        f"({sz.agreement:.0%}){unread}"
+    )
 
 
 @app.command("eval")
@@ -565,8 +630,7 @@ def evaluate(
         f"overlap F1       {report.overlap_f1:.3f} (words shared with the key) · "
         f"P {report.overlap_precision:.3f} · R {report.overlap_recall:.3f}"
     )
-    if report.items is not None:
-        _print_items(report.items)
+    _print_book(report)
     failed = [c.failed_groups for c in report.cases if c.failed_groups]
     if failed:
         console.print(

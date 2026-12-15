@@ -384,6 +384,41 @@ def test_frame_material_ignores_hinges_added_frames_and_interior_joinery() -> No
     assert _values(_extract("Les fenêtres seront en aluminium."), F.FRAME_MATERIAL)
 
 
+def test_frame_material_is_not_the_material_of_a_part() -> None:
+    for text in (
+        "Les fenêtres auront un joint d'étanchéité en PVC.",
+        "Les menuiseries recevront des bavettes en aluminium.",
+        "Les châssis seront posés avec des tablettes PVC.",
+        "Le thermolaquage sur aluminium des fenêtres sera garanti dix ans.",
+    ):
+        assert not _values(_extract(text), F.FRAME_MATERIAL), text
+    sealing = "La bande sera compatible avec les menuiseries PVC et bois."
+    assert not _values(_extract(sealing, heading="2.4 Produits d'étanchéité"), F.FRAME_MATERIAL)
+    assert _values(_extract(sealing), F.FRAME_MATERIAL)
+    for text in (
+        "Menuiseries PVC à joint d'étanchéité.",
+        "Les menuiseries avec joints seront en aluminium.",
+    ):
+        assert _values(_extract(text), F.FRAME_MATERIAL), text
+
+
+def test_no_value_from_a_standard_s_title_in_a_run_on_list() -> None:
+    listed = _extract(
+        "Documents de référence : NF DTU 36.5 (P20-201) de 2010 : Mise en œuvre des fenêtres "
+        "et portes extérieures NF DTU 36.5 (annexe) de 2012 : Fenêtres en rénovation sur "
+        "dormant existant NF DTU 39 (P78-201) de 2006 : Travaux de vitrerie"
+    )
+    assert not _values(listed, F.INSTALLATION)
+    fitting = _extract("Les fenêtres seront posées en rénovation sur dormant existant.")
+    assert _values(fitting, F.INSTALLATION)
+    # a requirement after the standards it follows is still read
+    glass = _extract(
+        "Les vitrages seront conformes aux normes NF EN 12150 et NF EN 14449 : "
+        "verre feuilleté 44.2 en allège."
+    )
+    assert _values(glass, F.SAFETY_GLAZING)
+
+
 def test_opaque_wall_is_no_glazing() -> None:
     assert not _values(
         _extract("Remplissage du châssis par une paroi opaque sous le vitrage."), F.GLAZING_TYPE
@@ -794,3 +829,431 @@ def test_installation_keeps_the_value_that_names_a_material() -> None:
         "Tous les couvre-joints et habillages nécessaires."
     )
     assert _values(reqs, F.INSTALLATION) == {"Bavettes aluminium 15/10"}
+
+
+@pytest.mark.parametrize(
+    ("sentence", "want"),
+    [
+        ("Chaque ouvrant recevra un entrebâilleur à blocage.", "entrebâilleur à blocage"),
+        (
+            "Chaque ouvrant recevra un dispositif anti-fausse manœuvre.",
+            "dispositif anti-fausse manœuvre",
+        ),
+        ("Ferrure oscillo-battante invisible.", "Ferrure oscillo-battante invisible"),
+        ("Demi-cylindre côté rue et bouton moleté côté local.", "bouton moleté côté local"),
+        ("Serrure de sûreté, 4 points de verrouillage.", "4 points de verrouillage"),
+        ("Sélecteur de fermeture pour les portes à deux vantaux.", "Sélecteur de fermeture"),
+        ("Ouverture depuis la rue par carré pompier.", "carré pompier"),
+        ("Joint anti-pince-doigts côté paumelles.", "Joint anti-pince-doigts côté paumelles"),
+        ("Double béquillage en aluminium.", "Double béquillage en aluminium"),
+        ("Bras de compas à frein réglable.", "Bras de compas à frein réglable"),
+        ("Fiches à platine laquées blanc.", "Fiches à platine laquées blanc"),
+        (
+            "La visserie de quincaillerie sera en acier inoxydable A4.",
+            "visserie de quincaillerie sera en acier inoxydable",
+        ),
+        (
+            "Vis de réglage en inox, ou acier zingué pour les pattes.",
+            "Vis de réglage en inox",
+        ),
+        (
+            "Fixation des parcloses par visserie inviolable anti-vandalisme.",
+            "visserie inviolable anti-vandalisme",
+        ),
+        (
+            "Ferme-porte à crémaillère avec bras à compas.",
+            "Ferme-porte à crémaillère avec bras à compas",
+        ),
+        (
+            "Crémone à larder avec coffre de serrure laqué et demi-cylindre.",
+            "Crémone à larder avec coffre de serrure laqué",
+        ),
+        ("Paumelles en inox ou aluminium anodisé.", "Paumelles en inox ou aluminium anodisé"),
+        ("Crémone pompier avec poignée laquée.", "Crémone pompier"),
+        ("-serrure de sûreté à trois points", "serrure de sûreté à trois points"),
+    ],
+)
+def test_hardware_parts_named_by_their_function_component_or_material(
+    sentence: str, want: str
+) -> None:
+    assert want in _values(_extract(sentence), F.HARDWARE)
+
+
+def test_a_part_read_inside_another_is_read_once() -> None:
+    box = _values(_extract("Boîtier de crémone à verrouillage central."), F.HARDWARE)
+    assert box == {"Boîtier de crémone à verrouillage central"}, box
+    lock = _values(_extract("Crémone à larder avec coffre de serrure laqué."), F.HARDWARE)
+    assert lock == {"Crémone à larder avec coffre de serrure laqué"}, lock
+    screws = _values(
+        _extract("Les pattes seront posées en vis-à-vis des montants inox."), F.HARDWARE
+    )
+    assert not screws, screws
+
+
+def test_no_hardware_from_general_statements_or_other_doors() -> None:
+    reqs = _extract(
+        "Les ferrures seront dissimulées dans la feuillure.\n\n"
+        "Les ferme-portes devront rester accessibles pour le réglage.\n\n"
+        "Les portes des WC recevront une serrure à voyant.\n\n"
+        "A charge du lot électricité : les gâches électriques."
+    )
+    assert not _values(reqs, F.HARDWARE), _values(reqs, F.HARDWARE)
+    kept = _extract("Les poignées seront de type béquille.")
+    assert _values(kept, F.HARDWARE) == {"poignées seront de type béquille"}
+
+
+def test_a_product_named_or_similar_is_read_like_one_named_or_equivalent() -> None:
+    shutters = _values(
+        _extract("Volets roulants à moteur filaire, moteur type Kelvo 20 ou similaire."), F.SHUTTERS
+    )
+    assert any("Kelvo 20" in v for v in shutters), shutters
+    profiles = _values(
+        _extract("Menuiseries en profilés de type gamme Ardenne 70 ou similaire."),
+        F.PROFILE_SYSTEM,
+    )
+    assert any("Ardenne 70" in v for v in profiles), profiles
+
+
+def test_two_parts_of_one_name_in_an_article_are_both_read() -> None:
+    reqs = _extract(
+        "- Poignées de tirage en inox brossé\n"
+        "- Poignées de manœuvre laquées blanc\n"
+        "- Poignées\n"
+        "- Paumelles à billes de 110 mm\n"
+        "- Paumelles réglables en trois dimensions"
+    )
+    hardware = _values(reqs, F.HARDWARE)
+    assert hardware == {
+        "Poignées de tirage en inox brossé",
+        "Poignées de manœuvre laquées blanc",
+        "Paumelles à billes de 110 mm",
+        "Paumelles réglables en trois dimensions",
+    }, hardware
+
+
+@pytest.mark.parametrize(
+    ("sentence", "heading", "want"),
+    [
+        (
+            "Le titulaire assure la réservation et la pose d'entrées d'air sur les châssis.",
+            None,
+            set(),  # the inlets with no kind say nothing to price apart
+        ),
+        (
+            "Pose d'entrées d'air hygroréglables acoustiques sur les fenêtres, "
+            "type Ventilo 3 ou similaire.",
+            None,
+            {"entrées d'air hygroréglables acoustiques", "type Ventilo 3 ou similaire"},
+        ),
+        (
+            "Débit 15 m3/h, 30 m3/h et 45 m3/h suivant pièces.",
+            "4.2 Entrées d'air",
+            {"15 m3/h, 30 m3/h et 45 m3/h"},
+        ),
+        (
+            "Les mortaises seront réalisées en atelier.",
+            "4.3 Pose des entrées d'air acoustiques",
+            {"entrées d'air acoustiques"},
+        ),
+        (
+            "Découpe et mise en place des grilles de ventilation autoréglables du lot CVC.",
+            None,
+            {"grilles de ventilation autoréglables"},
+        ),
+    ],
+)
+def test_air_inlets_the_lot_supplies_fits_or_slots_for(
+    sentence: str, heading: str | None, want: set[str]
+) -> None:
+    reqs = _extract(sentence, heading=heading) if heading else _extract(sentence)
+    assert _values(reqs, F.AIR_INLETS) == want
+
+
+def test_no_air_inlet_from_a_box_without_one_or_a_facade_rating() -> None:
+    reqs = _extract(
+        "Coffres de volets roulants posés sans entrée d'air.\n\n"
+        "Isolement de façade DnT,A,tr = 35 dB, menuiserie et entrées d'air comprises."
+    )
+    assert not _values(reqs, F.AIR_INLETS), _values(reqs, F.AIR_INLETS)
+
+
+@pytest.mark.parametrize(
+    ("sentence", "heading", "want"),
+    [
+        (
+            "Caisson isolé R=1,8 m²K/W, manœuvre manuelle par treuil, coulisses en aluminium laqué.",
+            "3.4 Volets roulants",
+            {
+                "Caisson isolé R=1,8 m2K/W",
+                "manœuvre manuelle par treuil",
+                "coulisses en aluminium laqué",
+            },
+        ),
+        (
+            "Mécanisme d'enroulement par moteur filaire 230 V, compris raccordement sur attente.",
+            "3.4 Volets roulants",
+            {"moteur filaire 230 V"},
+        ),
+        (
+            "Les stores seront équipés d'un anémomètre et d'un luxmètre.",
+            "5.2 Protections solaires",
+            {"anémomètre", "luxmètre"},
+        ),
+        (
+            "Pilotage par commande centralisée et télécommande radio individuelle.",
+            "5.2 Protections solaires",
+            {"commande centralisée", "télécommande radio individuelle"},
+        ),
+        (
+            "Brise-soleil à lames fixes de chez ACME type HELIOS 80 ou techniquement équivalent.",
+            "5.3 Protections solaires",
+            {"Brise-soleil à lames fixes", "type HELIOS 80 ou techniquement équivalent"},
+        ),
+        (
+            "Fourniture de stores vénitiens de chez ACME modèle ORION.",
+            "5.4 Stores intérieurs",
+            {"stores vénitiens", "ACME", "ORION"},
+        ),
+        (
+            "Les volets seront posés sur gonds et pentures à l'ancienne.",
+            "5.5 Volets en bois",
+            {"gonds", "pentures"},
+        ),
+        (
+            "Mise en œuvre d'un système anti-soulèvement.",
+            "3.4 Volets roulants",
+            {"système anti-soulèvement"},
+        ),
+        ("Secours par manivelle amovible.", "3.4 Volets roulants", {"manivelle amovible"}),
+        ("Coefficient du caisson Uc ≤ 0,9 W/m².K.", "3.4 Volets roulants", {"Uc ≤ 0,9 W/m2.K"}),
+    ],
+)
+def test_shutter_parts_drive_controls_and_models(
+    sentence: str, heading: str, want: set[str]
+) -> None:
+    assert want <= _values(_extract(sentence, heading=heading), F.SHUTTERS)
+
+
+def test_a_shutter_is_read_from_its_article_heading() -> None:
+    reqs = _extract("Fourniture et pose sur mesure.", heading="6.1 Stores bannes motorisés")
+    assert _values(reqs, F.SHUTTERS) == {"Stores bannes motorisés"}
+
+
+def test_the_heading_names_the_shutter_only_when_the_body_does_not() -> None:
+    reqs = _extract("Stores vénitiens en aluminium.", heading="6.2 Stores intérieurs")
+    assert _values(reqs, F.SHUTTERS) == {"Stores vénitiens en aluminium"}
+
+
+def test_a_long_article_s_next_part_has_no_heading_to_read() -> None:
+    filler = "Texte de remplissage sans objet. " * 75
+    reqs = _extract(f"{filler}\n\nStores du hall selon le plan de façade.", heading="6.3 Divers")
+    assert not _values(reqs, F.SHUTTERS), _values(reqs, F.SHUTTERS)
+
+
+def test_no_shutter_part_outside_a_shutter_article() -> None:
+    reqs = _extract(
+        "Les coulisses de la porte de garage sont exclues.\n\n"
+        "Moteur de la porte automatique hors lot.\n\n"
+        "Commande centralisée de l'éclairage."
+    )
+    assert not _values(reqs, F.SHUTTERS), _values(reqs, F.SHUTTERS)
+
+
+@pytest.mark.parametrize(
+    ("sentence", "want"),
+    [
+        ("Ensemble avec ouvrant à la française et imposte fixe.", {"imposte fixe"}),
+        ("Châssis de désenfumage à commande pneumatique.", {"Châssis de désenfumage"}),
+        (
+            "Accès au hall par portes coulissantes automatiques.",
+            {"portes coulissantes automatiques"},
+        ),
+        ("Châssis vitré fixe en partie haute.", {"Châssis vitré fixe"}),
+        ("Fenêtre tiercée pour la chambre.", {"Fenêtre tiercée"}),
+        ("Parties ouvrantes à soufflet en partie haute.", {"Parties ouvrantes à soufflet"}),
+        ("Ouvrant à l'anglaise pour la cuisine.", {"Ouvrant à l'anglaise"}),
+        ("Vantail rabattable pour le nettoyage.", {"Vantail rabattable"}),
+        ("Ouvrants cachés pour les grandes baies.", {"Ouvrants cachés"}),
+        ("Porte simple action à fermeture automatique.", {"simple action"}),
+        ("CHASSIS FIXE TRAPEZOIDAL EN PIGNON.", {"CHASSIS FIXE TRAPEZOIDAL"}),
+        ("Châssis fixe de forme pentagonale en pignon.", {"Châssis fixe de forme pentagonale"}),
+        ("Baie à 3 vantaux coulissants.", {"3 vantaux coulissants"}),
+        ("Châssis composé d'un fixe et d'un ouvrant.", {"Châssis composé"}),
+    ],
+)
+def test_opening_types_an_estimator_prices_apart(sentence: str, want: set[str]) -> None:
+    assert want <= _values(_extract(sentence), F.OPENING_TYPE)
+
+
+def test_two_openings_of_one_frame_word_in_an_article_are_both_read() -> None:
+    reqs = _extract("Châssis fixe en partie basse, châssis de désenfumage en partie haute.")
+    assert {"Châssis fixe", "châssis de désenfumage"} <= _values(reqs, F.OPENING_TYPE)
+
+
+def test_no_opening_type_from_a_tilting_handle_or_a_sliding_bracket() -> None:
+    reqs = _extract(
+        "Poignée basculante sur les ouvrants.\n\nAttaches coulissantes pour la dilatation.\n\n"
+        "Façade en mur-rideau à grille."  # a facade system, kept as a profile system
+    )
+    assert not _values(reqs, F.OPENING_TYPE), _values(reqs, F.OPENING_TYPE)
+
+
+@pytest.mark.parametrize(
+    ("sentence", "heading", "want"),
+    [
+        (
+            "Vitrage feuilleté sur les 2 faces en rez-de-chaussée.",
+            None,
+            "feuilleté sur les 2 faces",
+        ),
+        ("Vitrage feuilleté aux deux faces pour les portes.", None, "feuilleté aux deux faces"),
+        ("Double vitrage avec 1 face feuilletée côté rue.", None, "1 face feuilletée"),
+        ("Double vitrage 2 faces feuilletées.", None, "2 faces feuilletées"),
+        ("VITRAGE FEUILLETE DE SECURITE EN ALLEGE.", None, "VITRAGE FEUILLETE DE SECURITE"),
+        ("Porte vitrée avec vitrage STADIP 44.2 en partie basse.", None, "STADIP 44.2"),
+        ("Vitrage feuilleté 44/2 en allège.", None, "44/2"),
+        ("Allèges : 66.2 ; portes : 44.2.", "4.2 Vitrages de sécurité", "66.2"),
+        ("Classement 1(B)1 selon la norme NF EN 12600.", None, "1B1"),
+    ],
+)
+def test_laminated_glass_by_faces_make_up_and_class(
+    sentence: str, heading: str | None, want: str
+) -> None:
+    reqs = _extract(sentence, heading=heading) if heading else _extract(sentence)
+    found = _values(reqs, F.SAFETY_GLAZING)
+    assert any(want in v for v in found), found
+
+
+def test_glazing_bars_between_the_panes_are_no_spacer() -> None:
+    reqs = _extract("Double vitrage avec petits bois intercalaires en laiton.")
+    assert not _values(reqs, F.SPACER), _values(reqs, F.SPACER)
+    reqs = _extract("Double vitrage à intercalaire warm-edge noir.")
+    assert _values(reqs, F.SPACER)
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "Porte de service sans serrure, fermée par l'intérieur.",
+        "Toile tendue sur bras articulés pour les stores bannes.",
+        "Crochets de sécurité fixés à la charpente par vis inox.",
+    ],
+)
+def test_no_hardware_named_as_missing_or_on_a_blind_or_a_roof(sentence: str) -> None:
+    reqs = _extract(sentence)
+    assert not _values(reqs, F.HARDWARE), _values(reqs, F.HARDWARE)
+
+
+def test_a_handle_named_as_missing_is_no_handle() -> None:
+    reqs = _extract("Verrou haut. Vantail de service non muni de poignée côté couloir.")
+    assert not any(v.lower().startswith("poign") for v in _values(reqs, F.HARDWARE))
+
+
+def test_a_part_ends_at_a_closing_bracket_and_keeps_a_note_in_brackets() -> None:
+    reqs = _extract(
+        "Fermeture par crémone (2 points) et serrure à larder.\n\n"
+        "Équipement des portes (poignées longues) et tirants."
+    )
+    found = _values(reqs, F.HARDWARE)
+    assert "crémone (2 points)" in found, found
+    assert "poignées longues" in found, found
+
+
+def test_a_named_product_keeps_the_part_it_is() -> None:
+    reqs = _extract("Serrure à larder type ZX40 de chez Acme ou équivalent.")
+    assert _values(reqs, F.HARDWARE) == {"Serrure à larder type ZX40 de chez Acme ou équivalent"}
+
+
+@pytest.mark.parametrize(
+    ("sentence", "heading"),
+    [
+        ("Dépose et repose des stores existants.", "5.1 Stores"),
+        ("Moteurs raccordés sur l'attente électrique du lot électricité.", "3.4 Volets roulants"),
+        ("Guidage par des coulisses latérales assurant le maintien.", "3.4 Volets roulants"),
+        ("Fourniture et pose.", "5.6 BRISE-SOLEIL, COMPRIS MOTORISATION"),
+        ("Fourniture et pose.", "5.7 STORES"),
+        ("Rideau métallique 4200 x 3100 mm Ens 1 Total rideau métallique.", "6.1 Fermetures"),
+    ],
+)
+def test_no_vague_shutter_part_heading_or_priced_line(sentence: str, heading: str) -> None:
+    found = _values(_extract(sentence, heading=heading), F.SHUTTERS)
+    vague = {v for v in found if v.lower() in {"moteurs", "stores existants", "brise-soleil"}}
+    assert not vague and not any(
+        "assurant" in v or "Total" in v or "existant" in v or "COMPRIS" in v for v in found
+    ), found
+
+
+def test_a_drive_word_inside_a_longer_shutter_value_is_read_once() -> None:
+    reqs = _extract(
+        "Volets roulants à manœuvre électrique filaire avec interrupteur.",
+        heading="3.4 Volets roulants",
+    )
+    found = _values(reqs, F.SHUTTERS)
+    assert "filaire" not in found, found
+
+
+def test_tempering_is_no_tempered_glass_but_capitals_are_read() -> None:
+    reqs = _extract("Les verres exposés au soleil recevront une trempe contre la casse thermique.")
+    assert not _values(reqs, F.SAFETY_GLAZING), _values(reqs, F.SAFETY_GLAZING)
+    assert "VITRAGE TREMPE" in _values(
+        _extract("VITRAGE TREMPE EN PARTIE BASSE."), F.SAFETY_GLAZING
+    )
+
+
+def test_a_make_up_inside_a_laminated_glass_value_is_read_once() -> None:
+    reqs = _extract("Vitrage feuilleté de sécurité 44.2 en allège.")
+    assert _values(reqs, F.SAFETY_GLAZING) == {"Vitrage feuilleté de sécurité 44.2"}
+
+
+@pytest.mark.parametrize(
+    ("sentence", "heading", "want"),
+    [
+        (
+            "Stores vénitiens en aluminium de 25 mm - Pose en tableau.",
+            "4.2 Stores",
+            "Stores vénitiens en aluminium de 25 mm",
+        ),
+        (
+            "Les persiennes coulissantes en aluminium seront posées en applique.",
+            "4.3 Persiennes",
+            "persiennes coulissantes en aluminium",
+        ),
+        (
+            "Volets battants en bois massif - Ferrage par pentures.",
+            "4.4 Volets battants",
+            "Volets battants en bois massif",
+        ),
+        (
+            "Stores intérieurs occultants 1200 x 1500 Ens 4",
+            "4.2 Stores",
+            "Stores intérieurs occultants",
+        ),
+    ],
+)
+def test_a_shutter_is_read_up_to_its_verb_a_dash_or_its_sizes(
+    sentence: str, heading: str, want: str
+) -> None:
+    found = _values(_extract(sentence, heading=heading), F.SHUTTERS)
+    assert want in found, found
+    assert not any(" - " in v or "seront" in v or "1200" in v for v in found), found
+
+
+def test_slats_are_read_by_their_kind() -> None:
+    reqs = _extract("Les stores extérieurs ont des lames perforées de 60 mm.", heading="4.2 Stores")
+    assert "lames perforées de 60 mm" in _values(reqs, F.SHUTTERS)
+
+
+def test_a_part_removed_or_put_back_is_not_supplied() -> None:
+    reqs = _extract(
+        "Dépose / repose des stores vénitiens pendant les travaux.", heading="4.2 Stores"
+    )
+    assert _values(reqs, F.SHUTTERS) == set()
+    reqs = _extract("Dépose des crémones à levier et pose de crémones neuves à clé.")
+    assert _values(reqs, F.HARDWARE) == {"crémones neuves à clé"}
+
+
+def test_no_bare_radio_and_no_size_as_a_heading_kind() -> None:
+    reqs = _extract("Volets roulants à commande radio.", heading="4.1 Volets roulants")
+    assert "radio" not in _values(reqs, F.SHUTTERS)
+    reqs = _extract("Fourniture et pose.", heading="4.6 Stores 1200 x 1500")
+    assert _values(reqs, F.SHUTTERS) == set()

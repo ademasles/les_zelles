@@ -17,11 +17,11 @@ les_zelles does that read and **shows its work**: every value comes with the exa
 
 ## Results on real tenders
 
-Measured on **public joinery tenders** found on BOAMP and split by buyer: 13 for training, 6 for validation and 13 in a sealed test set. Keys for the validation and test tenders are written from the CCTP alone, never from the system's own draft, and validation misses are not read while tuning. Scores are strict: the expected value must be in the extracted value, not just in its quote.
+Measured on **public joinery tenders** found on BOAMP and split by buyer into training (13 tenders, 12 with a key), validation (15) and a sealed test set. Keys for the validation and test tenders are written from the CCTP alone, never from the system's own draft, and validation misses are not read while tuning. Scores are strict: the expected value must be in the extracted value, not just in its quote.
 
-| Configuration (scorer v5) | Validation, blind (6) | Train (12 keyed) | Cost per CCTP |
+| Configuration (scorer v5) | Validation, blind (15) | Train (12 keyed) | Cost per CCTP |
 |---|---|---|---|
-| Rules only (default) | **0.457** strict · 0.584 lenient | 0.658 strict · 0.720 lenient | $0, about 3 s |
+| Rules only (default) | **0.447** strict · 0.550 lenient | 0.717 strict · 0.756 lenient | $0, about 3 s |
 
 What the numbers say:
 
@@ -67,9 +67,9 @@ flowchart LR
 ## Features
 
 - **Cited spec sheet.** 26 joinery fields in 10 categories, each requirement with value, unit, comparator (`≤ 1.3 W/m².K`), scope (lot, building, room type), confidence and a verified quote.
-- **Technical recap.** One column per joinery item (window type, door, shutter), each value with its page, laid out on the company's own form (a TOML file kept outside the code). Rows can be limited to a kind of item or to topics of a field, such as installation split into fitting, pre-frames, sealing and fixings.
+- **Technical recap.** One column per joinery item (window type, door, shutter), with the sizes its CCTP gives in millimetres, each value with its page, laid out on the company's own form (a TOML file kept outside the code). Rows can be limited to a kind of item or to topics of a field, such as installation split into fitting, pre-frames, sealing and fixings.
 - **Recap review.** Correct the draft in the browser, line by line: keep, correct, remove or add. A fix to a general clause reaches every item that inherits it, and the recap download carries the review. The page counts the share of drafted lines kept as they are, and the reviewed lines download as draft answer keys for the evaluation set. Lines from rules that are often wrong on public tenders stay out of the cells: each cell offers them apart, to take in with one click (a general clause once for every item it binds), and the download lists them on a To check sheet.
-- **DPGF intake.** Given the tender's priced schedule (XLSX or XLS), each item lists its priced lines with quantities, marks and sizes, linked by article number, by mark, or by heading words when the DPGF numbers its own way. Doubtful links are flagged, and lines that price no item are listed apart.
+- **DPGF intake.** Given the tender's priced schedule (XLSX; save an XLS as XLSX), each item lists its priced lines with quantities, marks and sizes, linked by article number, by mark, or by heading words when the DPGF numbers its own way. Doubtful links are flagged, and lines that price no item are listed apart. Each size the CCTP gives an item says whether its DPGF lines give the same.
 - **Works without an LLM.** A rules engine written for CCTP wording extracts the common fields for free and deterministically. A model is optional, for the long tail.
 - **Local first, cloud optional.** Ollama, llama.cpp, vLLM and LM Studio through one OpenAI-compatible adapter; Anthropic Claude through the official SDK with prompt caching; OpenAI, Mistral, Gemini and OpenRouter as presets. Cost is tracked per document. When a model or the embeddings run outside this computer's network, the web app and the CLI say so, with the host the tender text is sent to.
 - **Decision support.** Check a manufacturer's product against the CCTP (pass, fail or review per requirement) and draft the clarification questions to send to the architect before pricing.
@@ -128,9 +128,9 @@ docker compose exec ollama ollama pull qwen3:8b
 
 | Interface | Entry point |
 |---|---|
-| Web UI | `zelles serve`, then open `/`. Upload, follow progress live, browse the sheet with page highlights, ask questions, check a product, view the graph, review the recap line by line, download it (with the DPGF if you pick one). |
-| CLI | `zelles analyze`, `ask`, `agent --trace`, `eval`, `serve`, `mcp`, and `corpus find`, `split`, `manifest` to build a tender set, `corpus examples` for the article reader. Run `zelles --help`. |
-| REST API | `/api/v1`, OpenAPI docs at `/docs`. Optional `X-API-Key` header, never taken from a URL; the web UI asks for the key once and reads downloads, page images and progress with a 12-hour session cookie (`POST /api/v1/session`). `GET .../recap.xlsx` drafts the recap; `POST` it a `dpgf` file to add the priced lines. `GET .../recap` gives the recap with its review as JSON, `POST .../recap/review` records one change to a line, `GET .../recap/keys.zip` gives the reviewed lines as draft keys. |
+| Web UI | `zelles serve`, then open `/`. Upload, follow progress live, browse the sheet with page highlights, ask questions, check a product, view the graph, review the recap line by line, download it (with the DPGF if you pick one), delete a document. |
+| CLI | `zelles analyze`, `ask`, `agent --trace`, `eval`, `serve`, `mcp`, `purge --older-than DAYS`, and `corpus find`, `split`, `manifest` to build a tender set, `corpus examples` for the article reader. Run `zelles --help`. |
+| REST API | `/api/v1`, OpenAPI docs at `/docs`. Optional `X-API-Key` header, never taken from a URL; the web UI asks for the key once and reads downloads, page images and progress with a 12-hour session cookie (`POST /api/v1/session`). `GET .../recap.xlsx` drafts the recap; `POST` it a `dpgf` file to add the priced lines. `GET .../recap` gives the recap with its review as JSON, `POST .../recap/review` records one change to a line, `GET .../recap/keys.zip` gives the reviewed lines as draft keys. `DELETE /api/v1/documents/{id}` removes a document, its files, its analysis and its review. |
 | MCP | `zelles mcp` (stdio). See [docs/agent-and-graph.md](docs/agent-and-graph.md) for the Claude Desktop config. |
 | Python | `from zelles.pipeline import analyze` |
 
@@ -147,6 +147,7 @@ All settings are environment variables prefixed `ZELLES_` (or a `.env` file). Se
 | `ZELLES_LLM_MAX_COST_USD` | unset | A tender whose model calls would cost more is read by the rules alone; `zelles analyze --estimate` gives the cost without running |
 | `ZELLES_DATABASE_URL` | SQLite in `data/` | Any SQLAlchemy URL; migrations run on startup |
 | `ZELLES_API_KEY` | unset | Protects the API when set |
+| `ZELLES_RETENTION_DAYS` | unset | Deletes each document, with its analysis and review, this many days after it was added; checked at start, then hourly |
 | `ZELLES_OCR_ENABLED` | `true` | OCR for scanned pages (Tesseract, else Docling) |
 | `ZELLES_RECAP_TEMPLATE` | unset | TOML recap form, or a folder of them; one row per field when unset. See [the example](docs/recap-template.example.toml) |
 | `ZELLES_RECAP_CHECK_BELOW` | `0.4` | Recap lines from a rule right less often than this on the public train tenders are offered to check, not shown; `0` shows them all |
@@ -155,7 +156,7 @@ All settings are environment variables prefixed `ZELLES_` (or a `.env` file). Se
 
 ```
 src/zelles/
-  domain/        documents, spec fields, validators, items, topics, DPGF links (pure, no I/O)
+  domain/        documents, spec fields, validators, items, sizes, topics, DPGF links (pure, no I/O)
   ingest/        PDF/DOCX/TXT parsing with bboxes, OCR, outline detection, chunking, DPGF reading
   retrieval/     French BM25, dense embeddings, RRF fusion
   llm/           provider-agnostic clients, pricing, registry

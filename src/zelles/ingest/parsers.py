@@ -73,6 +73,15 @@ def _same_row(a: BBox | None, b: BBox | None) -> bool:
     return a is not None and b is not None and abs(a.y0 - b.y0) < 2.0
 
 
+# A title line that ends on a word no title ends on runs on to the next line:
+# "10 INSTALLATION DE" / "PERSIENNES SUR" / "FENETRES DE L'ETAGE".
+_OPEN_END = re.compile(
+    r"(?:^|\s)(?:de|du|des|d['’]|sur|en|à|au|aux|et|ou|pour|avec|par|dans|sous|la|le|les|"
+    r"l['’]|entre)$",
+    re.IGNORECASE,
+)
+
+
 class _LineGrouper:
     """Group a page's lines into headings and paragraphs, keeping boxes for highlighting."""
 
@@ -136,6 +145,21 @@ class _LineGrouper:
         self.boxes.append(number_box)
         return False
 
+    def continue_title(self, heading: Heading, box: BBox | None) -> bool:
+        """Join an unnumbered title line to the title just above when that one is cut."""
+        if self.buffer or not self.blocks or heading.number is not None or heading.is_lot:
+            return False
+        last = self.blocks[-1]
+        if last.kind != BlockKind.HEADING or not _OPEN_END.search(last.text):
+            return False
+        if box is None or last.bbox is None or box.y0 - last.bbox.y1 > 0.8 * (box.y1 - box.y0):
+            return False
+        self.blocks[-1] = last.model_copy(
+            update={"text": f"{last.text} {heading.label}", "bbox": last.bbox.union(box)}
+        )
+        self.last_bottom = box.y1
+        return True
+
     def add(self, raw: str, box: BBox | None) -> None:
         line = clean_text(raw)
         if not line:
@@ -149,7 +173,8 @@ class _LineGrouper:
             return
         heading = detect_heading(line)
         if heading is not None:
-            self.heading(heading, box)
+            if not self.continue_title(heading, box):
+                self.heading(heading, box)
             return
         starts_item = line[:1] in "-*" or line[:2] in ("o ", "> ")
         big_gap = (
