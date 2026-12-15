@@ -304,3 +304,65 @@ def test_a_clause_items_inherit_from_their_heading_is_taken_on_all_of_them() -> 
     assert (back.counts.taken, back.counts.to_check) == (0, 1)
     for column in (f1, f2):
         assert _lines(back.recap, column, row) == []
+
+
+def test_an_empty_cell_is_asked_until_the_estimator_fills_it() -> None:
+    from .test_recap import _sisters_recap
+
+    recap = _sisters_recap()
+    office, toilets = "5.2.1 Fenêtres des bureaux", "5.2.2 Fenêtres des sanitaires"
+    workshop = "5.2.3 Fenêtres de l'atelier"
+    row = "Glazing composition"
+    glazing = _change(toilets, row, F.GLAZING_COMPOSITION, "add", new_value="4/16/4")
+    (gap,) = review_recap(recap, [glazing]).gaps
+    assert (gap.items, gap.text) == (
+        [workshop],
+        "Which glazing? None was read for it; 5.2.1 has double vitrage 4/16/4 argon.",
+    )
+    # a line removed leaves its cell empty: which value holds is asked
+    uw = _change(office, "Uw (window)", F.UW, "remove", "Uw ≤ 1,3 W/m2.K")
+    asked = {g.needed: g for g in review_recap(recap, [glazing, uw]).gaps}
+    assert (asked["Uw"].items, asked["Uw"].text) == (
+        [office],
+        "Which Uw? None was read for it; 5.2.2 has Uw ≤ 1,3 W/m2.K; 5.2.3 has Uw ≤ 1,4 W/m2.K.",
+    )
+
+
+def test_an_item_given_two_classes_shows_neither_and_asks_until_one_is_taken() -> None:
+    cctp = (
+        "# 5 Menuiseries extérieures\n\n## 5.1 Dispositions communes\n\n"
+        "Ensemble léger\n\nLes châssis qui suivent ont une ossature en profilés aluminium.\n\n"
+        "Ensemble lourd\n\nLes châssis qui suivent ont une ossature en profilés acier.\n\n"
+        "## 5.2 Châssis type 1\n\nChâssis fixe vitré.\n\n"
+        "## 5.3 Châssis type 2\n\nChâssis ouvrant à la française.\n\n"
+        "## 5.4 Porte d'accès\n\nPorte vitrée en acier.\n"
+    )
+    document, _ = parse_document(cctp.encode(), "cctp.md")
+    chunks = chunk_document(document)
+    sheet = SpecSheet(
+        document_id="d", filename="cctp.md", model="rules", requirements=extract_with_rules(chunks)
+    )
+    recap = draft_recap(build_items(sheet, chunks), filename=sheet.filename)
+    one, two = "5.2 Châssis type 1", "5.3 Châssis type 2"
+    # one question for the items given the same two, none for the door's own steel
+    (asked,) = review_recap(recap, []).questions
+    assert (asked.row, asked.text, asked.items) == (
+        "Frame material",
+        "Aluminium or Acier?",
+        [one, two],
+    )
+    workbook = load_workbook(io.BytesIO(recap_to_xlsx(recap)))
+    # with the sentence that gives each: they may describe two parts of one item
+    assert [c.value for c in workbook["Questions"][2]] == [
+        "Frame material", "Aluminium or Acier?", None, f"2: {one}; {two}",
+        "Aluminium: Les châssis qui suivent ont une ossature en profilés aluminium.\n"
+        "Acier: Les châssis qui suivent ont une ossature en profilés acier.",
+    ]  # fmt: skip
+    # the draft shows neither material on those items, and holds both to check
+    assert _lines(recap, one, "Frame material") == []
+    # the estimator takes one: the clause two items share is taken on both, and settled
+    take = _change(one, "Frame material", F.FRAME_MATERIAL, "add", new_value="Aluminium")
+    settled = review_recap(recap, [take])
+    assert _lines(settled.recap, two, "Frame material") == [("Aluminium", "added")]
+    assert settled.questions == []
+    assert "Questions" not in load_workbook(io.BytesIO(recap_to_xlsx(settled.recap))).sheetnames

@@ -45,6 +45,7 @@ ITEMS_FILE = "items.json"
 MISS_CAUSES = {
     "no_item": "on items not found",
     "cut": "cut differently",
+    "to_check": "offered to check",
     "other_item": "on another item",
     "not_shown": "read, on no item",
     "not_read": "never read",
@@ -122,10 +123,15 @@ def _states(groups: Sequence[Sequence[Requirement]], exp: Expected, *, strict: b
     return any(matches(pred, exp, strict=strict) for group in groups for pred in group)
 
 
-def _miss_cause(exp: Expected, left: Groups, elsewhere: Groups, read: Groups) -> str:
-    """``left``: its item's unmatched values; ``elsewhere``: other items'; ``read``: the sheet."""
+def _miss_cause(
+    exp: Expected, left: Groups, offered: Groups, elsewhere: Groups, read: Groups
+) -> str:
+    """``left``: its item's unmatched values; ``offered``: its lines to check; ``elsewhere``:
+    other items' values; ``read``: the sheet."""
     if _states(left, exp, strict=False):
         return "cut"
+    if _states(offered, exp, strict=True):
+        return "to_check"
     if _states(elsewhere, exp, strict=True):
         return "other_item"
     return "not_shown" if _states(read, exp, strict=True) else "not_read"
@@ -180,8 +186,9 @@ def score_items(
         for exp in wanted:
             tally(counts.expected_by_field, exp.field.value)
         if k not in pairs:
-            for _ in wanted:
+            for exp in wanted:
                 tally(counts.missed, "no_item")
+                tally(counts.missed_by_field, f"{exp.field.value} no_item")
             continue
         shown = shown_on[pairs[k]]
         found = match_pairs(shown, wanted, strict=True)
@@ -200,7 +207,9 @@ def score_items(
         counts.found_to_check += len(match_pairs(offered, missed, strict=True))
         others = [exp for j, values in enumerate(wanted_of) if j != k for exp in values]
         for exp in missed:
-            tally(counts.missed, _miss_cause(exp, left, elsewhere, read_groups))
+            cause = _miss_cause(exp, left, offered, elsewhere, read_groups)
+            tally(counts.missed, cause)
+            tally(counts.missed_by_field, f"{exp.field.value} {cause}")
         for group in left:
             tally(counts.extra, _extra_cause(group, missed, others))
     return counts

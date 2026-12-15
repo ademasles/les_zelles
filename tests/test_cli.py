@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -30,6 +32,9 @@ def _run(tmp_path: Path, *args: str) -> tuple[int, str]:
 def test_the_recap_is_written(tmp_path: Path) -> None:
     target = tmp_path / "recap.xlsx"
     code, _ = _run(tmp_path, "--recap", str(target))
+    assert code == 0
+    assert load_workbook(target).sheetnames[0] == "Récap"
+    code, _ = _run(tmp_path, "--recap", str(target), "--lang", "en")
     assert code == 0
     assert load_workbook(target).sheetnames[0] == "Recap"
 
@@ -119,3 +124,15 @@ def test_purge_deletes_the_documents_past_an_age(tmp_path: Path) -> None:
     assert done.exit_code == 0 and "1 document(s) deleted" in done.output
     assert not (data / "documents" / "0123456789abcdef").exists()
     assert (data / "documents" / "fedcba9876543210").exists()
+
+
+def test_every_command_runs_as_a_module() -> None:
+    # `python -m zelles.cli` builds the app when the module ends: every command must
+    # be declared by then
+    run = subprocess.run(
+        [sys.executable, "-m", "zelles.cli", "corpus", "manifest", "--help"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert run.returncode == 0, run.stderr

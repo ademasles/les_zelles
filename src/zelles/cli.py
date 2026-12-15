@@ -17,6 +17,7 @@ from zelles.config import Settings, get_settings
 from zelles.domain.dpgf import DpgfLine
 from zelles.domain.spec import FIELD_CATALOG, RequirementStatus, SpecSheet
 from zelles.exports import to_csv, to_xlsx
+from zelles.i18n import Lang
 from zelles.llm.registry import create_embedder, create_llm, text_destinations
 from zelles.observability import configure_logging
 
@@ -123,6 +124,10 @@ def analyze(
             help="The tender's DPGF (.xlsx): the recap lists each item's priced lines",
         ),
     ] = None,
+    lang: Annotated[
+        Lang | None,
+        typer.Option("--lang", help="Language of the recap: fr or en (default: ZELLES_LANG, fr)"),
+    ] = None,
     estimate: Annotated[
         bool,
         typer.Option(
@@ -193,7 +198,10 @@ def analyze(
         from zelles.recap import recap_workbook  # noqa: PLC0415
 
         check = rules_to_check(settings.recap_check_below)
-        recap.write_bytes(recap_workbook(sheet, analysis.chunks, templates, lines, check))
+        said = lang or settings.lang
+        recap.write_bytes(
+            recap_workbook(sheet, analysis.chunks, templates, lines, check, lang=said)
+        )
         console.print(f"Wrote {recap}")
     if output:
         _write_sheet(output, sheet)
@@ -485,12 +493,31 @@ def _print_items(it: ItemCounts) -> None:
             shown, right = it.shown_by_field.get(f, 0), it.found_by_field.get(f, 0)
             by_field.add_row(f, str(shown), str(right), str(it.expected_by_field.get(f, 0)))
         console.print(by_field)
+    if it.missed_by_field:
+        _print_missed_by_field(it)
     if it.values_to_check or it.lines_to_check:
         console.print(
             f"  to check: {it.lines_to_check} lines offered apart, a shared clause once · "
             f"{it.values_to_check} values on the items found, "
             f"{it.found_to_check} of them right on their own item"
         )
+
+
+def _print_missed_by_field(it: ItemCounts) -> None:
+    """Why the key values of each field are missing from their items, most missed first."""
+    from zelles.evaluation.items import MISS_CAUSES  # noqa: PLC0415
+
+    missed: dict[str, dict[str, int]] = {}
+    for key, n in it.missed_by_field.items():
+        field, cause = key.rsplit(" ", 1)
+        missed.setdefault(field, {})[cause] = n
+    table = Table(title="Key values missed on their item, by field and cause")
+    for col in ("Field", "Missed", *MISS_CAUSES.values()):
+        table.add_column(col)
+    for field, causes in sorted(missed.items(), key=lambda kv: (-sum(kv[1].values()), kv[0])):
+        counts = [str(causes.get(cause, 0)) for cause in MISS_CAUSES]
+        table.add_row(field, str(sum(causes.values())), *counts)
+    console.print(table)
 
 
 def _print_book(report: EvalReport) -> None:
@@ -877,10 +904,6 @@ def version() -> None:
     console.print(__version__)
 
 
-if __name__ == "__main__":  # pragma: no cover
-    app()
-
-
 @corpus.command("split")
 def corpus_split(
     manifest: Annotated[Path, typer.Argument(exists=True, dir_okay=False)],
@@ -1047,3 +1070,7 @@ def corpus_examples(
         f"{len(chosen)} examples from {len({e.case for e in chosen})} tenders → {out}"
     )
     console.print(f"fields shown: {', '.join(fields) or 'none'}")
+
+
+if __name__ == "__main__":  # pragma: no cover
+    app()

@@ -28,12 +28,17 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, computed_field
 
 from zelles.domain.spec import FIELD_CATALOG, Category, SpecField
+from zelles.i18n import Lang, reword, reword_note
 from zelles.recap import (
     GENERAL_COLUMN,
     Recap,
     RecapColumn,
+    RecapGap,
+    RecapQuestion,
     RecapValue,
+    gaps,
     offered_once,
+    questions,
     same_clause,
 )
 from zelles.retrieval.text import comparable
@@ -95,6 +100,14 @@ class ReviewedRecap(BaseModel):
     )
     unmatched: int = Field(
         default=0, description="Changes to lines the current draft no longer shows."
+    )
+    questions: list[RecapQuestion] = Field(
+        default_factory=list,
+        description="Classes an item still shows two of after the review: which holds?",
+    )
+    gaps: list[RecapGap] = Field(
+        default_factory=list,
+        description="Cells an item needs that are still empty after the review: which value?",
     )
 
 
@@ -333,6 +346,29 @@ def review_recap(recap: Recap, changes: Sequence[ReviewAction]) -> ReviewedRecap
         counts=counts,
         minutes=minutes,
         unmatched=unmatched,
+        questions=questions(reviewed),
+        gaps=gaps(reviewed),
+    )
+
+
+def in_language(reviewed: ReviewedRecap, lang: Lang) -> ReviewedRecap:
+    """The reviewed recap as the web app shows it in ``lang``: its questions, why its lines
+    are offered to check, the DPGF rows its sizes come from. Rows, columns and values stay
+    as they are: the estimator's changes name them, and the app puts their labels in
+    ``lang`` itself."""
+    if lang == "en":
+        return reviewed
+    recap = reviewed.recap.model_copy(deep=True)
+    for column in recap.columns:
+        for cell in (*column.cells, *column.to_check):
+            for v in cell:
+                v.check = reword_note(v.check, lang) or None
+        column.sizes = [
+            s.model_copy(update={"from_dpgf": reword(s.from_dpgf, lang)}) if s.from_dpgf else s
+            for s in column.sizes
+        ]
+    return reviewed.model_copy(
+        update={"recap": recap, "questions": questions(recap, lang), "gaps": gaps(recap, lang)}
     )
 
 

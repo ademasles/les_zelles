@@ -13,6 +13,8 @@ from typing import Literal
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from zelles.i18n import Lang
+
 
 class Settings(BaseSettings):
     """Runtime configuration for the API, worker, CLI and MCP server."""
@@ -128,6 +130,11 @@ class Settings(BaseSettings):
             "TOML file, or folder of them, with the company's recap forms; "
             "one row per catalogue field when unset."
         ),
+    )
+    lang: Lang = Field(
+        default="fr",
+        description="Language of the recap workbook and the web app: fr or en. The web app's "
+        "switch and a request's ?lang= choose another.",
     )
     recap_check_below: float = Field(
         default=0.4,

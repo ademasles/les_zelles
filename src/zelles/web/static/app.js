@@ -10,6 +10,58 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 let current = null;
 
+// ------------------------------------------------------------------ language
+// The texts are written in English; the server's catalogue gives their French. A text it
+// does not hold (a tender's words, a company form's rows) is shown as written.
+let lang = "fr";
+let texts = {};
+let fieldLabels = {};
+let info = null;
+const t = (text, values = {}) => (texts[text] ?? text).replace(/\{(\w+)\}/g, (slot, name) => (name in values ? values[name] : slot));
+const count = (n, one, many, values = {}) => t(n > 1 ? many : one, { n, ...values });
+const fieldLabel = (field) => fieldLabels[field] || field.replaceAll("_", " ");
+const colon = () => (lang === "fr" ? "\u00a0: " : ": ");
+const semicolon = () => (lang === "fr" ? "\u00a0; " : "; ");
+const number = (x, digits) => x.toLocaleString(lang, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+const pct = (x) => `${Math.round(x * 100)}${lang === "fr" ? "\u00a0" : ""}%`;
+const inLang = (url) => `${url}${url.includes("?") ? "&" : "?"}lang=${lang}`;
+
+async function setLanguage(chosen) {
+  try {
+    const res = await fetch(`${API}/i18n/${chosen}`);
+    const catalogue = await res.json();
+    if (!res.ok) throw new Error(catalogue.detail);
+    [lang, texts, fieldLabels] = [chosen, catalogue.texts, catalogue.fields];
+  } catch { [lang, texts, fieldLabels] = ["en", {}, {}]; }
+  localStorage.setItem("zelles_lang", lang);
+  headers["Accept-Language"] = lang; // the server words its refusals in it
+  document.documentElement.lang = lang;
+  document.title = t("les_zelles · CCTP analysis");
+  document.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
+  for (const attr of ["title", "placeholder", "alt"]) {
+    const key = `i18n${attr[0].toUpperCase()}${attr.slice(1)}`;
+    document.querySelectorAll(`[data-i18n-${attr}]`).forEach((el) => el.setAttribute(attr, t(el.dataset[key])));
+  }
+  // a default value the user has not changed follows the language
+  document.querySelectorAll("[data-i18n-value]").forEach((el) => {
+    if ([el.dataset.i18nValue, el.dataset.shown, ""].includes(el.value)) el.value = t(el.dataset.i18nValue);
+    el.dataset.shown = el.value;
+  });
+  $("lang").textContent = lang === "fr" ? "EN" : "FR";
+  $("lang").title = t(lang === "fr" ? "Switch to English" : "Switch to French");
+}
+
+function showInfo() {
+  if (!info) return;
+  $("engine").textContent = t("model: {llm} · embeddings: {embeddings} · v{version}", info);
+  const where = (info.sends_text_to || []).join(", ");
+  if (!where) return;
+  $("sent").textContent = t("Tender text is sent to {where}", { where });
+  $("sent").title = t("The model or the embeddings run outside this computer's network: each analysis and each question sends tender text there.");
+  $("drop-sent").textContent = t("Its text will be sent to {where}", { where });
+  ["sent", "drop-sent"].forEach((id) => $(id).classList.remove("hidden"));
+}
+
 async function api(path, options = {}) {
   const res = await fetch(API + path, { ...options, headers: { ...headers, ...(options.headers || {}) } });
   if (!res.ok) {
@@ -22,7 +74,7 @@ async function api(path, options = {}) {
 
 async function openSession() {
   const res = await fetch(`${API}/session`, { method: "POST", headers });
-  if (res.status === 401) throw Object.assign(new Error("API key needed"), { status: 401 });
+  if (res.status === 401) throw Object.assign(new Error(t("API key needed")), { status: 401 });
 }
 
 function askKey() {
@@ -38,8 +90,8 @@ async function recapWithDpgf(file) {
   const form = new FormData();
   form.append("dpgf", file);
   const id = current.sheet.document_id;
-  const res = await fetch(`${API}/documents/${id}/recap.xlsx`, { method: "POST", body: form, headers });
-  if (!res.ok) return alert((await res.json().catch(() => ({}))).detail || "Could not read the DPGF");
+  const res = await fetch(inLang(`${API}/documents/${id}/recap.xlsx`), { method: "POST", body: form, headers });
+  if (!res.ok) return alert((await res.json().catch(() => ({}))).detail || t("Could not read the DPGF"));
   const name = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") || "")?.[1] || "recap.xlsx";
   const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(await res.blob()), download: name });
   link.click();
@@ -50,10 +102,10 @@ async function refreshDocs() {
   const docs = await api("/documents");
   $("docs").innerHTML = docs.map((d) => `
     <li data-id="${d.id}" class="${current?.sheet.document_id === d.id ? "active" : ""}">
-      <button class="del" data-id="${d.id}" title="Delete this document, its analysis and its review">✕</button>
+      <button class="del" data-id="${d.id}" title="${esc(t("Delete this document, its analysis and its review"))}">✕</button>
       <div class="name">${esc(d.title || d.filename)}</div>
       ${d.title ? `<div class="small muted">${esc(d.filename)}</div>` : ""}
-      <div class="small muted">${d.status} · ${d.requirements} values · ${esc(d.model || "")}</div>
+      <div class="small muted">${esc(t(d.status))} · ${esc(t("{n} values", { n: d.requirements }))} · ${esc(d.model || "")}</div>
     </li>`).join("");
   document.querySelectorAll("#docs li").forEach((li) => li.addEventListener("click", () => openDoc(li.dataset.id)));
   document.querySelectorAll("#docs .del").forEach((b) => b.addEventListener("click", (e) => {
@@ -63,9 +115,9 @@ async function refreshDocs() {
 }
 
 async function removeDoc(id) {
-  if (!confirm("Delete this document for good? Its file, its analysis and the review of its recap are removed.")) return;
+  if (!confirm(t("Delete this document for good? Its file, its analysis and the review of its recap are removed."))) return;
   const res = await fetch(`${API}/documents/${id}`, { method: "DELETE", headers });
-  if (!res.ok && res.status !== 404) return alert((await res.json().catch(() => ({}))).detail || "Could not delete");
+  if (!res.ok && res.status !== 404) return alert((await res.json().catch(() => ({}))).detail || t("Could not delete"));
   if (current?.sheet.document_id === id) {
     current = null;
     $("doc").classList.add("hidden");
@@ -79,21 +131,22 @@ async function upload(file) {
   form.append("file", file);
   const res = await fetch(`${API}/documents`, { method: "POST", body: form, headers });
   const body = await res.json();
-  if (!res.ok) return alert(body.detail || "Upload failed");
+  if (!res.ok) return alert(body.detail || t("Upload failed"));
   if (body.cached) return openDoc(body.document_id);
   follow(body.job_id, body.document_id);
 }
 
 function follow(jobId, docId) {
   $("job").classList.remove("hidden");
-  const source = new EventSource(`${API}/jobs/${jobId}/events`);
+  $("job-msg").textContent = t("Queued");
+  const source = new EventSource(inLang(`${API}/jobs/${jobId}/events`));
   source.addEventListener("progress", async (e) => {
     const ev = JSON.parse(e.data);
     if (ev.message) $("job-msg").textContent = ev.message;
     if (ev.progress != null) $("job-bar").style.width = `${Math.round(ev.progress * 100)}%`;
     if (ev.status === "done" || ev.status === "failed") {
       source.close();
-      if (ev.status === "failed") $("job-msg").textContent = `Failed: ${ev.error}`;
+      if (ev.status === "failed") $("job-msg").textContent = t("Failed: {error}", { error: ev.error });
       else { setTimeout(() => $("job").classList.add("hidden"), 800); await openDoc(docId); }
       refreshDocs();
     }
@@ -102,22 +155,23 @@ function follow(jobId, docId) {
 }
 
 async function openDoc(id) {
-  current = await api(`/documents/${id}`);
+  current = await api(inLang(`/documents/${id}`));
   const s = current.sheet;
   $("empty").classList.add("hidden");
   $("doc").classList.remove("hidden");
   $("doc-title").textContent = s.title || s.filename;
-  $("doc-meta").textContent = [s.title ? s.filename : null, s.lots.join(" · ") || "No lot detected", `analysed with ${s.model}`].filter(Boolean).join(" · ");
+  $("doc-meta").textContent = [s.title ? s.filename : null, s.lots.join(" · ") || t("No lot detected"), t("analysed with {model}", { model: s.model })].filter(Boolean).join(" · ");
   for (const fmt of ["xlsx", "csv", "json"]) $(`x-${fmt}`).href = `${API}/documents/${id}/export.${fmt}`;
-  $("x-recap").href = `${API}/documents/${id}/recap.xlsx`;
+  $("x-recap").href = inLang(`${API}/documents/${id}/recap.xlsx`);
   $("x-keys").href = `${API}/documents/${id}/recap/keys.zip`;
   const verified = s.requirements.filter((r) => r.status === "verified").length;
-  const cost = s.usage.cost_usd == null ? "n/a" : `$${s.usage.cost_usd.toFixed(4)}`;
+  const usd = s.usage.cost_usd == null ? null : number(s.usage.cost_usd, 4);
+  const cost = usd == null ? t("n/a") : lang === "fr" ? `${usd}\u00a0$` : `$${usd}`;
   $("stats").innerHTML = [
     ["Requirements", s.requirements.length], ["Verified", `${verified}/${s.requirements.length}`],
-    ["Field coverage", `${Math.round(current.coverage * 100)}%`], ["Conflicts", current.conflicts.length],
-    ["LLM cost", cost], ["Time", `${s.usage.seconds.toFixed(1)} s`],
-  ].map(([k, v]) => `<div class="stat"><span class="small muted">${k}</span><b>${v}</b></div>`).join("");
+    ["Field coverage", pct(current.coverage)], ["Conflicts", current.conflicts.length],
+    ["LLM cost", cost], ["Time", `${number(s.usage.seconds, 1)}\u00a0s`],
+  ].map(([k, v]) => `<div class="stat"><span class="small muted">${t(k)}</span><b>${v}</b></div>`).join("");
   $("summary").classList.toggle("hidden", !s.summary);
   $("summary").textContent = s.summary || "";
   renderSheet();
@@ -148,20 +202,20 @@ function renderSheet() {
   const groups = {};
   current.sheet.requirements.forEach((r, i) => {
     if (onlyVerified && r.status !== "verified") return;
-    const hay = `${r.field} ${r.value} ${r.scope || ""} ${r.citation?.quote || ""}`.toLowerCase();
+    const hay = `${r.field} ${fieldLabel(r.field)} ${r.value} ${r.scope || ""} ${r.citation?.quote || ""}`.toLowerCase();
     if (q && !hay.includes(q)) return;
     (groups[FIELD_CATEGORY[r.field]] ||= []).push([r, i]);
   });
   $("sheet").innerHTML = Object.keys(CATEGORY_LABELS).filter((c) => groups[c]).map((c) => `
-    <div class="category"><h4>${CATEGORY_LABELS[c]}</h4>
-      <table><thead><tr><th>Field</th><th>Value</th><th>Applies to</th><th>Source</th><th>Status</th><th></th></tr></thead>
+    <div class="category"><h4>${t(CATEGORY_LABELS[c])}</h4>
+      <table><thead><tr><th>${t("Field")}</th><th>${t("Value")}</th><th>${t("Applies to")}</th><th>${t("Source")}</th><th>${t("Status")}</th><th></th></tr></thead>
       <tbody>${groups[c].map(([r, i]) => `
         <tr class="req" data-i="${i}">
-          <td>${esc(r.field.replaceAll("_", " "))}</td><td><b>${esc(r.value)}</b></td><td>${esc(r.scope || "")}</td>
+          <td>${esc(fieldLabel(r.field))}</td><td><b>${esc(r.value)}</b></td><td>${esc(r.scope || "")}</td>
           <td class="small">${esc(r.citation?.locator || "")}</td>
-          <td><span class="badge ${r.status}">${r.status}</span><span class="src">${r.source} · ${Math.round(r.confidence * 100)}%</span></td>
-          <td><button class="fb" data-v="correct" data-i="${i}" title="Correct">👍</button><button class="fb" data-v="incorrect" data-i="${i}" title="Wrong">👎</button></td>
-        </tr>`).join("")}</tbody></table></div>`).join("") || `<p class="muted">No requirement matches.</p>`;
+          <td><span class="badge ${r.status}">${t(r.status)}</span><span class="src">${t(r.source)} · ${pct(r.confidence)}</span></td>
+          <td><button class="fb" data-v="correct" data-i="${i}" title="${t("Right")}">👍</button><button class="fb" data-v="incorrect" data-i="${i}" title="${t("Wrong")}">👎</button></td>
+        </tr>`).join("")}</tbody></table></div>`).join("") || `<p class="muted">${t("No requirement matches.")}</p>`;
   document.querySelectorAll("tr.req").forEach((tr) => tr.addEventListener("click", (e) => {
     if (e.target.classList.contains("fb")) return;
     const r = current.sheet.requirements[tr.dataset.i];
@@ -176,7 +230,7 @@ async function sendFeedback(i, verdict, button) {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ field: r.field, value: r.value, verdict, chunk_id: r.citation?.chunk_id }),
   });
-  button.parentElement.innerHTML = `<span class="small muted">thanks</span>`;
+  button.parentElement.innerHTML = `<span class="small muted">${t("thanks")}</span>`;
 }
 
 async function showSource(citation, notes = []) {
@@ -185,7 +239,7 @@ async function showSource(citation, notes = []) {
   $("viewer").classList.remove("hidden");
   $("viewer-title").textContent = citation.locator || citation.chunk_id;
   $("viewer-quote").textContent = citation.quote;
-  $("viewer-notes").textContent = [`match ${Math.round(citation.match_score * 100)}%`, ...notes].join(" · ");
+  $("viewer-notes").textContent = [t("match {score}", { score: pct(citation.match_score) }), ...notes].join(" · ");
   if (current.paginated && citation.page) {
     $("viewer-img").classList.remove("hidden");
     $("viewer-text").classList.add("hidden");
@@ -200,11 +254,12 @@ async function showSource(citation, notes = []) {
 
 // ------------------------------------------------------------------ recap review
 let reviewed = null;
-const pct = (x) => `${Math.round(x * 100)}%`;
+// the general clauses' column is named in the app's language, an item's as its CCTP names it
+const colTitle = (col) => (col.kind == null ? t(col.title) : col.title);
 
 async function loadRecap() {
   const id = current.sheet.document_id;
-  const data = await api(`/documents/${id}/recap`);
+  const data = await api(inLang(`/documents/${id}/recap`));
   if (current?.sheet.document_id !== id) return;  // another document was opened meanwhile
   reviewed = data;
   renderRecap();
@@ -212,23 +267,25 @@ async function loadRecap() {
 
 function recapLine(v, c, r, i) {
   const page = v.page == null ? "" : ` <span class="muted small">p. ${v.page}</span>`;
-  const hint = v.review === "edited" ? `Draft: ${v.drafted}` : v.review === "added" ? "Added in the review" : v.quote;
+  const label = v.label ? ` <span class="muted">(${esc(v.label)})</span>` : "";
+  const hint = v.review === "edited" ? t("Draft: {drafted}", { drafted: v.drafted }) : v.review === "added" ? t("Added in the review") : v.quote;
   const acts = v.review === "removed"
-    ? `<button class="act" data-a="restore" title="Bring it back">↺</button>`
-    : `<button class="act" data-a="edit" title="Correct">✎</button><button class="act" data-a="remove" title="Remove">✕</button>`
-      + (v.review === "edited" ? `<button class="act" data-a="restore" title="Back to the draft">↺</button>` : "");
+    ? `<button class="act" data-a="restore" title="${t("Bring it back")}">↺</button>`
+    : `<button class="act" data-a="edit" title="${t("Correct")}">✎</button><button class="act" data-a="remove" title="${t("Remove")}">✕</button>`
+      + (v.review === "edited" ? `<button class="act" data-a="restore" title="${t("Back to the draft")}">↺</button>` : "");
   return `<div class="line ${v.review}" data-c="${c}" data-r="${r}" data-i="${i}" title="${esc(hint)}">
-    <span class="text">${v.inherited ? "↑ " : ""}${esc(v.value)}${page}</span><span class="acts">${acts}</span></div>`;
+    <span class="text">${v.inherited ? "↑ " : ""}${esc(v.value)}${label}${page}</span><span class="acts">${acts}</span></div>`;
 }
 
 function checkLine(v, c, r, i, items = 0) {
   const page = v.page == null ? "" : ` <span class="muted small">p. ${v.page}</span>`;
-  const them = `${items} item${items > 1 ? "s" : ""}`;
+  const label = v.label ? ` (${esc(v.label)})` : "";
+  const them = count(items, "{n} item", "{n} items");
   const on = items ? ` <span class="muted small">· ${them}</span>` : "";
-  const hint = `To check: ${v.check || "its rule is often wrong"}.`
-    + (items ? ` Taking it takes it on the ${them} that inherit it.` : "") + (v.quote ? ` ${v.quote}` : "");
+  const hint = t("To check: {why}.", { why: v.check || t("its rule is often wrong") })
+    + (items ? ` ${t("Taking it takes it on the {items} that inherit it.", { items: them })}` : "") + (v.quote ? ` ${v.quote}` : "");
   return `<div class="line check" data-c="${c}" data-r="${r}" data-i="${i}" title="${esc(hint)}">
-    <span class="text">? ${v.inherited ? "↑ " : ""}${esc(v.value)}${page}${on}</span><span class="acts"><button class="act" data-a="take" title="Take it into the recap">✓</button></span></div>`;
+    <span class="text">? ${v.inherited ? "↑ " : ""}${esc(v.value)}${label}${page}${on}</span><span class="acts"><button class="act" data-a="take" title="${t("Take it into the recap")}">✓</button></span></div>`;
 }
 
 // A general clause to check is offered once, in the general clauses, with the number of items
@@ -252,31 +309,39 @@ function checkLines(cols) {
 
 function renderRecap() {
   const { recap, counts, minutes, unmatched } = reviewed;
-  const time = minutes == null ? "" : ` · ${minutes < 1 ? "under a minute" : `${Math.round(minutes)} min`} from your first change to your last`;
-  const check = counts.to_check || counts.taken ? ` · ${counts.to_check} lines to check${counts.taken ? ` (${counts.taken} taken)` : ""}` : "";
-  $("recap-counts").innerHTML = `<b>${pct(counts.pasteable)}</b> of the ${counts.drafted} drafted lines kept as they are`
-    + ` · ${counts.edited} corrected · ${counts.removed} removed · ${counts.added} added${check}${time}`
-    + (unmatched ? ` · ${unmatched} earlier changes name lines the draft no longer shows` : "");
+  const spent = minutes == null ? "" : minutes < 1 ? t("under a minute") : t("{n} min", { n: Math.round(minutes) });
+  const time = spent ? ` · ${t("{time} from your first change to your last", { time: spent })}` : "";
+  const taken = counts.taken ? ` (${t("{n} taken", { n: counts.taken })})` : "";
+  const check = counts.to_check || counts.taken ? ` · ${t("{n} lines to check", { n: counts.to_check })}${taken}` : "";
+  $("recap-counts").innerHTML = t("{pct} of the {n} drafted lines kept as they are", { pct: `<b>${pct(counts.pasteable)}</b>`, n: counts.drafted })
+    + ` · ${t("{n} corrected", { n: counts.edited })} · ${t("{n} removed", { n: counts.removed })} · ${t("{n} added", { n: counts.added })}${check}${time}`
+    + (unmatched ? ` · ${t("{n} earlier changes name lines the draft no longer shows", { n: unmatched })}` : "");
+  $("recap-questions").innerHTML = questionList(reviewed.questions || []) + gapList(reviewed.gaps || []);
   const cols = recap.columns;
   const offered = checkLines(cols);
   let r = 0;
   const body = recap.template.sections.map((section) => `
-    <tr class="section"><th class="rowhead">${esc(section.title)}</th><td colspan="${cols.length}"></td></tr>
-    ${section.rows.map((row) => { const at = r++; return `<tr><th class="rowhead">${esc(row.label)}</th>${cols.map((col, c) => `
-      <td>${col.cells[at].map((v, i) => recapLine(v, c, at, i)).join("")}${offered(col, c, at)}<button class="add" data-c="${c}" data-r="${at}" title="Add a line">+</button></td>`).join("")}</tr>`; }).join("")}`).join("");
+    <tr class="section"><th class="rowhead">${esc(t(section.title))}</th><td colspan="${cols.length}"></td></tr>
+    ${section.rows.map((row) => { const at = r++; return `<tr><th class="rowhead">${esc(t(row.label))}</th>${cols.map((col, c) => `
+      <td>${col.cells[at].map((v, i) => recapLine(v, c, at, i)).join("")}${offered(col, c, at)}<button class="add" data-c="${c}" data-r="${at}" title="${t("Add a line")}">+</button></td>`).join("")}</tr>`; }).join("")}`).join("");
   $("recap").innerHTML = `<table class="recap"><thead><tr><th class="rowhead"></th>${cols.map((col, c) => `
-    <th>${esc(col.title)}${col.codes.length ? `<div class="small muted">${esc(col.codes.join(", "))}</div>` : ""}${sizeLines(col, c)}</th>`).join("")}</tr></thead>
+    <th>${esc(colTitle(col))}${col.codes.length ? `<div class="small muted">${esc(col.codes.join(", "))}</div>` : ""}${apartLine(col, c)}${sizeLines(col, c)}</th>`).join("")}</tr></thead>
     <tbody>${body}</tbody></table>`;
   document.querySelectorAll("#recap .line .text").forEach((t) => t.addEventListener("click", () => {
     const { c, r: row, i } = t.parentElement.dataset;
     const v = (t.parentElement.classList.contains("check") ? cols[c].to_check : cols[c].cells)[row][i];
-    const locator = `${cols[c].title} · ${recapRows()[row].label}`;
+    const locator = `${colTitle(cols[c])} · ${t(recapRows()[row].label)}`;
     if (v.chunk_id) showSource({ chunk_id: v.chunk_id, page: v.page, quote: v.quote, locator, match_score: 1 });
   }));
   document.querySelectorAll("#recap .size").forEach((t) => t.addEventListener("click", () => {
     const col = cols[t.dataset.c];
     const s = col.sizes[t.dataset.i];
-    if (s.chunk_id) showSource({ chunk_id: s.chunk_id, page: s.page, quote: s.quote, locator: `${col.title} · size`, match_score: 1 });
+    if (s.chunk_id) showSource({ chunk_id: s.chunk_id, page: s.page, quote: s.quote, locator: `${colTitle(col)} · ${t("size")}`, match_score: 1 });
+  }));
+  document.querySelectorAll("#recap .apart").forEach((t) => t.addEventListener("click", () => {
+    const col = cols[t.dataset.c];
+    const p = col.priced_apart;
+    if (p.chunk_id) showSource({ chunk_id: p.chunk_id, page: p.page, quote: p.quote, locator: `${colTitle(col)} · ${t("priced apart")}`, match_score: 1 });
   }));
   document.querySelectorAll("#recap .act").forEach((b) => b.addEventListener("click", () => lineAction(b)));
   document.querySelectorAll("#recap .add").forEach((b) => b.addEventListener("click", () => addLine(b)));
@@ -284,13 +349,46 @@ function renderRecap() {
 
 function recapRows() { return reviewed.recap.template.sections.flatMap((s) => s.rows); }
 
+// the classes or colours an item still shows two of, each a question to ask before pricing
+function questionList(asked) {
+  if (!asked.length) return "";
+  const items = (q) => count(q.items.length, "{n} item: {items}", "{n} items: {items}", { items: q.items.join(semicolon()) });
+  // the sentence that gives each value: two values may describe two parts of one item
+  const sources = (q) => q.values.map((v) => `<div class="small muted">${esc(v.value)}${v.page != null ? `, p. ${v.page}` : ""}${colon()}"${esc(v.quote)}"</div>`).join("");
+  return `<details class="questions" open><summary><b>${count(asked.length, "{n} question to ask", "{n} questions to ask")}</b>
+    <span class="muted">· ${t("an item is given two classes or colours where it takes one")}</span></summary><ul>${asked.map((q) => `
+    <li>${esc(q.row)}${colon()}${esc(q.text)} <span class="muted">· ${esc(items(q))}</span>${sources(q)}</li>`).join("")}</ul></details>`;
+}
+
+// the cells an item needs that nothing read fills, with what the other items of its
+// chapter say: read the item's article again, then ask
+function gapList(found) {
+  if (!found.length) return "";
+  const items = (g) => count(g.items.length, "{n} item: {items}", "{n} items: {items}", { items: g.items.join(semicolon()) });
+  const sources = (g) => g.said.map((v, i) => `<div class="small muted">${esc(g.said_by[i])}${colon()}${esc(v.value)}${v.page != null ? `, p. ${v.page}` : ""}${colon()}"${esc(v.quote)}"</div>`).join("");
+  return `<details class="questions"><summary><b>${count(found.length, "{n} question on empty cells", "{n} questions on empty cells")}</b>
+    <span class="muted">· ${t("an item needs its frame material, glazing, Uw or colour: read its article, then ask")}</span></summary><ul>${found.map((g) => `
+    <li>${esc(g.row)}${colon()}${esc(g.text)} <span class="muted">· ${esc(items(g))}</span>${sources(g)}</li>`).join("")}</ul></details>`;
+}
+
 // the sizes the CCTP gives an item, in mm, each checked against the item's DPGF lines
+// an item its text prices as a variant, an option or for the record: not in the base price
+function apartLine(col, c) {
+  const p = col.priced_apart;
+  if (!p) return "";
+  return `<div class="small apart" data-c="${c}" title="${t("Its text prices it apart from the base offer: check before adding it to the base price. Click for the source")}">`
+    + `<span class="badge unverified">${t("priced apart")}</span> <span class="muted">${esc(p.quote)}</span></div>`;
+}
+
 function sizeLines(col, c) {
   if (!col.sizes || !col.sizes.length) return "";
   const check = (s) => s.dpgf === false
-    ? ` <span class="badge invalid" title="The item's DPGF lines give other sizes">≠ DPGF</span>`
-    : s.dpgf ? ` <span class="muted" title="A DPGF line of the item gives the same size">= DPGF</span>` : "";
-  return `<div class="small">${col.sizes.map((s, i) => `<span class="size" data-c="${c}" data-i="${i}" title="Click for the source">${esc(s.size)} mm</span>${s.note ? ` <span class="muted">${esc(s.note)}</span>` : ""}${check(s)}`).join("<br>")}</div>`;
+    ? ` <span class="badge invalid" title="${t("The item's DPGF lines give other sizes")}">≠ DPGF</span>`
+    : s.dpgf ? ` <span class="muted" title="${t("A DPGF line of the item gives the same size")}">= DPGF</span>` : "";
+  const source = (s) => t(s.from_dpgf ? "Given by the item's DPGF line: the CCTP gives it no size" : "Click for the source");
+  const dpgf = (s) => s.from_dpgf ? ` <span class="muted">DPGF ${esc(s.from_dpgf)}</span>` : "";
+  const written = (s) => ` <span class="muted" title="${t("As the CCTP writes it: its parts are added up, check what they are")}">${t("written {written}", { written: esc(s.written) })}</span>`;
+  return `<div class="small">${col.sizes.map((s, i) => `<span class="size" data-c="${c}" data-i="${i}" title="${source(s)}">${esc(s.size)} mm</span>${s.written ? written(s) : ""}${s.note ? ` <span class="muted">${esc(t(s.note))}</span>` : ""}${dpgf(s)}${check(s)}`).join("<br>")}</div>`;
 }
 
 async function review(change) {
@@ -328,8 +426,8 @@ function addLine(button) {
   const fields = recapRows()[r].fields;
   const form = document.createElement("div");
   form.className = "adder";
-  form.innerHTML = (fields.length > 1 ? `<select>${fields.map((f) => `<option value="${f}">${esc(f.replaceAll("_", " "))}</option>`).join("")}</select>` : "")
-    + `<input placeholder="New line, Enter to add">`;
+  form.innerHTML = (fields.length > 1 ? `<select>${fields.map((f) => `<option value="${f}">${esc(fieldLabel(f))}</option>`).join("")}</select>` : "")
+    + `<input placeholder="${t("New line, Enter to add")}">`;
   button.replaceWith(form);
   const input = form.querySelector("input");
   input.focus();
@@ -345,13 +443,13 @@ function addLine(button) {
 $("ask-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const question = $("question").value;
-  $("answer").innerHTML = `<p class="muted">Thinking…</p>`;
+  $("answer").innerHTML = `<p class="muted">${t("Thinking…")}</p>`;
   try {
     if ($("use-agent").checked) {
       const res = await api("/agent", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question, document_id: current.sheet.document_id }) });
       $("answer").innerHTML = `<div class="answer">${esc(res.answer)}</div>
-        <details class="small"><summary>${res.steps.length} steps</summary>${res.steps.map((s) => `<div>· ${esc(s.action)} ${esc(JSON.stringify(s.arguments))}</div>`).join("")}</details>`;
+        <details class="small"><summary>${t("{n} steps", { n: res.steps.length })}</summary>${res.steps.map((s) => `<div>· ${esc(s.action)} ${esc(JSON.stringify(s.arguments))}</div>`).join("")}</details>`;
       return;
     }
     const res = await api(`/documents/${current.sheet.document_id}/ask`, { method: "POST",
@@ -362,26 +460,33 @@ $("ask-form").addEventListener("submit", async (e) => {
   } catch (err) { $("answer").innerHTML = `<p class="badge invalid">${esc(err.message)}</p>`; }
 });
 
+let checked = null;  // the product last checked, checked again when the language changes
+async function checkProduct(product) {
+  checked = product;
+  const checks = await api(inLang(`/documents/${current.sheet.document_id}/check-product`), { method: "POST",
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify(product) });
+  const heads = ["Field", "Required", "Applies to", "Offered", "Verdict", "Why"].map((h) => `<th>${t(h)}</th>`).join("");
+  $("product-result").innerHTML = checks.length ? `<table><thead><tr>${heads}</tr></thead><tbody>
+    ${checks.map((c) => `<tr><td>${esc(fieldLabel(c.field))}</td><td>${esc(c.required)}</td><td>${esc(c.scope || "")}</td><td>${esc(c.offered || "")}</td>
+      <td><span class="badge ${c.verdict}">${t(c.verdict)}</span></td><td class="small">${esc(c.reason)}</td></tr>`).join("")}</tbody></table>`
+    : `<p class="muted">${t("Nothing to compare: fill in some performances.")}</p>`;
+}
+
 $("product-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const data = Object.fromEntries(new FormData(e.target));
   const product = { name: data.name, colors: data.colors ? data.colors.split(",").map((c) => c.trim()) : [] };
   for (const k of ["frame_material", "aev", "security_class"]) if (data[k]) product[k] = data[k];
   for (const k of ["uw", "ug", "sw", "tlw", "acoustic_db"]) if (data[k]) product[k] = Number(data[k]);
-  const checks = await api(`/documents/${current.sheet.document_id}/check-product`, { method: "POST",
-    headers: { "Content-Type": "application/json" }, body: JSON.stringify(product) });
-  $("product-result").innerHTML = checks.length ? `<table><thead><tr><th>Field</th><th>Required</th><th>Applies to</th><th>Offered</th><th>Verdict</th><th>Why</th></tr></thead><tbody>
-    ${checks.map((c) => `<tr><td>${esc(c.field)}</td><td>${esc(c.required)}</td><td>${esc(c.scope || "")}</td><td>${esc(c.offered || "")}</td>
-      <td><span class="badge ${c.verdict}">${c.verdict}</span></td><td class="small">${esc(c.reason)}</td></tr>`).join("")}</tbody></table>`
-    : `<p class="muted">Nothing to compare: fill in some performances.</p>`;
+  await checkProduct(product);
 });
 
 async function loadQuestions() {
   const qs = await api(`/documents/${current.sheet.document_id}/clarifications`);
   $("questions").innerHTML = qs.length
-    ? `<p class="muted small">Draft questions for the project owner, in French, ready to paste into a request for clarification.</p>` +
-      qs.map((q) => `<div class="question"><span class="badge ${q.reason === "missing" ? "unverified" : "invalid"}">${q.reason}</span> ${esc(q.question)}</div>`).join("")
-    : `<p class="muted">No missing or conflicting requirement detected.</p>`;
+    ? `<p class="muted small">${t("Draft questions for the project owner, in French, ready to paste into a request for clarification.")}</p>` +
+      qs.map((q) => `<div class="question"><span class="badge ${q.reason === "missing" ? "unverified" : "invalid"}">${t(q.reason)}</span> ${esc(q.question)}</div>`).join("")
+    : `<p class="muted">${t("No missing or conflicting requirement detected.")}</p>`;
 }
 
 // ------------------------------------------------------------------ graph (small force layout)
@@ -444,13 +549,13 @@ function drawGraph({ nodes, links }) {
   canvas.onmouseup = () => { dragging = null; ticks = 300; };
   function showNode(n) {
     const rel = edges.filter(([a, b]) => a === n || b === n).map(([a, b, t]) => `${t} → ${esc((a === n ? b : a).label)}`);
-    $("graph-detail").innerHTML = `<b>${esc(n.type)}</b>: ${esc(n.label)}<br>${rel.slice(0, 12).join("<br>")}`;
+    $("graph-detail").innerHTML = `<b>${esc(t(n.type))}</b>${colon()}${esc(n.label)}<br>${rel.slice(0, 12).join("<br>")}`;
   }
   const legend = Object.assign(document.createElement("span"), { className: "muted" });
   for (const [kind, colour] of Object.entries(colors)) {
     const dot = Object.assign(document.createElement("span"), { textContent: "●" });
     dot.style.color = colour; // the page's security policy refuses style attributes
-    legend.append(dot, ` ${kind}  `);
+    legend.append(dot, ` ${t(kind)}  `);
   }
   $("graph-detail").replaceChildren(legend);
 }
@@ -478,15 +583,8 @@ async function start() {
   } catch (e) {
     if (e.status === 401) return askKey();
   }
-  api("/info").then((i) => {
-    $("engine").textContent = `model: ${i.llm} · embeddings: ${i.embeddings} · v${i.version}`;
-    const where = (i.sends_text_to || []).join(", ");
-    if (!where) return;
-    $("sent").textContent = `Tender text is sent to ${where}`;
-    $("sent").title = "The model or the embeddings run outside this computer's network: each analysis and each question sends tender text there.";
-    $("drop-sent").textContent = `Its text will be sent to ${where}`;
-    ["sent", "drop-sent"].forEach((id) => $(id).classList.remove("hidden"));
-  }).catch(() => {});
+  info = await api("/info").catch(() => null);
+  showInfo();
   refreshDocs().catch(() => {});
 }
 
@@ -500,8 +598,28 @@ $("key-form").addEventListener("submit", (e) => {
   $("key-form").classList.add("hidden");
   start();
 });
+
+$("lang").addEventListener("click", async () => {
+  await setLanguage(lang === "fr" ? "en" : "fr");
+  showInfo();
+  refreshDocs().catch(() => {});
+  if (!current) return;
+  await openDoc(current.sheet.document_id);
+  if (checked) checkProduct(checked).catch(() => {});
+});
+
 setInterval(() => openSession().catch(() => {}), 3600 * 1000);  // the cookie lasts 12 h
-start();
+(async () => {
+  // the language last chosen here, else French until the server says its own
+  const chosen = localStorage.getItem("zelles_lang");
+  await setLanguage(chosen || "fr");
+  await start();
+  if (!chosen && info?.lang && info.lang !== lang) {
+    await setLanguage(info.lang);
+    showInfo();
+    refreshDocs().catch(() => {});
+  }
+})();
 
 $("dpgf-file").addEventListener("change", async (e) => {
   await recapWithDpgf(e.target.files[0]);

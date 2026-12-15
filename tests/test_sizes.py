@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from zelles.domain.sizes import base_size, size_matches, sizes_in
+from zelles.domain.sizes import added_up, base_size, size_matches, sizes_in
 
 
 @pytest.mark.parametrize(
@@ -65,6 +65,15 @@ def test_a_size_says_whether_its_words_state_a_unit() -> None:
         ("3000 x 1800", True),
         ("1200 x 400", False),
         ("930 x 2040", True),
+    ]
+
+
+def test_a_size_whose_sides_add_parts_up_keeps_its_words() -> None:
+    # a bay and its transom, or a sloped bay's two heights: the estimator reads which
+    found = list(size_matches("Châssis d'angle 102 / 170+130, porte 93 x 204"))
+    assert [(f.size, added_up(f.match)) for f in found] == [
+        ("1020 x 3000", "102 / 170+130"),
+        ("930 x 2040", None),
     ]
 
 
