@@ -120,6 +120,8 @@ def train(args: argparse.Namespace) -> None:
         return {"f1": 2 * p * r / (p + r) if p + r else 0.0, "precision": p, "recall": r}
 
     out = Path(args.out)
+    train_set = encode(tokenizer, fit)
+    steps = -(-len(train_set) // args.batch) * args.epochs
     trainer = Trainer(
         model=model,
         args=TrainingArguments(
@@ -129,17 +131,17 @@ def train(args: argparse.Namespace) -> None:
             per_device_train_batch_size=args.batch,
             per_device_eval_batch_size=args.batch,
             weight_decay=0.01,
-            warmup_ratio=0.1,
+            warmup_steps=max(1, steps // 10),  # a tenth of the run
             eval_strategy="epoch",
             save_strategy="epoch",
             save_total_limit=1,
             load_best_model_at_end=True,
             metric_for_best_model="f1",
             fp16=torch.cuda.is_available(),
-            report_to=[],
+            report_to="none",
             seed=args.seed,
         ),
-        train_dataset=encode(tokenizer, fit),
+        train_dataset=train_set,
         eval_dataset=encode(tokenizer, held),
         data_collator=DataCollatorForTokenClassification(tokenizer),
         compute_metrics=metrics,
