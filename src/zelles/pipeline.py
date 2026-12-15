@@ -12,6 +12,8 @@ import logging
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from functools import cache
+from pathlib import Path
 from typing import Any
 
 from zelles.config import Settings
@@ -35,6 +37,7 @@ from zelles.extraction.merge import merge_requirements
 from zelles.extraction.prompts import SUMMARY_SYSTEM
 from zelles.extraction.rules import extract_with_rules
 from zelles.extraction.scope import Focus, focus_on_joinery
+from zelles.extraction.tagger import Tagger, tag_fields
 from zelles.extraction.verify import verify_requirement
 from zelles.graph.knowledge import KnowledgeGraph, build_graph
 from zelles.ingest.chunking import chunk_document
@@ -288,7 +291,21 @@ def _rules_on_lot(
     """The joinery lot the extraction reads, and what the rules find in it."""
     focus = focus_on_joinery(chunks) if settings.joinery_focus else None
     lot = focus.chunks if focus else chunks
-    return focus, lot, extract_with_rules(lot) if settings.rules_enabled else []
+    found = extract_with_rules(lot) if settings.rules_enabled else []
+    if settings.tagger_dir is not None:
+        tagger = _tagger(settings.tagger_dir, settings.tagger_fields)
+        tagged = tagger.read(lot)
+        kept = combine_with_rules(
+            found, tagged, tagger.fields, keep_rules=settings.tagger_keeps_rules
+        )
+        found = kept + tagged
+    return focus, lot, found
+
+
+@cache
+def _tagger(model_dir: Path, fields: str | None) -> Tagger:
+    """The tagger, loaded once per process."""
+    return Tagger(model_dir, tag_fields(fields))
 
 
 async def _read_with_model(

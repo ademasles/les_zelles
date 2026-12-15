@@ -105,6 +105,20 @@ class Settings(BaseSettings):
         description="Keep the rules' values for the reader's fields that no span restates. "
         "Off: the reader alone answers for its fields.",
     )
+    tagger_dir: Path | None = Field(
+        default=None,
+        description="A token tagger fine-tuned on the train keys (a transformers model "
+        "folder). Set, it reads the descriptive fields locally, with no model server.",
+    )
+    tagger_fields: str | None = Field(
+        default=None,
+        description="Comma-separated fields the tagger answers for; all its fields when unset.",
+    )
+    tagger_keeps_rules: bool = Field(
+        default=True,
+        description="Keep the rules' values for the tagger's fields that no span restates. "
+        "Off: the tagger alone answers for its fields.",
+    )
 
     # ---------------------------------------------------------------- retrieval
     embedding_model: str = Field(

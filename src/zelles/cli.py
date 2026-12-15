@@ -1072,5 +1072,71 @@ def corpus_examples(
     console.print(f"fields shown: {', '.join(fields) or 'none'}")
 
 
+@corpus.command("tagdata")
+def corpus_tagdata(
+    train_dir: Annotated[Path, typer.Argument(exists=True, file_okay=False)],
+    out: Annotated[
+        Path,
+        typer.Option("--out", "-o", help="Training data to write (JSONL), outside any repository"),
+    ] = Path("tagdata.jsonl"),
+    fields: Annotated[
+        str | None, typer.Option(help="Comma-separated fields to mark; all tagged fields if unset")
+    ] = None,
+) -> None:
+    """Write the tagger's training data: each chunk of the joinery lot, with the places
+    that state a key value of a tagged field.
+
+    Only train tenders may give data: a validation or test tender would train the model
+    on the key that scores it. The file holds tender text: keep it out of any repository.
+    """
+    from zelles.corpus.split import SEAL_FILE  # noqa: PLC0415
+    from zelles.domain.spec import SpecField  # noqa: PLC0415
+    from zelles.evaluation.harness import SOURCE_NAMES, Expected  # noqa: PLC0415
+    from zelles.extraction.scope import focus_on_joinery  # noqa: PLC0415
+    from zelles.extraction.tagger import label_chunks, tag_fields  # noqa: PLC0415
+    from zelles.ingest.chunking import chunk_document  # noqa: PLC0415
+    from zelles.ingest.parsers import parse_document  # noqa: PLC0415
+
+    if {"validation", "test"} & set(train_dir.resolve().parts) or (train_dir / SEAL_FILE).exists():
+        raise typer.BadParameter(
+            "training data comes from train tenders only", param_hint="TRAIN_DIR"
+        )
+    chosen = tag_fields(fields)
+    settings = _settings(None, None)
+    cases = found = lost = lines = 0
+    with out.open("w", encoding="utf-8") as sink:
+        for case_dir in sorted(p for p in train_dir.iterdir() if p.is_dir()):
+            source = next((case_dir / n for n in SOURCE_NAMES if (case_dir / n).exists()), None)
+            key_file = case_dir / "expected.json"
+            if source is None or not key_file.exists():
+                continue
+            cases += 1
+            key: dict[SpecField, list[str]] = {}
+            for entry in json.loads(key_file.read_text(encoding="utf-8"))["requirements"]:
+                expected = Expected.model_validate(entry)
+                if expected.value:
+                    key.setdefault(expected.field, []).append(expected.value)
+            document, _ = parse_document(
+                source.read_bytes(),
+                source.name,
+                parser=settings.parser,
+                ocr=settings.ocr_enabled,
+                ocr_language=settings.ocr_language,
+            )
+            chunks = chunk_document(document, max_chars=settings.chunk_max_chars)
+            if settings.joinery_focus:
+                chunks = focus_on_joinery(chunks).chunks
+            labelled, hit, miss = label_chunks(chunks, key, chosen)
+            found, lost = found + hit, lost + miss
+            for item in labelled:
+                row = {"case": case_dir.name, "text": item.text, "spans": item.spans}
+                sink.write(json.dumps(row, ensure_ascii=False) + "\n")
+                lines += 1
+    console.print(
+        f"{cases} tenders, {lines} chunks → {out}; key values marked {found}, "
+        f"stated nowhere word for word {lost}"
+    )
+
+
 if __name__ == "__main__":  # pragma: no cover
     app()

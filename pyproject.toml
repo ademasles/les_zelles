@@ -110,7 +110,7 @@ packages = ["zelles"]
 exclude = ["src/zelles/storage/migrations/"]
 
 [[tool.mypy.overrides]]
-module = ["pypdfium2.*", "docx.*", "pytesseract.*", "docling.*", "openpyxl.*", "sse_starlette.*", "mcp.*", "anthropic.*"]
+module = ["pypdfium2.*", "docx.*", "pytesseract.*", "docling.*", "openpyxl.*", "sse_starlette.*", "mcp.*", "anthropic.*", "torch.*", "transformers.*"]
 ignore_missing_imports = true
 
 # --------------------------------------------------------------------------- pytest
