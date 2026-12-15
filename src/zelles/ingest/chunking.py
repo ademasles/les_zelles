@@ -3,16 +3,44 @@
 Chunks follow the CCTP structure: a new chunk starts at every heading, carries
 the full section path (lot, article, sub-article) and is only split further
 when an article is longer than ``max_chars``. Tables are never split.
+
+A heading with no text of its own lives on in the section path of the chunks
+below it. One that the next heading closes ("3.2 Sans objet" before "3.3", a
+numbered line of a list read as a title) has no chunk below it, so it becomes a
+chunk of its own: no text is lost. Lot titles and contents lines are left out.
 """
 
 from __future__ import annotations
 
+import re
+from collections import Counter
+
 from zelles.domain.documents import Block, BlockKind, Chunk, ParsedDocument
 from zelles.ingest.outline import detect_heading
+
+_PAGE_NUMBER = re.compile(r"\s+\d{1,3}$")
+
+
+def _key(text: str) -> str:
+    return " ".join(text.lower().split()).rstrip(" .:")
+
+
+def _contents_lines(blocks: list[Block]) -> set[str]:
+    """Headings that repeat another heading, as a contents line or a running header does.
+
+    "4.5.3 Menuiseries neuves 22" repeats "4.5.3 Menuiseries neuves" with its page.
+    """
+    titles = Counter(_key(b.text) for b in blocks if b.kind == BlockKind.HEADING)
+    return {
+        key
+        for key in titles
+        if titles[key] > 1 or (_PAGE_NUMBER.search(key) and _PAGE_NUMBER.sub("", key) in titles)
+    }
 
 
 def chunk_document(doc: ParsedDocument, *, max_chars: int = 2400) -> list[Chunk]:
     chunks: list[Chunk] = []
+    repeated = _contents_lines(doc.blocks)
     stack: list[tuple[int, str]] = []  # (level, label) of open headings
     lot: str | None = None
     current: list[tuple[int, Block]] = []
@@ -26,12 +54,18 @@ def chunk_document(doc: ParsedDocument, *, max_chars: int = 2400) -> list[Chunk]
                 return label
         return None
 
-    def emit() -> None:
+    def closed(level: int) -> bool:
+        """Whether a heading at ``level`` closes the open heading before any text of it."""
+        if not stack or stack[-1][0] == 0 or stack[-1][0] < level:
+            return False  # nothing open, a lot title, or a parent of the new heading
+        return _key(stack[-1][1]) not in repeated
+
+    def emit(*, keep_title: bool = False) -> None:
         nonlocal current
         if not current:
             return
         body = [(i, b) for i, b in current if b.kind != BlockKind.HEADING]
-        if not body:
+        if not body and not keep_title:
             current = []
             return
         pages = [b.page for _, b in current if b.page is not None]
@@ -60,12 +94,11 @@ def chunk_document(doc: ParsedDocument, *, max_chars: int = 2400) -> list[Chunk]
 
     for index, block in enumerate(doc.blocks):
         if block.kind == BlockKind.HEADING:
-            emit()
             heading = detect_heading(block.text, style_level=block.heading_level)
             # levels are doubled so an unnumbered heading can sit between two numbered ones
             level = 2 * (block.heading_level if block.heading_level is not None else 1)
             if heading is not None and heading.is_lot:
-                lot, level, stack = heading.label, 0, []
+                level = 0
             elif heading is not None and heading.number is None:
                 # "STORES" after "4.3 Protections solaires" belongs to that article and
                 # closes with it: the next "4.4" does not nest under it.
@@ -74,6 +107,9 @@ def chunk_document(doc: ParsedDocument, *, max_chars: int = 2400) -> list[Chunk]
                 )
                 if article_level is not None:
                     level = article_level + 1
+            emit(keep_title=closed(level))
+            if heading is not None and heading.is_lot:
+                lot, stack = heading.label, []
             while stack and stack[-1][0] >= level:
                 stack.pop()
             stack.append((level, block.text))
@@ -84,5 +120,5 @@ def chunk_document(doc: ParsedDocument, *, max_chars: int = 2400) -> list[Chunk]
         if current and size + len(block.text) > max_chars:
             emit()  # continuation chunks keep the section path, not the heading text
         current.append((index, block))
-    emit()
+    emit(keep_title=closed(0))
     return chunks
