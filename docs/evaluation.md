@@ -55,12 +55,15 @@ Each report carries a **run manifest**: scorer version, code commit (marked `+di
 
 **Public corpus.** The current measure. Joinery tenders found on BOAMP (`zelles corpus find`) are split by buyer into train, validation and a sealed test set; keys follow the [annotation guide](annotation.md). Validation and test keys are written from the CCTP alone, so they do not lean towards what the rules already find. The documents and keys stay on the annotator's machine.
 
-| Set (scorer v5, rules only, December 2026) | Strict F1 | Lenient F1 |
+| Set (scorer v6, rules only, 15 December 2026) | Strict F1 | Lenient F1 |
 |---|---|---|
-| Validation, blind (15) | **0.447** | 0.550 |
-| Train (12 keyed) | 0.717 | 0.756 |
+| Sealed test, blind, scored once | **0.542** (95 % CI 0.490 to 0.586; P 0.539, R 0.545) | 0.655 |
+| Validation, blind | 0.511 (95 % CI 0.479 to 0.545; P 0.480, R 0.545) | 0.608 |
+| Train, 39 keyed, by batch | 0.576 to 0.749 | 0.673 to 0.779 |
 
-Numeric fields are rarely wrong; most errors are in free-text fields (hardware, shutters, installation), where the gap between strict and lenient shows values found but cut badly. Validation is scored blind: its misses are not read while tuning. The test set has not been run yet.
+Numeric fields are rarely wrong; most errors are in free-text fields (hardware, shutters, installation, opening types), where the gap between strict and lenient shows values found but cut badly. Validation is scored blind: its misses are not read while tuning.
+
+**The sealed test set.** Its keys were written after the rules were frozen, one fresh annotator per tender reading only its CCTP, the annotation guide and the rulings; nobody tuning the rules saw them. A second annotator keyed three of its tenders blind: the two keys agree at 0.879 strict (validation: about 0.86), so the keys are as sound as validation's and about 0.88 is the ceiling. It was then scored once, on the shipped rules and on one precision fix in the same look (0.540 and 0.542 strict), and the run is logged in its `SEALED` file. Standards are a quarter of its keys and the rules read them well (289 right of 316 read); without them strict F1 is 0.445, close to validation's 0.452. The weakest fields on these unseen tenders are installation (29 right of 117 read), opening types (29 of 101) and hardware (111 of 282); shutters miss more than they misread (132 read for 167 expected). The set is now spent: the next milestone needs a fresh one.
 
 Before the December work on the parts an estimator prices apart (hardware, shutters and blinds, air inlets, opening types, laminated glass), the rules scored 0.434 strict and 0.544 lenient on validation, 0.658 and 0.720 on train. Validation recall rose from 0.470 to 0.507 for a precision of 0.399 instead of 0.404: strict F1 +0.012, 95 % interval +0.003 to +0.021, somewhat optimistic since the changes kept were chosen on these tenders.
 

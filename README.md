@@ -17,18 +17,24 @@ les_zelles does that read and **shows its work**: every value comes with the exa
 
 ## Results on real tenders
 
-Measured on **public joinery tenders** found on BOAMP and split by buyer into training (13 tenders, 12 with a key), validation (15) and a sealed test set. Keys for the validation and test tenders are written from the CCTP alone, never from the system's own draft, and validation misses are not read while tuning. Scores are strict: the expected value must be in the extracted value, not just in its quote.
+Measured on **public joinery tenders** found on BOAMP and split by buyer into training (39 keyed tenders), validation and a sealed test set. Keys for the validation and test tenders are written from the CCTP alone by annotators who never see the system's output, and validation misses are not read while tuning. Scores are strict: the expected value must be in the extracted value, not just in its quote.
 
-| Configuration (scorer v5) | Validation, blind (15) | Train (12 keyed) | Cost per CCTP |
-|---|---|---|---|
-| Rules only (default) | **0.447** strict · 0.550 lenient | 0.717 strict · 0.756 lenient | $0, about 3 s |
+| Rules only, scorer v6, December 2026 | Strict F1 | Lenient F1 |
+|---|---|---|
+| **Sealed test set**, blind, scored once | **0.542** (95 % CI 0.49 to 0.59) | 0.655 |
+| Validation, blind | 0.511 (95 % CI 0.48 to 0.55) | 0.608 |
+| Train, 39 keyed (the rules are tuned here) | 0.58 to 0.75 by batch | 0.67 to 0.78 |
+| Two annotators keying the same tender | about 0.86 to 0.88 | |
+
+Cost per CCTP: $0, a few seconds on a laptop.
 
 What the numbers say:
 
 - Numeric fields (Uw, Ug, Sw, AEV classes) are rarely wrong. Most errors are in free-text fields such as hardware, shutters and installation, where the value has to be cut out of a sentence.
+- The sealed test score sits within the validation interval, so validation was not flattering the rules. Without the standards, which the rules read well and which weigh a quarter of the test keys, strict F1 is 0.445 on test.
 - These scores are lower than the earlier ones on nine private tenders (held-out 0.769 under scorer v2) because the new keys are unbiased: they were not drafted from the rules' output, and they cover more free text. History in [docs/evaluation.md](docs/evaluation.md).
 - A small local model adds little over the rules, so it is opt-in. Model choice is a measured decision, not a hope.
-- The tender documents and their keys stay on the annotator's machine, outside this repository. A public synthetic case runs in CI as a quality gate. The sealed test set is run once per milestone.
+- The tender documents and their keys stay on the annotator's machine, outside this repository. A public synthetic case runs in CI as a quality gate. The sealed test set is scored once per milestone; its first run was on 15 December 2026.
 
 ## How it works
 
