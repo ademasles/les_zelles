@@ -77,11 +77,34 @@ _LOT_LABEL = re.compile(r"^\s*lot\b", re.IGNORECASE)
 _GENERIC_HEADING = re.compile(
     r"^\s*(?:[\d.]+\s*)?(?:g[ée]n[ée]ralit[ée]s|objet|description|travaux|sp[ée]cifications?|"
     r"prescriptions?|performances?|caract[ée]ristiques?|mat[ée]riaux|fabrication|mise\s+en\s+(?:œ|oe)uvre|"
-    r"documents?|normes?|r[ée]glementation|r[ée]f[ée]rences?|essais|contr[ôo]les?|garanties?|"
+    r"documents?|normes?|r[ée]glementation|r[ée]f[ée]rences?|essais|"
+    r"contr[ôo]les?(?!\s+d['’]\s*acc[èe]s)|garanties?|"
     r"nettoyage|r[ée]ception|pr[ée]sentation|composition|qualit[ée]|conditions?|"
     r"miroiterie|vitrages?|quincaillerie|ferrages?|finitions?|teintes?|coloris|accessoires)\b",
     re.IGNORECASE,
 )
+
+
+# The column heads of a price list written as one line: "N° DESIGNATION U. Q. P.U. TOTAL".
+_PRICE_COLUMN = re.compile(
+    r"n\s?°|num[ée]ros?|d[ée]signations?|ouvrages?|libell[ée]s?|unit[ée]s?|qt[ée]s?\.?|"
+    r"quantit[ée]s?|p\.?[ut]\.?|prix|unitaires?|montants?|totaux|totals?|h\.?t\.?|t\.?t\.?c\.?|"
+    r"€|euros?|art(?:icles?)?\.?|r[ée]f\.?|rep[èe]res?|"
+    r"[a-z]\.?",  # a letter of an abbreviation spaced out: "H. T."
+    re.IGNORECASE,
+)
+_UNIT_PRICE = re.compile(r"\bp\.?\s?u\b\.?|\bprix\s+unitaires?\b", re.IGNORECASE)
+_QUANTITY_COLUMN = re.compile(r"\bq(?:t[ée]s?|uantit[ée]s?)?\b\.?", re.IGNORECASE)
+
+
+def is_price_head(line: str) -> bool:
+    """Whether a line is the column heads of a price list, not a sentence about prices."""
+    words = [w for w in re.split(r"[\s|]+", line.strip()) if w]
+    if not 3 <= len(words) <= 12:
+        return False
+    if not (_UNIT_PRICE.search(line) and _QUANTITY_COLUMN.search(line)):
+        return False
+    return sum(bool(_PRICE_COLUMN.fullmatch(w)) for w in words) >= 0.7 * len(words)
 
 
 class Chunk(BaseModel):

@@ -25,7 +25,10 @@ def test_clean_text_keeps_decimals_and_refs() -> None:
     [
         ("LOT 05 - MENUISERIES EXTÉRIEURES", 0, True),
         ("Lot n°5 : Menuiseries", 0, True),
+        ("Lot 3 - Menuiseries extérieures. Serrurerie", 0, True),
+        ("LOT 04 - MENUISERIES EXT. ALU. OCCULTATIONS ET FERMETURES", 0, True),
         ("3.2.1 Menuiseries PVC", 3, False),
+        ("2.0031 FENETRE A FRAPPE", 2, False),  # numbered in steps of a ten-thousandth
         ("ARTICLE 2 - GÉNÉRALITÉS", 1, False),
     ],
 )
@@ -37,7 +40,14 @@ def test_detect_heading(line: str, level: int, lot: bool) -> None:
 
 
 @pytest.mark.parametrize(
-    "line", ["1,3 W/m².K", "20 mm d'épaisseur", "Le présent lot comprend la fourniture."]
+    "line",
+    [
+        "1,3 W/m².K",
+        "20 mm d'épaisseur",
+        "Le présent lot comprend la fourniture.",
+        # a sentence about a lot, inside another lot's chapter
+        "Lot 07 - (Plomberie). Le Lot 03 conserve la fourniture des habillages bois.",
+    ],
 )
 def test_values_are_not_headings(line: str) -> None:
     assert detect_heading(line) is None
@@ -52,6 +62,56 @@ def test_chunks_follow_outline(sample_bytes: bytes) -> None:
     assert perf.scope == "2 MENUISERIES PVC - LOGEMENTS"
     assert "Uw ≤ 1,3" in perf.text
     assert all(c.id == f"c{c.index:04d}" for c in chunks)
+
+
+def test_a_running_lot_header_does_not_cut_the_article() -> None:
+    doc, _ = parse_document(
+        (
+            "# Lot 03 - Menuiseries extérieures\n\n"
+            "## 1.2 Porte du hall\n\n"
+            "Porte à deux vantaux.\n\n"
+            "# Lot 3 - Menuiseries extérieures page 2/4\n\n"  # the next page's header
+            "Paumelles inox.\n\n"
+            "## 1.3 Fenêtres\n\n"
+            "Fenêtres oscillo-battantes.\n\n"
+            "# Lot 4 - Serrurerie\n\n"
+            "Garde-corps.\n"
+        ).encode(),
+        "cctp.md",
+    )
+    by_text = {c.text.splitlines()[-1]: c for c in chunk_document(doc)}
+    assert by_text["Paumelles inox."].section_path == [
+        "Lot 03 - Menuiseries extérieures",
+        "1.2 Porte du hall",
+    ]
+    assert "Porte à deux vantaux." in by_text["Paumelles inox."].text
+    assert by_text["Garde-corps."].lot == "Lot 4 - Serrurerie"
+
+
+def test_articles_numbered_alike_sit_side_by_side() -> None:
+    doc, _ = parse_document(
+        (
+            "LOT 07 - MENUISERIES EXTERIEURES\n\n"
+            "2 MENUISERIES ALUMINIUM\n\n"
+            "Clauses des menuiseries.\n\n"
+            "2.0031 FENETRE A FRAPPE\n\n"
+            "Fenêtre à un vantail.\n\n"
+            "2.0032 CHASSIS FIXE\n\n"
+            "Châssis vitré.\n\n"
+            "2,04 PSE 2 PORTILLON\n\n"  # a number the outline does not read
+            "Portillon battant.\n\n"
+            "2,05 PSE 3 GRILLE\n\n"
+            "Grille fixe.\n\n"
+            "0,90 PASSAGE LIBRE MINIMAL\n\n"  # a measure in capitals, in no open chapter
+            "Largeur utile.\n"
+        ).encode(),
+        "cctp.txt",
+    )
+    paths = {c.text.splitlines()[-1]: c.section_path[1:] for c in chunk_document(doc)}
+    assert paths["Châssis vitré."] == ["2 MENUISERIES ALUMINIUM", "2.0032 CHASSIS FIXE"]
+    assert paths["Portillon battant."] == ["2 MENUISERIES ALUMINIUM", "2,04 PSE 2 PORTILLON"]
+    assert paths["Grille fixe."] == ["2 MENUISERIES ALUMINIUM", "2,05 PSE 3 GRILLE"]
+    assert paths["Largeur utile."][:2] == ["2 MENUISERIES ALUMINIUM", "2,05 PSE 3 GRILLE"]
 
 
 def test_pdf_parsing_keeps_pages_and_boxes(sample_pdf: bytes) -> None:

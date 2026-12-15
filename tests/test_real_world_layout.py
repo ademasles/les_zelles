@@ -2,6 +2,7 @@
 
 import pytest
 
+from zelles.domain.contents import contents_entries
 from zelles.domain.documents import BBox, Block, BlockKind, Chunk, ParsedDocument
 from zelles.domain.spec import SpecField
 from zelles.extraction.rules import extract_with_rules
@@ -269,6 +270,82 @@ def test_an_article_number_printed_apart_from_its_title() -> None:
     assert [(b.kind.value, b.text) for b in first] == [("heading", "02.3.5 Bloc-porte plein")]
 
 
+def test_a_title_printed_before_its_article_number_is_a_heading() -> None:
+    lines = [
+        _line("Menuiseries extérieures 8.3", 280),
+        _line("Portes d'entrée (bâtiment B) 8.3.1", 311),
+        _line("8.3.1 1 Bloc-porte vitré à 2 vantaux - 155 x 210 cm (4 u)", 358),
+        _line("Porte en aluminium à rupture de pont thermique.", 372),
+        _line("Contact du maître d'œuvre 04.26.73.40.00", 400),
+        _line("Largeur de passage 1.50", 420),
+    ]
+    # "8.3" opens a contents line elsewhere in the document
+    kinds = [(b.kind.value, b.text) for b in _blocks_from_lines(lines, 35, {"8.3", "8.3.1"})]
+    assert kinds[:2] == [
+        ("heading", "8.3 Menuiseries extérieures"),
+        ("heading", "8.3.1 Portes d'entrée (bâtiment B)"),
+    ], kinds
+    # a number that opens no line of the document is a phone number or a measure
+    assert not any(kind == "heading" and "04" in text for kind, text in kinds), kinds
+    assert not any(kind == "heading" and "1.50" in text for kind, text in kinds), kinds
+    # without the contents line, only the article its entries open is a heading
+    alone = [b.text for b in _blocks_from_lines(lines, 35) if b.kind.value == "heading"]
+    assert alone[0] == "8.3.1 Portes d'entrée (bâtiment B)", alone
+
+
+def test_an_article_s_ranked_entries_are_headings_under_it() -> None:
+    lines = [
+        _line("Fenêtres du bâtiment A 6.2.1", 100),
+        _line("6.2.1 1 Fenêtre oscillo-battante - 120 x 135 cm", 130),
+        _line("Profilés en aluminium à rupture de pont thermique.", 142),
+        _line("6.2.1 2 Porte-fenêtre 2 vantaux - 140 x 215 cm (32 dB)", 170),
+        # a title that wraps, its number and rank level with its first line
+        _line("Châssis fixe de grande largeur avec imposte - 300 x", 200),
+        _line("250 cm", 212),
+        _line("6.2.1 3", 200),
+        _line("Vitrage feuilleté côté intérieur.", 226),
+        # a count before a title ranks nothing: its ranks do not run from 1
+        _line("6.3 Portes du hall", 260),
+        _line("6.3 2 Portes vitrées à ouverture automatique", 280),
+    ]
+    headings = [b.text for b in _blocks_from_lines(lines, 12) if b.kind.value == "heading"]
+    assert headings == [
+        "6.2.1 Fenêtres du bâtiment A",
+        "6.2.1.1 Fenêtre oscillo-battante - 120 x 135 cm",
+        "6.2.1.2 Porte-fenêtre 2 vantaux - 140 x 215 cm (32 dB)",
+        "6.2.1.3 Châssis fixe de grande largeur avec imposte - 300 x 250 cm",
+        "6.3 Portes du hall",
+    ], headings
+
+
+def test_a_ranked_entry_gives_a_size_wherever_its_title_wraps() -> None:
+    lines = [
+        _line("Portes du bâtiment B 6.4.1", 100),
+        # the number and rank first, the size on the title's next line
+        _line("6.4.1 1 Bloc-porte vitré à 2 vantaux égaux - 160 x", 130),
+        _line("220 cm", 142),
+        _line("Serrure trois points.", 160),
+        # the title's last line opens with a dash; its number and rank come after it
+        _line("Ensemble menuisé porte et châssis fixe latéral", 190),
+        _line("- 280 x 230 cm", 202),
+        _line("6.4.1 2", 190),
+        _line("Ferme-porte à bras compas.", 220),
+        # a line with no size is a part of the article: a sheet's gauge is no size
+        _line("6.4.1 3 Bavette en aluminium plié 20/10", 250),
+        # an article may price one entry alone
+        _line("6.5 Portes de service", 280),
+        _line("6.5 1 Porte pleine à âme pleine - 93 x 215 cm", 300),
+    ]
+    headings = [b.text for b in _blocks_from_lines(lines, 14) if b.kind.value == "heading"]
+    assert headings == [
+        "6.4.1 Portes du bâtiment B",
+        "6.4.1.1 Bloc-porte vitré à 2 vantaux égaux - 160 x 220 cm",
+        "6.4.1.2 Ensemble menuisé porte et châssis fixe latéral - 280 x 230 cm",
+        "6.5 Portes de service",
+        "6.5.1 Porte pleine à âme pleine - 93 x 215 cm",
+    ], headings
+
+
 def test_a_title_cut_over_lines_is_joined() -> None:
     blocks = _blocks_from_lines(
         [
@@ -287,6 +364,84 @@ def test_a_title_cut_over_lines_is_joined() -> None:
     assert [b.text for b in apart] == ["3 POSE DE", "MENUISERIES"]
     numbered = _blocks_from_lines([_line("3 POSE DE", 100), _line("4 MENUISERIES", 112)], 3)
     assert [b.text for b in numbered] == ["3 POSE DE", "4 MENUISERIES"]
+
+
+def test_a_sentence_cut_in_capitals_is_no_title() -> None:
+    blocks = _blocks_from_lines(
+        [
+            _line("Ensemble fixe vitré de forme trapézoïdale POUR", 100),
+            _line("MEMOIRE A CHIFFRER EN OPTION", 112),
+            _line("Porte vitrée à deux vantaux A CHIFFRER POUR MEMOIRE A", 124),
+            _line("PRIX SEPARE", 136),
+            _line("MENUISERIES INTERIEURES", 160),
+        ],
+        4,
+    )
+    assert [(b.kind.value, b.text) for b in blocks] == [
+        (
+            "paragraph",
+            "Ensemble fixe vitré de forme trapézoïdale POUR MEMOIRE A CHIFFRER EN OPTION Porte"
+            " vitrée à deux vantaux A CHIFFRER POUR MEMOIRE A PRIX SEPARE",
+        ),
+        ("heading", "MENUISERIES INTERIEURES"),
+    ]
+
+
+def test_articles_numbered_with_hyphens_after_the_lot_are_headings() -> None:
+    blocks = _blocks_from_lines(
+        [
+            _line("LOT 2 - MENUISERIES BOIS", 60),
+            _line("CHAPITRE A : FENETRES", 80),
+            _line("2-01 Fenêtre fixe cintrée", 100),
+            _line("Fenêtre fixe en chêne.", 112),
+            _line("2-02 Porte-fenêtre à deux vantaux", 130),
+            _line("Porte-fenêtre en chêne.", 142),
+            _line("4-01 Escalier en colimaçon", 154),  # another lot's number
+            _line("2-03 Ensemble", 166),  # one word: a list line
+            _line("CHAPITRE C : VARIANTES", 190),
+            _line("2-08 VARIANTE A : OUVERTURE DES COMBLES", 210),
+            _line("2-08-1 Châssis de toit basculant", 230),
+            _line("Châssis de toit en pin.", 242),
+        ],
+        3,
+    )
+    doc = ParsedDocument(filename="cctp.pdf", media_type="application/pdf", blocks=blocks)
+    assert [(c.section_path[1:], c.text.splitlines()[-1]) for c in chunk_document(doc)] == [
+        (["CHAPITRE A : FENETRES", "2-01 Fenêtre fixe cintrée"], "Fenêtre fixe en chêne."),
+        (["CHAPITRE A : FENETRES", "2-02 Porte-fenêtre à deux vantaux"], "2-03 Ensemble"),
+        (
+            [
+                "CHAPITRE C : VARIANTES",
+                "2-08 VARIANTE A : OUVERTURE DES COMBLES",
+                "2-08-1 Châssis de toit basculant",
+            ],
+            "Châssis de toit en pin.",
+        ),
+    ]
+    assert detect_heading("12-05-2024 Révision des plans") is None
+    assert detect_heading("1-12 Rue des Lilas") is None
+
+
+def test_a_title_stopping_inside_a_bracket_runs_on_to_the_next_line() -> None:
+    first = (
+        "4.5.1 REMPLACEMENT DES BLOCS-FENETRES DU BATIMENT SUD ET DU PREAU (CLASSEMENT AEV"
+        " A*4 ; E*7B ;"
+    )
+    assert len(first.split(" ", 1)[1]) > 80
+    blocks = _blocks_from_lines(
+        [_line(first, 100), _line("V*C3) ET REPOSE", 112), _line("Les châssis sont déposés.", 130)],
+        22,
+    )
+    assert [(b.kind.value, b.text) for b in blocks] == [
+        ("heading", f"{first} V*C3) ET REPOSE"),
+        ("paragraph", "Les châssis sont déposés."),
+    ]
+    # a long numbered line that ends its sentence is no title
+    said = (
+        "4.5.2 Les blocs-fenêtres déposés seront évacués par l'entreprise avec les gravats du"
+        " chantier;"
+    )
+    assert detect_heading(said) is None
 
 
 def test_run_on_text_stays_with_its_heading() -> None:
@@ -354,6 +509,26 @@ def _paragraph(text: str) -> Block:
     return Block(text=text)
 
 
+def test_a_chapter_title_after_an_article_opens_a_chapter() -> None:
+    doc = ParsedDocument(
+        filename="cctp.pdf",
+        media_type="application/pdf",
+        blocks=[
+            _heading("3.5 Brise-soleil", 2),
+            _paragraph("Lames orientables."),
+            _heading("CHAPITRE B : SERRURERIE", 1),
+            _paragraph("Ouvrages en acier galvanisé."),
+            _heading("3.6 Garde-corps", 2),
+            _paragraph("Garde-corps à barreaux."),
+        ],
+    )
+    assert [c.section_path for c in chunk_document(doc)] == [
+        ["3.5 Brise-soleil"],
+        ["CHAPITRE B : SERRURERIE"],
+        ["CHAPITRE B : SERRURERIE", "3.6 Garde-corps"],
+    ]
+
+
 def test_a_title_the_next_heading_closes_keeps_its_text() -> None:
     doc = ParsedDocument(
         filename="cctp.pdf",
@@ -399,6 +574,28 @@ def test_contents_lines_and_lot_titles_get_no_chunk_of_their_own() -> None:
         "3.1 Fenêtres\nOuvrants à la française.",
         "3.2 Portes\nPortes vitrées.",
     ]
+
+
+def test_a_contents_line_that_wraps_is_a_contents_entry() -> None:
+    doc = ParsedDocument(
+        filename="cctp.pdf",
+        media_type="application/pdf",
+        blocks=[
+            _heading("3.1.1 Fenêtre 1 vantail - 60 x 95 cm 4", 3),
+            _heading("3.1.2 Porte vitrée 2 vantaux - 180 x 215 cm avec", 3),
+            _paragraph("imposte vitrée 6"),
+            _heading("3.1.3 Châssis fixe - 120 x 60 cm 7", 3),
+            _heading("3.1.1 Fenêtre 1 vantail - 60 x 95 cm", 3),
+            _paragraph("Ouvrant à la française."),
+            _heading("3.1.2 Porte vitrée 2 vantaux - 180 x 215 cm avec imposte vitrée", 3),
+            _paragraph("Porte en aluminium."),
+            _heading("3.1.3 Châssis fixe - 120 x 60 cm", 3),
+            _paragraph("Vitrage feuilleté."),
+        ],
+    )
+    chunks = chunk_document(doc)
+    contents = [chunks[i].heading for i in sorted(contents_entries(chunks))]
+    assert contents == ["3.1.2 Porte vitrée 2 vantaux - 180 x 215 cm avec"], contents
 
 
 @pytest.mark.parametrize(
