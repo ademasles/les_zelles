@@ -25,6 +25,8 @@ body { margin: 0; background: var(--bg); }
 .job { margin-top: 12px; }
 .bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin-top: 6px; }
 .bar div { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+.key-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 12px 0; }
+.key-form input { min-width: 0; font: inherit; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); }
 .docs { list-style: none; padding: 0; margin: 0; }
 .docs li { padding: 8px 10px; border-radius: 8px; cursor: pointer; margin-bottom: 4px; }
 .docs li:hover, .docs li.active { background: var(--bg); }

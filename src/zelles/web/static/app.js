@@ -1,9 +1,10 @@
 // les_zelles web UI: no build step, no framework, talks to /api/v1.
 const API = "/api/v1";
-const key = new URLSearchParams(location.search).get("api_key") || localStorage.getItem("zelles_api_key") || "";
-if (key) localStorage.setItem("zelles_api_key", key);
-const headers = key ? { "X-API-Key": key } : {};
-const withKey = (url) => (key ? `${url}${url.includes("?") ? "&" : "?"}api_key=${encodeURIComponent(key)}` : url);
+// The API key goes in a header, never in a link: links, page images and progress events
+// are read with the session cookie the server sets once the key is checked.
+const headers = {};
+const storedKey = localStorage.getItem("zelles_api_key");
+if (storedKey) headers["X-API-Key"] = storedKey;
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -11,8 +12,24 @@ let current = null;
 
 async function api(path, options = {}) {
   const res = await fetch(API + path, { ...options, headers: { ...headers, ...(options.headers || {}) } });
-  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || res.statusText);
+  if (!res.ok) {
+    const error = new Error((await res.json().catch(() => ({}))).detail || res.statusText);
+    error.status = res.status;
+    throw error;
+  }
   return res.json();
+}
+
+async function openSession() {
+  const res = await fetch(`${API}/session`, { method: "POST", headers });
+  if (res.status === 401) throw Object.assign(new Error("API key needed"), { status: 401 });
+}
+
+function askKey() {
+  delete headers["X-API-Key"];
+  localStorage.removeItem("zelles_api_key");
+  $("key-form").classList.remove("hidden");
+  $("key-input").focus();
 }
 
 // ------------------------------------------------------------------ documents
@@ -69,7 +86,7 @@ async function upload(file) {
 
 function follow(jobId, docId) {
   $("job").classList.remove("hidden");
-  const source = new EventSource(withKey(`${API}/jobs/${jobId}/events`));
+  const source = new EventSource(`${API}/jobs/${jobId}/events`);
   source.addEventListener("progress", async (e) => {
     const ev = JSON.parse(e.data);
     if (ev.message) $("job-msg").textContent = ev.message;
@@ -91,9 +108,9 @@ async function openDoc(id) {
   $("doc").classList.remove("hidden");
   $("doc-title").textContent = s.title || s.filename;
   $("doc-meta").textContent = [s.title ? s.filename : null, s.lots.join(" · ") || "No lot detected", `analysed with ${s.model}`].filter(Boolean).join(" · ");
-  for (const fmt of ["xlsx", "csv", "json"]) $(`x-${fmt}`).href = withKey(`${API}/documents/${id}/export.${fmt}`);
-  $("x-recap").href = withKey(`${API}/documents/${id}/recap.xlsx`);
-  $("x-keys").href = withKey(`${API}/documents/${id}/recap/keys.zip`);
+  for (const fmt of ["xlsx", "csv", "json"]) $(`x-${fmt}`).href = `${API}/documents/${id}/export.${fmt}`;
+  $("x-recap").href = `${API}/documents/${id}/recap.xlsx`;
+  $("x-keys").href = `${API}/documents/${id}/recap/keys.zip`;
   const verified = s.requirements.filter((r) => r.status === "verified").length;
   const cost = s.usage.cost_usd == null ? "n/a" : `$${s.usage.cost_usd.toFixed(4)}`;
   $("stats").innerHTML = [
@@ -172,7 +189,7 @@ async function showSource(citation, notes = []) {
   if (current.paginated && citation.page) {
     $("viewer-img").classList.remove("hidden");
     $("viewer-text").classList.add("hidden");
-    $("viewer-img").src = withKey(`${API}/documents/${id}/pages/${citation.page}.png?chunk_id=${citation.chunk_id}&quote=${encodeURIComponent(citation.quote.slice(0, 200))}`);
+    $("viewer-img").src = `${API}/documents/${id}/pages/${citation.page}.png?chunk_id=${citation.chunk_id}&quote=${encodeURIComponent(citation.quote.slice(0, 200))}`;
   } else {
     const chunk = await api(`/documents/${id}/chunks/${citation.chunk_id}`);
     $("viewer-img").classList.add("hidden");
@@ -450,16 +467,36 @@ drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.ad
 drop.addEventListener("dragleave", () => drop.classList.remove("over"));
 drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); e.dataTransfer.files[0] && upload(e.dataTransfer.files[0]); });
 
-api("/info").then((i) => {
-  $("engine").textContent = `model: ${i.llm} · embeddings: ${i.embeddings} · v${i.version}`;
-  const where = (i.sends_text_to || []).join(", ");
-  if (!where) return;
-  $("sent").textContent = `Tender text is sent to ${where}`;
-  $("sent").title = "The model or the embeddings run outside this computer's network: each analysis and each question sends tender text there.";
-  $("drop-sent").textContent = `Its text will be sent to ${where}`;
-  ["sent", "drop-sent"].forEach((id) => $(id).classList.remove("hidden"));
-}).catch(() => {});
-refreshDocs().catch(() => {});
+async function start() {
+  try {
+    await openSession();
+  } catch (e) {
+    if (e.status === 401) return askKey();
+  }
+  api("/info").then((i) => {
+    $("engine").textContent = `model: ${i.llm} · embeddings: ${i.embeddings} · v${i.version}`;
+    const where = (i.sends_text_to || []).join(", ");
+    if (!where) return;
+    $("sent").textContent = `Tender text is sent to ${where}`;
+    $("sent").title = "The model or the embeddings run outside this computer's network: each analysis and each question sends tender text there.";
+    $("drop-sent").textContent = `Its text will be sent to ${where}`;
+    ["sent", "drop-sent"].forEach((id) => $(id).classList.remove("hidden"));
+  }).catch(() => {});
+  refreshDocs().catch(() => {});
+}
+
+$("key-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const value = $("key-input").value.trim();
+  if (!value) return;
+  headers["X-API-Key"] = value;
+  localStorage.setItem("zelles_api_key", value);
+  $("key-input").value = "";
+  $("key-form").classList.add("hidden");
+  start();
+});
+setInterval(() => openSession().catch(() => {}), 3600 * 1000);  // the cookie lasts 12 h
+start();
 
 $("dpgf-file").addEventListener("change", async (e) => {
   await recapWithDpgf(e.target.files[0]);
