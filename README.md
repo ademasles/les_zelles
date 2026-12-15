@@ -124,6 +124,8 @@ docker compose --profile local up --build      # plus an Ollama container
 docker compose exec ollama ollama pull qwen3:8b
 ```
 
+Either way the app answers this machine only. To serve a team, put it behind an HTTPS proxy: see [docs/deployment.md](docs/deployment.md).
+
 ## Using it
 
 | Interface | Entry point |
