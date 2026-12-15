@@ -430,11 +430,13 @@ def compare(
 
 
 def _write_rule_table(path: Path, report: EvalReport) -> None:
-    from zelles.extraction.confidence import RuleRecord, rule_table  # noqa: PLC0415
+    from zelles.extraction.confidence import RuleRecord, rule_print, rule_table  # noqa: PLC0415
+    from zelles.extraction.rules import RULES  # noqa: PLC0415
 
     m = report.manifest
+    prints = {rule.name: rule_print(rule) for rule in RULES}
     records = {
-        name: RuleRecord(predicted=c.predicted, correct=c.correct)
+        name: RuleRecord(predicted=c.predicted, correct=c.correct, pattern=prints.get(name))
         for name, c in report.rules.items()
     }
     table = rule_table(
