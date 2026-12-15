@@ -134,6 +134,17 @@ docker compose exec ollama ollama pull qwen3:8b
 | MCP | `zelles mcp` (stdio). See [docs/agent-and-graph.md](docs/agent-and-graph.md) for the Claude Desktop config. |
 | Python | `from zelles.pipeline import analyze` |
 
+### Backups
+
+`zelles backup FOLDER` writes the database and every document's files to one zip, `zelles-backup-<UTC time>.zip`, even while the server runs (a document still being analysed is saved as uploaded: upload it again after a restore); `--keep 14` then removes the backups in FOLDER past the 14 newest. Run it every night, to a folder on another disk:
+
+```bash
+# crontab: at 2:00, keeping two weeks
+0 2 * * *  cd /opt/les_zelles && uv run zelles backup /mnt/nas/zelles --keep 14
+```
+
+`zelles restore ARCHIVE` puts a backup back into an empty data folder, with the server stopped. It checks every file against the archive's manifest before it writes anything, and brings a backup from an older version up to date; `--check` only checks. Both commands take `--data-dir`, the server's data folder. With Docker, run `docker compose exec app zelles backup /data/backups --keep 14`, then copy that folder off the machine with `docker compose cp`. A database other than SQLite is backed up with its own tool.
+
 ## Configuration
 
 All settings are environment variables prefixed `ZELLES_` (or a `.env` file). See [.env.example](.env.example) and [`config.py`](src/zelles/config.py).
