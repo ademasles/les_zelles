@@ -83,7 +83,10 @@ _SEAL_SUBJECT = re.compile(r"\bjoints?\b|\bmousses?\b|\bbandes?\b|calfeutrement|
 _PRODUCT_NOT_PROFILE = re.compile(
     rf"{_GLASS_SUBJECT.pattern}|{_SHUTTER_SUBJECT.pattern}|{_HARDWARE_SUBJECT.pattern}|"
     rf"{_SEAL_SUBJECT.pattern}|entr[ée]es?\s+d'air|grilles?|isolation|isolants?|laine|panneaux?|"
-    rf"\btoiles?\b|{_FABRIC_MAKERS}",
+    rf"\btoiles?\b|{_FABRIC_MAKERS}|"
+    # a lock's, an access device's or a drive's maker is no profile's
+    r"cylindres?|g[âa]ches?|verrous?|contr[ôo]les?\s+d['’]\s*acc[eè]s|lecteurs?|badges?|"
+    r"digicodes?|interphon|visiophon|automatismes?|op[ée]rateurs?|motorisations?",
     _I,
 )
 
@@ -542,22 +545,6 @@ RULES: list[Rule] = [
             r"|murs?\b|plafonds?",
             _I,
         ),
-    ),
-    Rule(  # a colour said by another's: "teinte dito menuiseries", "identique à l'existant"
-        F.COLOR,
-        re.compile(
-            r"\b(?:teintes?|coloris|couleurs?)\b"
-            r"(?:\s+et\s+(?:d['’]\s*|de\s+)?(?:aspects?|finitions?|profils?))?"
-            r"\s*:?\s*(?P<ref>(?:dito|idem)\s+[^.;,()\n]{3,50}?"
-            r"|(?:identiques?|semblables?)\s+(?:à|aux?)\s+[^.;,()\n]{3,50}?"
-            r"|à\s+l['’]\s*identique(?:\s+(?:de|des|du)\s+[^.;,()\n]{3,50}?)?)"
-            r"(?=\s*(?:[.;,()\n]|$))",
-            _I,
-        ),
-        0.6,
-        excludes=_NOT_THE_FRAME_NOR_FILM,
-        heading_excludes=_FILM_ARTICLE,
-        normalize=lambda m: " ".join(m.group("ref").split()),
     ),
     Rule(  # a colour left to a choice, with words between: "teintes du nuancier RAL au choix
         # du maître d'œuvre"; not a RAL code given, nor an aspect left to choose, nor a colour

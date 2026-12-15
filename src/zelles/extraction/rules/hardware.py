@@ -249,17 +249,6 @@ RULES: list[Rule] = [
         requires=_HARDWARE_SUBJECT,
         excludes=re.compile(rf"{_GLASS_SUBJECT.pattern}|{_SHUTTER_SUBJECT.pattern}", _I),
     ),
-    Rule(  # stainless or tamper-proof screws: "vis inox", "les vis seront en acier inoxydable"
-        F.HARDWARE,
-        re.compile(
-            r"(?<!\w)(?<!à-)(?:visseries?|vis)(?!-à-vis)\b(?:(?!\s+(?:ou|pour)\b)[^.;:,\n]){0,40}?"
-            r"\b(?:inox(?:ydables?)?|anti[- ]?vandalismes?)\b",
-            _I,
-        ),
-        0.6,
-        # the screws of a roof or of cladding are not the joinery's
-        excludes=re.compile(r"charpente|couverture|toiture|bardage|crochets?", _I),
-    ),
     Rule(
         F.ACCESSIBILITY,
         re.compile(

@@ -1356,18 +1356,6 @@ def test_installation_keeps_the_value_that_names_a_material() -> None:
         ("Bras de compas à frein réglable.", "Bras de compas à frein réglable"),
         ("Fiches à platine laquées blanc.", "Fiches à platine laquées blanc"),
         (
-            "La visserie de quincaillerie sera en acier inoxydable A4.",
-            "visserie de quincaillerie sera en acier inoxydable",
-        ),
-        (
-            "Vis de réglage en inox, ou acier zingué pour les pattes.",
-            "Vis de réglage en inox",
-        ),
-        (
-            "Fixation des parcloses par visserie inviolable anti-vandalisme.",
-            "visserie inviolable anti-vandalisme",
-        ),
-        (
             "Ferme-porte à crémaillère avec bras à compas.",
             "Ferme-porte à crémaillère avec bras à compas",
         ),
@@ -2283,15 +2271,9 @@ def test_a_colour_said_by_another_or_left_to_a_choice_is_read() -> None:
     def colour(body: str) -> set[str]:
         return _values(_extract(body), F.COLOR)
 
-    assert colour("Châssis fixes, teinte dito menuiseries extérieures.") == {
-        "dito menuiseries extérieures"
-    }
-    assert colour("Volets battants, teinte et profils identiques à l'existant.") == {
-        "identiques à l'existant"
-    }
-    assert colour("Finition de teinte et d'aspect identiques à l'existant.") == {
-        "identiques à l'existant"
-    }
+    # a colour said only by another's names none to price: the keys seldom hold it
+    assert not colour("Châssis fixes, teinte dito menuiseries extérieures.")
+    assert not colour("Volets battants, teinte et profils identiques à l'existant.")
     assert colour("Coloris de la gamme RAL standard au choix du maître d'œuvre.") == {
         "Coloris de la gamme RAL standard au choix du maître d'œuvre"
     }
@@ -2992,3 +2974,24 @@ def test_a_text_s_number_never_takes_the_next_figure() -> None:
 def test_a_cloth_of_a_plain_type_keeps_its_material() -> None:
     reqs = _extract("Toile du type tissu technique en fibre de verre et PVC.", heading="7.1 Stores")
     assert "Toile du type tissu technique en fibre de verre et PVC" in _values(reqs, F.SHUTTERS)
+
+
+def test_a_lock_or_access_device_maker_is_no_profile_system() -> None:
+    reqs = _extract("Cylindres européens de type Alpha 30 ou équivalent.", "3.2 Portes")
+    assert not _values(reqs, F.PROFILE_SYSTEM)
+    reqs = _extract("Contrôle d'accès par lecteur de type Beta Pro ou équivalent.", "3.2 Portes")
+    assert not _values(reqs, F.PROFILE_SYSTEM)
+    reqs = _extract("Profilés de type Gamma 70 ou équivalent.")
+    assert _values(reqs, F.PROFILE_SYSTEM)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "La visserie de quincaillerie sera en acier inoxydable.",
+        "Vis de réglage en inox, ou acier zingué pour les pattes.",
+    ],
+)
+def test_screws_are_no_hardware_part(body: str) -> None:
+    # screws are the fitter's supplies, not a part an estimator prices (train: 5 of 31)
+    assert not _values(_extract(body, "3.2 Portes"), F.HARDWARE)
