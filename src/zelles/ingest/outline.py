@@ -10,19 +10,27 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from zelles.domain.documents import is_price_head
+
 _LOT = re.compile(
     r"^\s*lot\s*(?:n\s*[°ºo]\.?\s*)?(\d{1,3}[a-z]?|unique)\b\s*[-:.)]*\s*(.{0,120})$",
     re.IGNORECASE,
 )
 _LEADERS = re.compile(r"\.{3,}|…")
+# A sentence that runs on after a lot's name: "Lot 07 - (Plomberie). Le Lot 03 conserve la
+# fourniture des habillages" speaks of a lot inside another one; it opens none.
+_RUNS_ON = re.compile(r"[.!?]\s+[A-ZÀ-Ý][a-zà-ÿ]+(?:\s+\S+){4,}")
 # A quantity inside the title ("3 PC 16 A avec terre") means a list item, not a heading.
 _QUANTITY = re.compile(r"\b\d+(?:[.,]\d+)?\s*(?:A|V|W|mm|cm|m|m2|m²|kg|dB|Pa|%)(?![\w*])")
 _NUMBERED = re.compile(
     r"^\s*(?:article|art\.?|chapitre|section)?\s*"
-    r"(\d{1,2}(?:\.\d{1,3}){0,5})\.?\s*[-:)]?\s+"
+    r"(\d{1,2}(?:\.\d{1,4}){0,5})\.?\s*[-:)]?\s+"
     r"([A-Za-zÀ-ÿ\"'(].{1,140})$",
     re.IGNORECASE,
 )
+# Articles numbered with hyphens after their lot's number: "3-01 Châssis fixe", and a third
+# level "3-08-1 Châssis fixe". A title of two words or more, alone on its line.
+_HYPHENED = re.compile(r"^\s*([1-9]\d?-\d{2}(?:-\d{1,2})?)\s+([A-ZÀ-Ý]\S*\s+\S.{0,138})$")
 # An item heading that runs on into its size: "3.4.2.1. Châssis repère A de 1800 x 1350 mm
 # environ…". The title ends where the size starts; the rest is the item's text.
 _SIZE_CLAUSE = re.compile(r"\s+(?:de|d')\s*(?=[(\d])")
@@ -74,6 +82,11 @@ class Heading:
         return f"{self.number} {self.title}".strip() if self.number else self.title
 
 
+def opens(text: str) -> bool:
+    """Whether a text leaves a bracket open: its line runs on to the next."""
+    return text.count("(") > text.count(")")
+
+
 def _is_mostly_upper(text: str) -> bool:
     letters = [c for c in text if c.isalpha()]
     if len(letters) < 6:
@@ -97,6 +110,8 @@ def detect_heading(line: str, *, style_level: int | None = None) -> Heading | No
     if m := _LOT.match(text):
         number = m.group(1).upper()
         title = m.group(2).strip(" -:.")
+        if _RUNS_ON.search(title) and not _is_mostly_upper(title):
+            return None
         if number == "UNIQUE":
             return Heading(level=0, number=None, title=f"Lot unique {title}".strip(), is_lot=True)
         return Heading(level=0, number=number, title=title, is_lot=True)
@@ -105,13 +120,17 @@ def detect_heading(line: str, *, style_level: int | None = None) -> Heading | No
         return None  # "1,3 W/m².K" or "20 mm" is a value, not a heading
     if style_level is None and _TABLE_ROW.search(text):
         return None  # a row of a schedule: "P01 RDC BUREAU 0.90 2.10 - - BA"
+    if style_level is None and is_price_head(text):
+        return None  # the column heads of a price list: "N° DESIGNATION U. Q. P.U. TOTAL"
 
     if m := _NUMBERED.match(text):
         number, title = m.group(1), m.group(2).strip()
         if _STREET.match(title) or _DATED.match(title):
             return None  # "12 Rue des Lilas", "3 Avenue des Tilleuls", "2 MARS 2025 Mise à jour"
         first = int(number.split(".")[0])
-        sentence_like = title.endswith((".", ";", ",")) and len(title) > 80
+        # a long line ending on a stop is a sentence, unless it stops inside a bracket the
+        # next line closes: "4.5.1 … (CLASSEMENT AEV A*4 ; E*7B ;"
+        sentence_like = title.endswith((".", ";", ",")) and len(title) > 80 and not opens(title)
         # Real titles start with a capital: "5 étapes de traitement..." is a sentence.
         if first <= 40 and not sentence_like and not title[0].islower():
             if not _QUANTITY.search(title):
@@ -119,6 +138,12 @@ def detect_heading(line: str, *, style_level: int | None = None) -> Heading | No
                 return Heading(level=level, number=number, title=title.rstrip(" :."))
             if (run_on := _run_on_item(text, style_level)) is not None:
                 return run_on
+
+    if (m := _HYPHENED.match(text)) and not _STREET.match(m.group(2)):
+        title = m.group(2).strip()
+        if not title.endswith((".", ";", ",")) and not _QUANTITY.search(title):
+            number = m.group(1)
+            return Heading(level=number.count("-") + 1, number=number, title=title.rstrip(" :."))
 
     if m := _LETTERED.match(text):
         return Heading(level=1, number=m.group(1), title=m.group(2).rstrip(" :."))
@@ -139,7 +164,7 @@ def detect_heading(line: str, *, style_level: int | None = None) -> Heading | No
     return None
 
 
-_DEEP_NUMBERED = re.compile(r"^\s*(\d{1,2}(?:\.\d{1,3}){2,5})\.?\s*[-:)]?\s+([A-ZÀ-Ÿ].*)$")
+_DEEP_NUMBERED = re.compile(r"^\s*(\d{1,2}(?:\.\d{1,4}){2,5})\.?\s*[-:)]?\s+([A-ZÀ-Ÿ].*)$")
 
 
 def _run_on_item(text: str, style_level: int | None) -> Heading | None:

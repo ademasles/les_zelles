@@ -154,6 +154,8 @@ _CODE_DIGIT = re.compile(r"\b(nv|ei|ew|cf|pf|nf)(?=\d)")
 _EN_GROUPS = re.compile(r"\b(en|iso)\s+(\d{2})[\s.\-](\d{3})\b")
 # Spelling variants of one word, not synonyms: the requirement must be the same.
 _VARIANTS = {"limitateur": "limiteur"}
+# Quote marks around a model or a name: « TS 83 », "TS 83" and TS 83 are one value.
+_QUOTE_MARKS = re.compile(r"[\"«»“”„‟‹›]")
 _VARIANT = re.compile(r"\b(" + "|".join(_VARIANTS) + r")\b")
 
 
@@ -168,9 +170,11 @@ def comparable(text: str) -> str:
     "EN 14024"), spelling variants are unified ("limitateur" = "limiteur"), a unit may be glued to its number ("37dB" = "37 dB"), a
     plural "s" and a participle's feminine "e" are dropped ("teintées" = "teinté"),
     digit groups compare equal whatever the separator ("NF P 20-501"
-    contains "20.501"), and a curly apostrophe is a straight one.
+    contains "20.501"), a curly apostrophe is a straight one, and quote marks are dropped
+    (« TS 83 » = TS 83).
     """
     text = fold(text).replace("\u2019", "'").replace("\u2018", "'").replace("\u02bc", "'")
+    text = _QUOTE_MARKS.sub(" ", text)
     text = _ACRONYM.sub(lambda m: m.group(1).replace(".", "") + " ", text)
     text = _NF_PREFIX.sub("nf ", text)
     text = _NUMERO.sub("", text)
