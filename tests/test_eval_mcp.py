@@ -447,6 +447,69 @@ async def test_item_keys_are_scored_and_hashed_apart(settings: Settings, tmp_pat
     assert again.items == run.items
 
 
+SIZED_CCTP = (
+    "# 2 Menuiseries extérieures\n\n"
+    "## 2.1 Fenêtres PVC M1\n\n"
+    "Fenêtres en PVC, dimensions 1,20 x 1,35 m ou 0,60 x 0,90 m. Uw ≤ 1,3 W/m².K.\n\n"
+    "## 2.2 Porte d'entrée P1\n\n"
+    "Porte en aluminium de 1,00 x 2,15 m dont imposte de 1,00 x 0,40 m.\n\n"
+    "## 2.3 Châssis fixe M3\n\n"
+    "Châssis fixe en aluminium.\n"
+)
+
+
+def _sized_case(folder: Path) -> Path:
+    from openpyxl import Workbook
+
+    case = folder / "golden" / "sized"
+    case.mkdir(parents=True)
+    (case / "cctp.md").write_text(SIZED_CCTP)
+    (case / "expected.json").write_text('{"requirements": [{"field": "uw", "numeric": 1.3}]}')
+    wb = Workbook()
+    for row in (
+        ["N°", "Désignation", "U", "Qté"],
+        ["2.1", "Fenêtre M1 - 1200 x 1350", "U", 4],
+        ["2.1", "Fenêtre M1 - 600 x 950", "U", 2],
+        ["2.2", "Porte P1 - 1000 x 2150", "U", 1],
+        ["2.3", "Châssis fixe M3 - 1000 x 1000", "U", 1],
+    ):
+        wb.active.append(row)
+    wb.save(case / "dpgf.xlsx")
+    return case.parent
+
+
+async def test_the_sizes_of_items_are_checked_against_the_case_s_dpgf(
+    settings: Settings, tmp_path: Path
+) -> None:
+    golden = _sized_case(tmp_path)
+    run = await run_eval(golden, settings, save_to=tmp_path / "preds")
+    assert run.sizes is not None
+    # the window and the door are sized from the CCTP, all three items from the DPGF,
+    # which gives one of the window's two sizes and the door's; the door's transom, a
+    # part, is not checked
+    assert run.sizes.model_dump() == {
+        "items": 3, "sized": 2, "priced": 3, "both": 2, "checked": 3, "agreed": 2, "unread": 0
+    }  # fmt: skip
+    assert run.blinded().sizes == run.sizes
+    # saved sheets are checked too: the source is parsed again, no model runs
+    again = await run_eval(golden, settings, predictions=tmp_path / "preds")
+    assert again.sizes == run.sizes
+
+
+async def test_a_dpgf_that_cannot_be_read_leaves_the_case_s_other_scores(
+    settings: Settings, tmp_path: Path
+) -> None:
+    golden = _sized_case(tmp_path)
+    (golden / "sized" / "dpgf.xlsx").write_bytes(b"not a workbook")
+    run = await run_eval(golden, settings)
+    assert run.sizes is not None
+    assert run.sizes.model_dump() == {
+        "items": 3, "sized": 2, "priced": 0, "both": 0, "checked": 0, "agreed": 0, "unread": 1
+    }  # fmt: skip
+    [case] = run.cases  # still scored on its values
+    assert (case.expected, case.true_positives) == (1, 1)
+
+
 def test_agreement_scores_each_key_against_the_other() -> None:
     from zelles.evaluation.agreement import agreement
 

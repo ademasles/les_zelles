@@ -230,8 +230,8 @@ function renderRecap() {
     <tr class="section"><th class="rowhead">${esc(section.title)}</th><td colspan="${cols.length}"></td></tr>
     ${section.rows.map((row) => { const at = r++; return `<tr><th class="rowhead">${esc(row.label)}</th>${cols.map((col, c) => `
       <td>${col.cells[at].map((v, i) => recapLine(v, c, at, i)).join("")}${offered(col, c, at)}<button class="add" data-c="${c}" data-r="${at}" title="Add a line">+</button></td>`).join("")}</tr>`; }).join("")}`).join("");
-  $("recap").innerHTML = `<table class="recap"><thead><tr><th class="rowhead"></th>${cols.map((col) => `
-    <th>${esc(col.title)}${col.codes.length ? `<div class="small muted">${esc(col.codes.join(", "))}</div>` : ""}</th>`).join("")}</tr></thead>
+  $("recap").innerHTML = `<table class="recap"><thead><tr><th class="rowhead"></th>${cols.map((col, c) => `
+    <th>${esc(col.title)}${col.codes.length ? `<div class="small muted">${esc(col.codes.join(", "))}</div>` : ""}${sizeLines(col, c)}</th>`).join("")}</tr></thead>
     <tbody>${body}</tbody></table>`;
   document.querySelectorAll("#recap .line .text").forEach((t) => t.addEventListener("click", () => {
     const { c, r: row, i } = t.parentElement.dataset;
@@ -239,11 +239,25 @@ function renderRecap() {
     const locator = `${cols[c].title} · ${recapRows()[row].label}`;
     if (v.chunk_id) showSource({ chunk_id: v.chunk_id, page: v.page, quote: v.quote, locator, match_score: 1 });
   }));
+  document.querySelectorAll("#recap .size").forEach((t) => t.addEventListener("click", () => {
+    const col = cols[t.dataset.c];
+    const s = col.sizes[t.dataset.i];
+    if (s.chunk_id) showSource({ chunk_id: s.chunk_id, page: s.page, quote: s.quote, locator: `${col.title} · size`, match_score: 1 });
+  }));
   document.querySelectorAll("#recap .act").forEach((b) => b.addEventListener("click", () => lineAction(b)));
   document.querySelectorAll("#recap .add").forEach((b) => b.addEventListener("click", () => addLine(b)));
 }
 
 function recapRows() { return reviewed.recap.template.sections.flatMap((s) => s.rows); }
+
+// the sizes the CCTP gives an item, in mm, each checked against the item's DPGF lines
+function sizeLines(col, c) {
+  if (!col.sizes || !col.sizes.length) return "";
+  const check = (s) => s.dpgf === false
+    ? ` <span class="badge invalid" title="The item's DPGF lines give other sizes">≠ DPGF</span>`
+    : s.dpgf ? ` <span class="muted" title="A DPGF line of the item gives the same size">= DPGF</span>` : "";
+  return `<div class="small">${col.sizes.map((s, i) => `<span class="size" data-c="${c}" data-i="${i}" title="Click for the source">${esc(s.size)} mm</span>${s.note ? ` <span class="muted">${esc(s.note)}</span>` : ""}${check(s)}`).join("<br>")}</div>`;
+}
 
 async function review(change) {
   try {

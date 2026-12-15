@@ -99,6 +99,7 @@ table.recap tr.section th, table.recap tr.section td { background: var(--bg); fo
   letter-spacing: .04em; color: var(--muted); padding-top: 10px; }
 .line { display: flex; gap: 4px; align-items: baseline; padding: 2px 4px; margin: 0 -4px 2px; border-radius: 6px; }
 .line .text { flex: 1; cursor: pointer; overflow-wrap: anywhere; }
+table.recap .size { cursor: pointer; font-weight: 400; }
 .line .acts { visibility: hidden; white-space: nowrap; }
 .line:hover .acts, .line:focus-within .acts { visibility: visible; }
 .line.edited { background: var(--warn-bg); }
