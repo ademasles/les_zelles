@@ -29,6 +29,9 @@ body { margin: 0; background: var(--bg); }
 .docs li { padding: 8px 10px; border-radius: 8px; cursor: pointer; margin-bottom: 4px; }
 .docs li:hover, .docs li.active { background: var(--bg); }
 .docs .name { font-weight: 600; font-size: 13.5px; word-break: break-word; }
+.docs .del { float: right; padding: 0 4px; border: none; background: none; color: var(--muted); visibility: hidden; }
+.docs li:hover .del, .docs .del:focus { visibility: visible; }
+.docs .del:hover { color: var(--bad); }
 .content { padding: 24px 28px; min-width: 0; }
 .empty { max-width: 640px; margin-top: 8vh; }
 .doc-head { display: flex; justify-content: space-between; gap: 16px; align-items: start; }

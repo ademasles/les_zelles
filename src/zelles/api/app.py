@@ -1,7 +1,9 @@
 """HTTP API (FastAPI) and the bundled web UI."""
 
 import asyncio
+import contextlib
 import json
+import logging
 import secrets
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -39,6 +41,10 @@ from zelles.storage.workspace import DocumentNotFoundError, LoadedDocument, Work
 STATIC_DIR = Path(__file__).resolve().parent.parent / "web" / "static"
 
 
+PURGE_EVERY_S = 3600.0
+log = logging.getLogger(__name__)
+
+
 class State:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
@@ -62,10 +68,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         state = State(settings)
         app.state.zelles = state
         await state.jobs.start()
+        purger = (
+            asyncio.create_task(_purge_every(state.workspace, settings.retention_days))
+            if settings.retention_days
+            else None
+        )
         try:
             yield
         finally:
+            if purger is not None:
+                purger.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await purger
             await state.jobs.stop()
+            state.workspace.close()
             if state.llm is not None:
                 await state.llm.aclose()
             if state.embedder is not None:
@@ -152,6 +168,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/v1/documents", tags=["documents"], dependencies=[api])
     async def list_documents(state: StateDep) -> list[dict[str, Any]]:
         return state.workspace.list_documents()
+
+    @app.delete(
+        "/api/v1/documents/{document_id}",
+        tags=["documents"],
+        dependencies=[api],
+        status_code=204,
+        responses={404: {"description": "No such document"}, 409: {"description": "Analysing"}},
+    )
+    async def delete_document(state: StateDep, document_id: str) -> Response:
+        """Delete the document's file, analysis, review and jobs, for good."""
+        try:
+            if await asyncio.to_thread(state.workspace.busy, document_id):
+                raise HTTPException(409, "the document is being analysed; delete it once that ends")
+            found = await asyncio.to_thread(state.workspace.delete, document_id)
+        except DocumentNotFoundError as exc:
+            raise HTTPException(404, "document not found") from exc
+        if not found:
+            raise HTTPException(404, "document not found")
+        return Response(status_code=204)
 
     @app.get("/api/v1/documents/{document_id}", tags=["documents"], dependencies=[api])
     async def get_sheet(state: StateDep, document_id: str) -> dict[str, Any]:
@@ -440,3 +475,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="ui")
 
     return app
+
+
+async def _purge_every(workspace: Workspace, days: float) -> None:
+    """Delete the documents kept past the retention period: at start, then every hour."""
+    while True:
+        try:
+            removed = await asyncio.to_thread(workspace.purge, days)
+        except Exception:
+            log.exception("could not delete the documents past the retention period")
+        else:
+            if removed:
+                log.info("deleted %d document(s) added more than %s days ago", len(removed), days)
+        await asyncio.sleep(PURGE_EVERY_S)

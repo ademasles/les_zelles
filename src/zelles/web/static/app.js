@@ -33,11 +33,28 @@ async function refreshDocs() {
   const docs = await api("/documents");
   $("docs").innerHTML = docs.map((d) => `
     <li data-id="${d.id}" class="${current?.sheet.document_id === d.id ? "active" : ""}">
+      <button class="del" data-id="${d.id}" title="Delete this document, its analysis and its review">✕</button>
       <div class="name">${esc(d.title || d.filename)}</div>
       ${d.title ? `<div class="small muted">${esc(d.filename)}</div>` : ""}
       <div class="small muted">${d.status} · ${d.requirements} values · ${esc(d.model || "")}</div>
     </li>`).join("");
   document.querySelectorAll("#docs li").forEach((li) => li.addEventListener("click", () => openDoc(li.dataset.id)));
+  document.querySelectorAll("#docs .del").forEach((b) => b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    removeDoc(b.dataset.id);
+  }));
+}
+
+async function removeDoc(id) {
+  if (!confirm("Delete this document for good? Its file, its analysis and the review of its recap are removed.")) return;
+  const res = await fetch(`${API}/documents/${id}`, { method: "DELETE", headers });
+  if (!res.ok && res.status !== 404) return alert((await res.json().catch(() => ({}))).detail || "Could not delete");
+  if (current?.sheet.document_id === id) {
+    current = null;
+    $("doc").classList.add("hidden");
+    $("empty").classList.remove("hidden");
+  }
+  refreshDocs();
 }
 
 async function upload(file) {

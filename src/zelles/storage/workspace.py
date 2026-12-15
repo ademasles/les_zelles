@@ -9,6 +9,9 @@ Layout, per document (content-addressed id, so no user input reaches a path)::
     data/documents/<id>/vectors.npy        # only with an embedding model
     data/documents/<id>/sheet.json
     data/documents/<id>/graph.json
+
+Deleting a document removes that folder and every row about it: its jobs, its
+feedback and the review of its recap. Nothing of it is kept.
 """
 
 from __future__ import annotations
@@ -16,14 +19,16 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import shutil
 from collections import OrderedDict
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 from pydantic import TypeAdapter
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from zelles.config import Settings
 from zelles.domain.documents import Chunk, ParsedDocument
@@ -33,7 +38,15 @@ from zelles.llm.base import Embedder
 from zelles.pipeline import Analysis
 from zelles.retrieval.index import DocumentIndex
 from zelles.review import ReviewAction
-from zelles.storage.db import DocumentRow, ReviewRow, make_engine, migrate, session_factory
+from zelles.storage.db import (
+    DocumentRow,
+    FeedbackRow,
+    JobRow,
+    ReviewRow,
+    make_engine,
+    migrate,
+    session_factory,
+)
 
 _ID = re.compile(r"^[0-9a-f]{16}$")
 _CHUNKS = TypeAdapter(list[Chunk])
@@ -69,6 +82,10 @@ class Workspace:
         self.embedder = embedder
         self._cache: OrderedDict[str, LoadedDocument] = OrderedDict()
         self._cache_size = cache_size
+
+    def close(self) -> None:
+        """Close the database connections."""
+        self.engine.dispose()
 
     # ------------------------------------------------------------------ paths
     def path(self, document_id: str) -> Path:
@@ -135,6 +152,52 @@ class Workspace:
             row.cost_usd = analysis.sheet.usage.cost_usd
             row.status = "ready"
         self._cache.pop(analysis.document_id, None)
+
+    # ------------------------------------------------------------------ delete
+    def busy(self, document_id: str) -> bool:
+        """Whether an analysis of the document is queued or running."""
+        with self.sessions() as session:
+            job = session.scalar(
+                select(JobRow.id)
+                .where(JobRow.document_id == document_id, JobRow.status.in_(["queued", "running"]))
+                .limit(1)
+            )
+        return job is not None
+
+    def delete(self, document_id: str) -> bool:
+        """Remove a document's files and every row about it. False if there was none."""
+        folder = self.path(document_id)
+        with self.sessions.begin() as session:
+            found = session.get(DocumentRow, document_id) is not None
+            for table in (ReviewRow, FeedbackRow, JobRow):
+                session.execute(delete(table).where(table.document_id == document_id))
+            session.execute(delete(DocumentRow).where(DocumentRow.id == document_id))
+        found = found or folder.exists()
+        shutil.rmtree(folder, ignore_errors=True)
+        self._cache.pop(document_id, None)
+        return found
+
+    def added_before(self, days: float, *, now: datetime | None = None) -> list[str]:
+        """The documents added more than ``days`` days ago, oldest first."""
+        cutoff = (now or datetime.now(UTC)) - timedelta(days=days)
+        with self.sessions() as session:
+            return list(
+                session.scalars(
+                    select(DocumentRow.id)
+                    .where(DocumentRow.created_at < cutoff)
+                    .order_by(DocumentRow.created_at)
+                )
+            )
+
+    def purge(
+        self, days: float, *, now: datetime | None = None, dry_run: bool = False
+    ) -> list[str]:
+        """Delete the documents added more than ``days`` days ago, except those being analysed."""
+        due = [d for d in self.added_before(days, now=now) if not self.busy(d)]
+        if not dry_run:
+            for document_id in due:
+                self.delete(document_id)
+        return due
 
     def mark_failed(self, document_id: str) -> None:
         with self.sessions.begin() as session:
