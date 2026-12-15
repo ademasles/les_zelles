@@ -10,7 +10,7 @@ import pytest
 from openpyxl import Workbook, load_workbook
 
 from zelles.domain.dpgf import DpgfLine, article_number, check_sizes, link_lines, marks_in
-from zelles.domain.items import ItemSize
+from zelles.domain.items import ItemBook, ItemKind, ItemSize, JoineryItem
 from zelles.domain.sizes import sizes_in
 from zelles.ingest.dpgf import read_dpgf
 from zelles.recap import draft_recap, recap_to_xlsx
@@ -79,7 +79,7 @@ def test_a_header_without_names_still_finds_numbers_and_designations() -> None:
     lines = read_dpgf(data, "dpgf.xlsx")
     assert [(ln.number, ln.marks, ln.quantity) for ln in lines] == [
         ("7.4.1", ("ME02",), 2.0),
-        ("7.4.2", ("ME01",), 6.0),
+        ("7.4.2.1", ("ME01",), 6.0),  # the first entry ranked under 7.4.2
     ]
 
 
@@ -142,7 +142,10 @@ def test_an_old_excel_file_is_refused_with_a_hint() -> None:
         ("07.4.2 1", "7.4.2"),
         ("C.1.1", None),
         ("1.0016", None),  # a reference, not article 1
-        ("3-01", None),  # the DPGF's own section code
+        ("3-01", "3-1"),  # a tender that numbers its articles with hyphens
+        ("3-08-1 Châssis", "3-8-1"),
+        ("3-01/02", None),  # a range
+        ("12-2026", None),  # a month
     ],
 )
 def test_article_numbers_lose_leading_zeros_and_commas(text: str, number: str | None) -> None:
@@ -160,6 +163,35 @@ def test_each_line_goes_to_the_item_it_prices() -> None:
     links = link_lines(book, read_dpgf(DPGF, "dpgf.xlsx"))
     assert [[ln.row for ln in lines] for lines in links.by_item] == [[6, 7], [8, 9]]
     assert [ln.row for ln in links.unlinked] == [10]
+
+
+def test_a_ranked_entry_s_line_goes_to_that_entry_or_its_article() -> None:
+    data = _workbook(
+        {
+            "DPGF": [
+                ["N°", "Désignation", "U", "Qté"],
+                ["6.2.1", "Fenêtres du bâtiment A"],
+                ["6.2.1 1 ", "Fenêtre oscillo-battante - 120 x 135 cm", "U", 6],
+                ["6.2.1 2 ", "Porte-fenêtre 2 vantaux - 140 x 215 cm", "U", 2],
+                ["6.4 1 ", "Volet roulant électrique", "U", 8],
+            ]
+        }
+    )
+    lines = read_dpgf(data, "dpgf.xlsx")
+    assert [ln.number for ln in lines] == ["6.2.1.1", "6.2.1.2", "6.4.1"]
+    book = ItemBook(
+        items=[
+            JoineryItem(
+                name="6.2.1.1 Fenêtre oscillo-battante - 120 x 135 cm", kind=ItemKind.WINDOW
+            ),
+            JoineryItem(
+                name="6.2.1.2 Porte-fenêtre 2 vantaux - 140 x 215 cm", kind=ItemKind.WINDOW
+            ),
+            JoineryItem(name="6.4 Volets roulants", kind=ItemKind.SHUTTER),
+        ]
+    )
+    links = link_lines(book, lines)
+    assert [[ln.row for ln in item] for item in links.by_item] == [[3], [4], [5]]
 
 
 def test_a_dpgf_numbered_its_own_way_links_by_mark() -> None:
@@ -216,6 +248,47 @@ def test_each_cctp_size_says_whether_the_item_s_dpgf_lines_give_it() -> None:
     assert ("500 x 1350 (part)", 3) in [(r[2], r[3]) for r in sources]
     # without a DPGF, sizes are only shown
     assert [s.dpgf for s in draft_recap(book, filename=name).columns[1].sizes] == [None] * 4
+
+
+def test_a_size_whose_sides_add_parts_up_shows_how_the_cctp_writes_it() -> None:
+    book, name = _book()
+    _, door = book.items
+    door.sizes = [ItemSize(size="1020 x 3000", written="102 / 170+130", page=4)]
+    ws = load_workbook(io.BytesIO(recap_to_xlsx(draft_recap(book, filename=name))))
+    rows = {row[0]: row for row in ws["Recap"].iter_rows(values_only=True)}
+    assert rows["Sizes (mm)"][3] == "1020 x 3000 (written 102 / 170+130, p. 4)"
+    sources = [r for r in ws["Sources"].iter_rows(values_only=True) if r[1] == "Sizes (mm)"]
+    assert sources[-1][2] == "1020 x 3000 (written 102 / 170+130)"
+
+
+def test_an_item_the_cctp_gives_no_size_shows_the_sizes_of_its_dpgf_lines() -> None:
+    book, name = _book()  # the CCTP gives no size; the DPGF gives the window two, the door none
+    recap = draft_recap(book, filename=name, dpgf=read_dpgf(DPGF, "dpgf.xlsx"))
+    window, door = recap.columns[1:]
+    assert [s.line() for s in window.sizes] == [
+        "1200 x 1350 (DPGF row 6)",
+        "600 x 900 (DPGF row 7)",
+    ]
+    assert [s.dpgf for s in window.sizes] == [None, None]  # nothing to check them against
+    assert door.sizes == []
+
+
+def test_an_item_only_its_dpgf_prices_apart_says_so() -> None:
+    book, name = _book()
+    data = _workbook(
+        {
+            "DPGF": [
+                ["N°", "Désignation", "U", "Qté"],
+                ["02.2", "PSE1 Fenêtres PVC M1", "U", 4],
+                ["02.3", "Porte d'entrée P1", "U", 1],
+            ]
+        }
+    )
+    recap = draft_recap(book, filename=name, dpgf=read_dpgf(data, "dpgf.xlsx"))
+    window, door = recap.columns[1:]
+    assert window.priced_apart is not None
+    assert window.priced_apart.quote == "DPGF row 2: PSE1 Fenêtres PVC M1"
+    assert door.priced_apart is None
 
 
 def test_a_part_the_dpgf_prices_apart_is_the_item_s_own() -> None:
@@ -396,6 +469,41 @@ def test_a_dpgf_numbered_its_own_way_links_by_heading_words() -> None:
     assert links.by_item[0][0].line().startswith("≈ ")  # a guess the estimator checks
 
 
+def test_lines_numbered_with_hyphens_link_to_the_articles_numbered_so() -> None:
+    from zelles.domain.items import ItemBook, ItemKind, JoineryItem
+
+    rows = [
+        ["N°", "Désignation", "U", "Qté"],
+        ["2-01", "Fenêtre fixe cintrée", "U", 2],
+        ["", "2-08-1 Châssis de toit basculant", "U", 1],
+        ["", "Brise-soleil orientables motorisés", "U", 4],
+        ["2-06", "Motorisation des brise-soleil", "U", 4],
+        ["", "2-12 fenêtres", "U", 12],  # a count, not an article
+    ]
+    lines = read_dpgf(_workbook({"DPGF": rows}), "dpgf.xlsx")
+    assert [ln.number for ln in lines] == ["2-1", "2-8-1", None, "2-6", None]
+    book = ItemBook(
+        items=[
+            JoineryItem(name="2-01 Fenêtre fixe cintrée", kind=ItemKind.WINDOW),
+            JoineryItem(name="2-05 Brise-soleil orientables", kind=ItemKind.SHUTTER),
+            JoineryItem(name="2-08-1 Châssis de toit basculant", kind=ItemKind.WINDOW),
+            JoineryItem(name="2.1 Porte de service", kind=ItemKind.DOOR),
+        ],
+        articles={"2-1": "Fenêtre fixe cintrée", "2-5": "Brise-soleil orientables",
+                  "2-6": "Motorisation", "2-8-1": "Châssis de toit basculant",
+                  "2.1": "Porte de service"},
+    )  # fmt: skip
+    links = link_lines(book, lines)
+    assert [[(ln.row, ln.linked_by) for ln in item] for item in links.by_item] == [
+        [(2, "number")],
+        [(4, "words")],  # a DPGF that numbers some lines like the CCTP still links by words
+        [(3, "number")],
+        [],  # "2-1" is no "2.1"
+    ]
+    # an article the book made no item of: its line is no other item's
+    assert [ln.row for ln in links.unlinked] == [5, 6]
+
+
 def test_a_dpgf_that_repeats_the_numbers_links_no_line_by_words() -> None:
     lines = [
         DpgfLine(sheet="s", row=2, number="4.3.4", designation="Châssis fixe"),
@@ -442,6 +550,23 @@ def test_word_links_need_a_distinctive_word_and_skip_site_lines() -> None:
     assert [[ln.row for ln in item] for item in links.by_item] == [[3], [], []]
 
 
+def test_a_word_link_needs_the_frame_material_of_the_item() -> None:
+    from zelles.domain.items import ItemBook, ItemKind, JoineryItem
+
+    book = ItemBook(items=[JoineryItem(name="1.2 Porte de hall aluminium", kind=ItemKind.DOOR)])
+
+    def line(row: int, text: str) -> DpgfLine:
+        return DpgfLine(sheet="s", row=row, number=None, designation=text)
+
+    lines = [
+        line(2, "Porte de hall acier 2 vantaux"),  # another door
+        line(3, "Porte de hall vitrée, seuil acier"),  # a part's steel
+        line(4, "Porte de hall aluminium 1 vantail"),
+    ]
+    links = link_lines(book, lines)
+    assert [ln.row for ln in links.by_item[0]] == [3, 4]
+
+
 def test_a_line_numbered_like_the_cctp_is_a_book_gap_not_a_guess() -> None:
     lines = [DpgfLine(sheet="s", row=2, number="4.3.9", designation="Châssis fixes aluminium")]
     lines += [DpgfLine(sheet="s", row=r, number=f"Z.{r}", designation="Divers") for r in (3, 4, 5)]
@@ -480,3 +605,315 @@ def test_a_number_is_refused_when_the_line_says_it_is_something_else() -> None:
         (2, "its words name 3.2 Châssis fixes"),
         (5, "prices the site or a provision, not a joinery item"),
     ]
+
+
+def test_a_word_link_takes_a_makers_name_misspelt_by_one_letter() -> None:
+    from zelles.domain.items import ItemBook, ItemKind, JoineryItem
+
+    book = ItemBook(
+        items=[
+            JoineryItem(name="2.4 Stores extérieurs Brisalux", kind=ItemKind.SHUTTER),
+            JoineryItem(name="2.5 Stores intérieurs Occultex", kind=ItemKind.SHUTTER),
+        ]
+    )
+    lines = [
+        DpgfLine(sheet="s", row=2, number=None, designation="Stores Brissalux bâtiment A"),
+        DpgfLine(sheet="s", row=3, number=None, designation="Stores Brasilux bâtiment B"),
+    ]
+    links = link_lines(book, lines)
+    assert [ln.row for ln in links.by_item[0]] == [2]  # one letter apart, not two
+
+
+def test_a_gate_line_links_by_words_only_to_a_gate() -> None:
+    from zelles.domain.items import ItemBook, ItemKind, JoineryItem
+
+    book = ItemBook(
+        items=[
+            JoineryItem(name="3.7 Porte métallique à deux vantaux", kind=ItemKind.DOOR),
+            JoineryItem(name="3.8 Fenêtre aluminium deux vantaux", kind=ItemKind.WINDOW),
+        ]
+    )
+    lines = [
+        DpgfLine(sheet="s", row=2, number=None, designation="Porte métallique deux vantaux"),
+        DpgfLine(sheet="s", row=3, number=None, designation="Portail métallique deux vantaux"),
+    ]
+    links = link_lines(book, lines)
+    assert [ln.row for ln in links.by_item[0]] == [2]
+    assert all(ln.row != 3 for rows in links.by_item for ln in rows)
+
+
+def test_a_word_link_reads_short_forms_leaf_counts_and_the_item_s_model() -> None:
+    from zelles.domain.items import ItemBook, ItemKind, ItemValue, JoineryItem
+    from zelles.domain.spec import Citation, Requirement, SpecField
+
+    said = "Stores à lames de chez Dupont modèle LAMELOR, manœuvre par treuil."
+    model = Requirement(
+        field=SpecField.SHUTTERS, value="Dupont", citation=Citation(chunk_id="c", quote=said)
+    )
+    book = ItemBook(
+        items=[
+            JoineryItem(name="1.0031 Ouvrants à la française deux vantaux", kind=ItemKind.WINDOW),
+            JoineryItem(name="1.0032 Porte aluminium deux vantaux et imposte", kind=ItemKind.DOOR),
+            JoineryItem(
+                name="1.0033 Stores à lames orientables",
+                kind=ItemKind.SHUTTER,
+                values={SpecField.SHUTTERS: [ItemValue(requirement=model)]},
+            ),
+        ]
+    )
+
+    def line(row: int, text: str) -> DpgfLine:
+        return DpgfLine(sheet="s", row=row, number=None, designation=text)
+
+    lines = [
+        line(2, "Dépose et pose OF 2 vtx 1250 x 1300"),  # more of the window's words
+        line(3, "Pose OF 1 vantail 650 x 850"),  # one leaf: not the two-leaf window
+        line(4, "Porte 2 vantaux avec imposte 1650 x 2350"),
+        line(5, "Porte deux vantaux acier isolée"),  # another material
+        line(6, "Dépose et pose stores LAMMELOR 1850 x 3700"),  # the model its text names
+    ]
+    links = link_lines(book, lines)
+    assert [[ln.row for ln in item] for item in links.by_item] == [[2], [4], [6]]
+
+
+def test_a_word_link_reads_of_as_a_window_and_takes_the_item_matching_best() -> None:
+    from zelles.domain.items import ItemBook, ItemKind, ItemValue, JoineryItem
+    from zelles.domain.spec import Citation, Requirement, SpecField
+
+    said = "Stores de chez Dupont modèle LAMELOR."
+    model = Requirement(
+        field=SpecField.SHUTTERS, value="Dupont", citation=Citation(chunk_id="c", quote=said)
+    )
+    book = ItemBook(
+        items=[
+            JoineryItem(name="1.0041 Ouvrants à la française deux vantaux", kind=ItemKind.WINDOW),
+            JoineryItem(name="1.0042 Porte à la française deux vantaux", kind=ItemKind.DOOR),
+            JoineryItem(
+                name="1.0043 Châssis composé deux vantaux et fixes latéraux", kind=ItemKind.WINDOW
+            ),
+            JoineryItem(
+                name="1.0044 PSE1 Stores à lames orientables",
+                kind=ItemKind.SHUTTER,
+                values={SpecField.SHUTTERS: [ItemValue(requirement=model)]},
+            ),
+        ]
+    )
+
+    def line(row: int, text: str) -> DpgfLine:
+        return DpgfLine(sheet="s", row=row, number=None, designation=text)
+
+    lines = [
+        line(2, "Dépose et pose OF 2 vantaux 1250 x 1300"),  # "OF" opens a window, not a door
+        line(3, "Compo OF 2 vantaux et fixes latéraux 2450 x 2250"),  # more of 1.0043's words
+        line(4, "Stores LAMMELOR PSE2b 1850 x 3700"),  # its model, whatever option it says
+    ]
+    links = link_lines(book, lines)
+    assert [[ln.row for ln in item] for item in links.by_item] == [[2], [], [3], [4]]
+
+
+def test_a_word_link_reads_a_model_run_on_to_its_size() -> None:
+    from zelles.domain.items import ItemBook, ItemKind, ItemValue, JoineryItem
+    from zelles.domain.spec import Citation, Requirement, SpecField
+
+    said = "Stores de chez Martin modèle VENTALIS."
+    model = Requirement(
+        field=SpecField.SHUTTERS, value="Martin", citation=Citation(chunk_id="c", quote=said)
+    )
+    book = ItemBook(
+        items=[
+            JoineryItem(name="1.0061 Fenêtres à soufflet", kind=ItemKind.WINDOW),
+            JoineryItem(
+                name="1.0062 Stores à lames orientables",
+                kind=ItemKind.SHUTTER,
+                values={SpecField.SHUTTERS: [ItemValue(requirement=model)]},
+            ),
+        ]
+    )
+    lines = [DpgfLine(sheet="s", row=2, number=None, designation="Stores VENTALIS1000 x 1500")]
+    links = link_lines(book, lines)
+    assert [[ln.row for ln in item] for item in links.by_item] == [[], [2]]
+
+
+def test_a_word_link_weighs_rare_words_and_reads_a_composed_frame() -> None:
+    from zelles.domain.items import ItemBook, ItemKind, JoineryItem
+
+    book = ItemBook(
+        items=[
+            JoineryItem(
+                name="1.0051 Fenêtres ouvrant à la française deux vantaux", kind=ItemKind.WINDOW
+            ),
+            JoineryItem(
+                name="1.0052 Fenêtres ouvrant à la française un vantail", kind=ItemKind.WINDOW
+            ),
+            # a door by its heading, though most of it is glazed
+            JoineryItem(
+                name="1.0053 Châssis composé fixe avec ouvrant ou porte", kind=ItemKind.DOOR
+            ),
+            JoineryItem(name="1.0054 Porte de service deux vantaux", kind=ItemKind.DOOR),
+        ]
+    )
+
+    def line(row: int, text: str) -> DpgfLine:
+        return DpgfLine(sheet="s", row=row, number=None, designation=text)
+
+    lines = [
+        line(2, "OF 2 vantaux 1200 x 1350"),
+        # "composé" names one item; "française" and "deux" name two each
+        line(3, "Compo OF 2 vantaux fixe latéraux 2450 x 2250"),
+        line(4, "Châssis fixe 1200 x 2000"),  # the composed frame's fixed part, at best
+    ]
+    links = link_lines(book, lines)
+    assert [[ln.row for ln in item] for item in links.by_item] == [[2], [], [3, 4], []]
+    assert [ln.doubt for ln in links.by_item[2]] == [
+        None,
+        "it names one part of a composed frame",
+    ]
+
+
+def test_a_line_numbered_off_by_a_slip_takes_the_item_with_its_title() -> None:
+    from zelles.domain.items import ItemBook, ItemKind, JoineryItem
+
+    book = ItemBook(
+        items=[
+            JoineryItem(name="3.2.1.4 Bloc vitré A", kind=ItemKind.WINDOW),
+            JoineryItem(name="3.2.1.5 Bloc vitré B", kind=ItemKind.WINDOW),
+            JoineryItem(name="3.2.1.4 Bloc vitré C", kind=ItemKind.WINDOW),  # a slip
+            JoineryItem(name="3.2.1.5 Bloc vitré D", kind=ItemKind.WINDOW),  # another
+            JoineryItem(name="3.3.5 Porte de chantier", kind=ItemKind.DOOR),
+            JoineryItem(name="3.3.6 Châssis fixe", kind=ItemKind.WINDOW),
+            JoineryItem(name="3.4.1 Châssis fixe", kind=ItemKind.WINDOW),
+        ]
+    )
+
+    def line(row: int, number: str, text: str) -> DpgfLine:
+        return DpgfLine(sheet="s", row=row, number=number, designation=text)
+
+    lines = [
+        line(2, "3.2.1.4", "Bloc vitré A"),
+        line(3, "3.2.1.5", "Bloc vitré B"),
+        line(4, "3.2.1.6", "Bloc vitré C - 1,40 x 2,25 m"),
+        line(5, "3.2.1.7", "Bloc vitré D de 1400 x 2250 mm"),
+        line(6, "3.3.3", "PORTE DE CHANTIER"),  # the CCTP numbers it two further on
+        line(7, "3.3.1", "Signalétique adhésive"),  # no item has its title
+        line(8, "3.5.1", "Châssis fixe"),  # no item under 3.5 has it
+    ]
+    links = link_lines(book, lines)
+    assert [[ln.row for ln in item] for item in links.by_item] == [
+        [2],
+        [3],
+        [4],
+        [5],
+        [6],
+        [],
+        [],
+    ]
+    assert [ln.linked_by for item in links.by_item[2:5] for ln in item] == ["title"] * 3
+    assert [ln.row for ln in links.unlinked] == [7, 8]
+
+
+def test_a_line_whose_number_shifted_goes_to_the_article_with_its_title() -> None:
+    from zelles.domain.items import ItemBook, ItemKind, JoineryItem
+
+    articles = {
+        "6.2": "Menuiseries aluminium",
+        "6.2.1.1": "Châssis coulissant",
+        "6.2.2.1": "Ensemble châssis fixes et ouvrants",
+        "6.2.3.1": "Châssis vitré fixe",
+        "6.2.4.1": "Grille de ventilation",
+    }
+    names = ["6.2.1.1 Châssis coulissant", "6.2.2.1 Ensemble châssis fixes et ouvrants"]
+    items = [
+        JoineryItem(name=n, kind=ItemKind.WINDOW) for n in [*names, "6.2.3.1 Châssis vitré fixe"]
+    ]
+
+    def line(row: int, number: str, text: str, heading: str | None = None) -> DpgfLine:
+        return DpgfLine(
+            sheet="s", row=row, number=number, designation=text, heading=heading,
+            dimensions=tuple(sizes_in(text)),
+        )  # fmt: skip
+
+    # the DPGF uses 6.2.1 twice: from there on, its numbers are one article behind
+    lines = [
+        line(2, "6.2.1.1", "Châssis coulissant 2400 x 2150"),
+        line(3, "6.2.1.1", "Ensemble châssis fixes et ouvrants"),
+        line(4, "6.2.2.1", "930 x 2040 (salle de réunion)", heading="6.2.2.1 Châssis vitré fixe"),
+        line(5, "6.2.3.1", "Grille de ventilation"),  # an article that is no item
+        line(6, "6.2.1.1", "Pose en applique"),  # says nothing against its number
+        line(7, "6.2.2.1", "Ensemble 1200 x 2150", heading="Menuiseries aluminium"),  # a chapter's
+    ]
+    links = link_lines(ItemBook(items=items, articles=articles), lines)
+    assert [[(ln.row, ln.linked_by) for ln in item] for item in links.by_item] == [
+        [(2, "number"), (6, "number")],
+        [(3, "title"), (7, "number")],
+        [(4, "title")],
+    ]
+    assert [(ln.row, ln.doubt) for ln in links.unlinked] == [(5, "the CCTP numbers it 6.2.4.1")]
+    # the size goes to the window that has it, not to the item its number points to
+    recap = draft_recap(ItemBook(items=items, articles=articles), filename="x", dpgf=lines)
+    assert [[s.line() for s in c.sizes] for c in recap.columns[1:]] == [
+        ["2400 x 2150 (DPGF row 2)"],
+        ["1200 x 2150 (DPGF row 7)"],
+        ["930 x 2040 (DPGF row 4)"],
+    ]
+
+
+def test_a_line_numbered_for_an_article_the_cctp_lacks_says_so() -> None:
+    from zelles.domain.documents import Chunk
+    from zelles.domain.dpgf import NOT_IN_CCTP, cctp_articles
+    from zelles.domain.items import ItemBook, ItemKind, JoineryItem
+
+    lot = ["4 Menuiseries extérieures"]
+    chunks = [
+        Chunk(id="c0", index=0, text="4.1.1 Fenêtres\nTexte.", section_path=[*lot, "4.1 Baies", "4.1.1 Fenêtres"]),
+        Chunk(id="c1", index=1, text="Texte.", section_path=[*lot, "4.1 Baies", "4.1.2 Portes-fenêtres"]),
+        # a sub-article the outline did not read as a heading
+        Chunk(id="c2", index=2, text="Texte.\n4.2.9 Joint souple\nTexte.", section_path=[*lot, "4.2 Habillages"]),
+        Chunk(id="c3", index=3, text="Texte libre.", section_path=[*lot, "4.4 Divers"]),
+        Chunk(id="c4", index=4, text="Texte.", section_path=[*lot, "4.5 Protection des ouvrages"]),
+    ]  # fmt: skip
+    articles = cctp_articles(chunks)
+    assert articles == {
+        "4": "Menuiseries extérieures",
+        "4.1": "Baies",
+        "4.1.1": "Fenêtres",
+        "4.1.2": "Portes-fenêtres",
+        "4.2": "Habillages",
+        "4.2.9": "Joint souple",
+        "4.4": "Divers",
+        "4.5": "Protection des ouvrages",
+    }
+    items = [
+        JoineryItem(name="4.1.1 Fenêtres", kind=ItemKind.WINDOW),
+        JoineryItem(name="4.1.2 Portes-fenêtres", kind=ItemKind.WINDOW),
+    ]
+
+    def line(row: int, number: str, text: str) -> DpgfLine:
+        return DpgfLine(sheet="s", row=row, number=number, designation=text)
+
+    lines = [
+        line(2, "4.1.1", "Fenêtres"),
+        line(3, "4.1.2", "Portes-fenêtres"),
+        line(4, "4.1.1.1", "Fenêtre F1"),
+        line(5, "4.1.5", "Châssis fixe"),  # 4.1 ends at 4.1.2
+        line(6, "4.2.9", "Joint souple"),
+        line(7, "4.3", "Nettoyage"),  # no 4.3
+        line(8, "4.4.2", "Main courante"),  # 4.4 is not divided: a line of it
+        line(9, "4.6", "PROTECTION DES OUVRAGES"),  # the CCTP numbers it 4.5
+    ]
+    links = link_lines(ItemBook(items=items, articles=articles), lines)
+    assert [[ln.row for ln in item] for item in links.by_item] == [[2, 4], [3]]
+    assert [(ln.row, ln.doubt) for ln in links.unlinked] == [
+        (5, NOT_IN_CCTP),
+        (6, None),
+        (7, NOT_IN_CCTP),
+        (8, None),
+        (9, "the CCTP numbers it 4.5"),
+    ]
+    assert links.unknown == 3
+    unknown = link_lines(ItemBook(items=items), lines)  # numbers not known: nothing said
+    assert unknown.unknown == 0 and all(ln.doubt is None for ln in unknown.unlinked)
+
+    recap = draft_recap(ItemBook(items=items, articles=articles), filename="x", dpgf=lines)
+    assert recap.unknown_numbers == 3
+    note = load_workbook(io.BytesIO(recap_to_xlsx(recap)))["Recap"]["A2"].value
+    assert "3 DPGF lines carry an article number this CCTP does not have" in note

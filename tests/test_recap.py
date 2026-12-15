@@ -7,7 +7,7 @@ import io
 import pytest
 from openpyxl import load_workbook
 
-from zelles.domain.items import build_items
+from zelles.domain.items import ItemKind, build_items
 from zelles.domain.spec import FIELD_CATALOG, SpecField, SpecSheet
 from zelles.extraction.confidence import RuleRecord
 from zelles.extraction.rules import extract_with_rules
@@ -16,12 +16,16 @@ from zelles.ingest.parsers import parse_document
 from zelles.recap import (
     DEFAULT_TEMPLATE,
     GENERAL_COLUMN,
+    Recap,
+    RecapColumn,
     RecapRow,
     RecapSection,
     RecapTemplate,
     RecapValue,
     draft_recap,
+    gaps,
     offered_once,
+    questions,
     recap_to_xlsx,
 )
 
@@ -53,6 +57,12 @@ def _cell(recap, column: int, label: str) -> list[str]:
     return [v.line() for v in recap.columns[column].cells[index]]
 
 
+def _asked(recap, column: int, label: str) -> list[str]:
+    """The lines held from a cell because which of them holds is asked."""
+    index = next(i for i, row in enumerate(recap.template.rows()) if row.label == label)
+    return [v.line() for v in recap.columns[column].to_check[index] if v.asked]
+
+
 def test_a_line_gives_the_page_and_marks_an_inherited_value() -> None:
     assert RecapValue(value="Uw ≤ 1,3", page=12).line() == "Uw ≤ 1,3 (p. 12)"
     assert RecapValue(value="Uw ≤ 1,4", page=3, inherited=True).line() == "↑ Uw ≤ 1,4 (p. 3)"
@@ -72,6 +82,45 @@ def test_a_value_said_by_a_longer_one_is_left_out() -> None:
     assert [v.line() for v in lines] == [
         "double vitrage 4/16/4 à remplissage argon (p. 2)",
         "↑ intercalaire warm edge (p. 5)",
+    ]
+    # a tied letter is the same as written out
+    lines = _distinct(
+        [
+            RecapValue(value="au choix du Maître d'oeuvre", page=4),
+            RecapValue(value="RAL au choix du Maître d'Œuvre", page=4),
+        ]
+    )
+    assert [v.value for v in lines] == ["RAL au choix du Maître d'Œuvre"]
+    # a colour left to a choice is said once, whatever its words
+    lines = _distinct(
+        [
+            RecapValue(value="coloris au choix de l'architecte", page=6),
+            RecapValue(value="Teinte RAL suivant choix de l'architecte", page=2, inherited=True),
+        ]
+    )
+    assert [v.value for v in lines] == ["Teinte RAL suivant choix de l'architecte"]
+    # nor does the range it is chosen in
+    lines = _distinct(
+        [
+            RecapValue(value="Teinte RAL au choix de l'architecte dans toute la gamme", page=3),
+            RecapValue(
+                value="coloris au choix de l'architecte dans le nuancier standard",
+                page=8,
+                inherited=True,
+            ),
+        ]
+    )
+    assert [v.value for v in lines] == ["Teinte RAL au choix de l'architecte dans toute la gamme"]
+    lines = _distinct(
+        [
+            RecapValue(value="coloris au choix de l'architecte", page=6),
+            RecapValue(value="Teinte au choix de l'architecte", page=2, inherited=True),
+            RecapValue(value="Teinte RAL au choix du maître d'œuvre", page=3, inherited=True),
+        ]
+    )
+    assert [v.value for v in lines] == [
+        "coloris au choix de l'architecte",
+        "Teinte RAL au choix du maître d'œuvre",
     ]
 
 
@@ -118,7 +167,7 @@ def test_the_workbook_shows_values_with_their_page() -> None:
     book, name = _book()
     data = recap_to_xlsx(draft_recap(book, filename=name))
     wb = load_workbook(io.BytesIO(data))
-    assert wb.sheetnames == ["Recap", "Sources", "Not on an item"]
+    assert wb.sheetnames == ["Recap", "Empty cells", "Sources", "Not on an item"]
     form = wb["Recap"]
     assert [form.cell(3, c).value for c in range(2, 5)] == [
         "General clauses",
@@ -330,7 +379,7 @@ def test_lines_of_rules_often_wrong_are_offered_to_check_not_shown() -> None:
     assert "serrure" in door.to_check[hardware][0].quote
 
     wb = load_workbook(io.BytesIO(recap_to_xlsx(recap)))
-    assert wb.sheetnames == ["Recap", "To check", "Sources", "Not on an item"]
+    assert wb.sheetnames == ["Recap", "To check", "Empty cells", "Sources", "Not on an item"]
     assert "To check sheet" in wb["Recap"]["A2"].value
     offered = list(wb["To check"].iter_rows(min_row=2, values_only=True))
     assert [(r[0], r[1], r[2], r[6]) for r in offered] == [
@@ -380,6 +429,29 @@ def test_a_clause_several_items_inherit_is_read_once() -> None:
     ]
 
 
+def test_a_line_held_for_its_location_says_where_it_applies() -> None:
+    cctp = (
+        "# 3 Menuiseries\n\n"
+        "## 3.1 Porte du hall\n\n"
+        "Porte vitrée à deux vantaux.\n\n"
+        "## 3.2 Porte de la réserve\n\n"
+        "Porte pleine à un vantail.\n\n"
+        "## 3.3 Contrôle d'accès\n\n"
+        "Ventouses électromagnétiques et lecteur de badge.\n\n"
+        "Localisation : porte du hall.\n"
+    )
+    document, _ = parse_document(cctp.encode(), "cctp.md")
+    chunks = chunk_document(document)
+    sheet = SpecSheet(
+        document_id="d", filename="cctp.md", model="rules", requirements=extract_with_rules(chunks)
+    )
+    recap = draft_recap(build_items(sheet, chunks), filename="cctp.md")
+    held = [v for c, _, v in offered_once(recap) if recap.columns[c].title == GENERAL_COLUMN]
+    assert [(v.value, v.check) for v in held] == [
+        ("Ventouses électromagnétiques", "its article applies to: porte du hall")
+    ]
+
+
 def test_a_line_to_check_the_cell_already_says_is_not_offered() -> None:
     row = RecapRow(label="Frame", fields=(F.COLOR, F.FRAME_MATERIAL))
     template = RecapTemplate(name="t", sections=(RecapSection(title="Frame", rows=(row,)),))
@@ -406,3 +478,390 @@ def test_a_cell_keeps_the_longer_of_two_lines_that_say_the_same() -> None:
         ("calfeutrement par mousse imprégnée", False),
         ("pose en tunnel sur précadre", True),
     ]
+
+
+def test_the_work_on_old_or_interior_joinery_is_listed_apart() -> None:
+    document, _ = parse_document(
+        (
+            "# 4 Menuiseries extérieures\n\n"
+            "## 4.1 Menuiseries neuves\n\n"
+            "Fenêtres en aluminium, Uw ≤ 1,4 W/m².K.\n\n"
+            "## 4.2 Menuiserie intérieure\n\n"
+            "Les huisseries seront en bois avec affaiblissement acoustique Rw ≥ 35 dB.\n"
+        ).encode(),
+        "cctp.md",
+    )
+    chunks = chunk_document(document)
+    sheet = SpecSheet(
+        document_id="d", filename="cctp.md", model="rules", requirements=extract_with_rules(chunks)
+    )
+    recap = draft_recap(build_items(sheet, chunks), filename=sheet.filename)
+    assert [c.title for c in recap.columns][1:] == ["4.1 Menuiseries neuves"]
+    wb = load_workbook(io.BytesIO(recap_to_xlsx(recap)))
+    apart = wb["Not on an item"]
+    rows = [[c.value for c in row] for row in apart.iter_rows(min_row=2)]
+    assert [r[:2] for r in rows] == [["Other work", "4.2 Menuiserie intérieure"]]
+
+
+def test_a_line_says_what_its_value_is_for_as_the_cctp_lists_it() -> None:
+    cctp = (
+        "# 7 Menuiseries\n\n"
+        "## 7.1 Dispositions communes\n\n"
+        "- menuiseries hors portes : Uw ≤ 1,7 W/m².K\n\n"
+        "- portes d'accès : Uw ≤ 2,1 W/m².K\n\n"
+        "## 7.2 Ensemble vitré E2\n\n"
+        "Ensemble vitré avec porte d'accès à un vantail et châssis fixes latéraux.\n"
+    )
+    document, _ = parse_document(cctp.encode(), "cctp.md")
+    chunks = chunk_document(document)
+    sheet = SpecSheet(
+        document_id="d", filename="cctp.md", model="rules", requirements=extract_with_rules(chunks)
+    )
+    recap = draft_recap(build_items(sheet, chunks), filename="cctp.md")
+    column = next(i for i, c in enumerate(recap.columns) if c.title.startswith("7.2"))
+    assert _cell(recap, column, "Uw (window)") == [
+        "↑ Uw ≤ 1,7 W/m2.K (menuiseries hors portes)",
+        "↑ Uw ≤ 2,1 W/m2.K (portes d'accès)",
+    ]
+
+
+def test_an_item_shows_the_labels_of_the_lines_that_bind_it() -> None:
+    cctp = (
+        "# 7 Menuiseries\n\n"
+        "## 7.1 Dispositions communes\n\n"
+        "- Fenêtres : classement A*4 - E*9A - V*A2\n\n"
+        "- Portes : classement A*4 - E*9A - V*A2\n\n"
+        "## 7.2 Fenêtres F8\n\nFenêtres en aluminium.\n\n"
+        "## 7.3 Porte d'accès P8\n\nPorte d'accès en aluminium.\n"
+    )
+    document, _ = parse_document(cctp.encode(), "cctp.md")
+    chunks = chunk_document(document)
+    sheet = SpecSheet(
+        document_id="d", filename="cctp.md", model="rules", requirements=extract_with_rules(chunks)
+    )
+    recap = draft_recap(build_items(sheet, chunks), filename="cctp.md")
+    titles = [c.title for c in recap.columns]
+    window, door = titles.index("7.2 Fenêtres F8"), titles.index("7.3 Porte d'accès P8")
+    assert _cell(recap, window, "AEV classification") == ["↑ A*4 E*9A V*A2 (Fenêtres)"]
+    assert _cell(recap, door, "AEV classification") == ["↑ A*4 E*9A V*A2 (Portes)"]
+    assert _cell(recap, 0, "AEV classification") == ["A*4 E*9A V*A2 (Fenêtres, Portes)"]
+
+
+def test_a_door_with_no_rating_of_its_own_is_offered_the_classes_to_check() -> None:
+    cctp = (
+        "# 6 Portes intérieures\n\n"
+        "## 6.1 Généralités\n\n"
+        "Blocs-portes EI 120 pour les locaux techniques.\n\n"
+        "Blocs-portes EI 60 pour les circulations du sous-sol.\n\n"
+        "## 6.2 Porte P7 des bureaux\n\nPorte vitrée à un vantail.\n\n"
+        "## 6.3 Porte P8 du local technique\n\nPorte pleine EI 120 à un vantail.\n"
+    )
+    document, _ = parse_document(cctp.encode(), "cctp.md")
+    chunks = chunk_document(document)
+    sheet = SpecSheet(
+        document_id="d", filename="cctp.md", model="rules", requirements=extract_with_rules(chunks)
+    )
+    recap = draft_recap(build_items(sheet, chunks), filename="cctp.md")
+    held = [(recap.columns[c].title, v.value, v.check) for c, _, v in offered_once(recap)]
+    assert held == [
+        ("6.2 Porte P7 des bureaux", "EI 120", "the door gives no fire rating of its own"),
+        ("6.2 Porte P7 des bureaux", "EI 60", "the door gives no fire rating of its own"),
+    ]
+    rated = next(c for c in recap.columns if c.title == "6.3 Porte P8 du local technique")
+    assert [v.value for cell in rated.cells for v in cell if v.field == F.FIRE_RATING] == ["EI 120"]
+
+
+@pytest.mark.parametrize(
+    ("short", "long", "kept"),
+    [
+        (  # the same rails, the long line naming what they are for
+            "coulisses en aluminium laqué 45 microns",
+            "coulisses pour volets roulants en aluminium laqué 45 microns, profondeur 30 mm",
+            1,
+        ),
+        ("tablier à lames double paroi", "tablier à lames double paroi, en aluminium", 1),
+        # a few words put in may change the product, unless the bulk is said in one run
+        (
+            "volet roulant en aluminium motorisé",
+            "volet roulant en PVC, coulisses aluminium motorisé",
+            2,
+        ),
+        ("Uw ≤ 1,3 W/m².K", "Uw ≤ 1,4 W/m².K et Ug ≤ 1,3 W/m².K", 2),
+    ],
+)
+def test_a_long_value_said_with_a_few_words_put_in_is_left_out(
+    short: str, long: str, kept: int
+) -> None:
+    from zelles.recap import _distinct
+
+    lines = _distinct([RecapValue(value=short, page=2), RecapValue(value=long, page=3)])
+    assert len(lines) == kept and lines[0].value == long
+
+
+def test_only_values_that_compete_on_an_item_raise_a_question() -> None:
+    rows = (RecapRow(label="Colour", fields=(F.COLOR,)), RecapRow(label="AEV", fields=(F.AEV,)))
+    template = RecapTemplate(name="t", sections=(RecapSection(title="s", rows=rows),))
+
+    def said(field: SpecField, value: str, label: str | None = None, quote: str = "") -> RecapValue:
+        return RecapValue(value=value, field=field, label=label, quote=quote or f"{value}.")
+
+    def item(title: str, kind: ItemKind, *cells: list[RecapValue]) -> RecapColumn:
+        return RecapColumn(title=title, kind=kind, cells=list(cells))
+
+    columns = [
+        item(
+            "1 Fenêtres et portes-fenêtres",
+            ItemKind.WINDOW,
+            [said(F.COLOR, "RAL 8019"), said(F.COLOR, "au choix de l'architecte")],
+            # each class says which leaves it is for
+            [
+                said(F.AEV, "A*3 E*7B V*A3", "Fenêtres"),
+                said(F.AEV, "A*3 E*5B V*A3", "Portes-fenêtres"),
+            ],
+        ),
+        item(
+            "2 Châssis fixes",
+            ItemKind.WINDOW,
+            # one colour per side
+            [
+                said(F.COLOR, "RAL 7016", quote="Profilés laqués RAL 7016 face extérieure."),
+                said(F.COLOR, "RAL 9010", quote="Profilés laqués RAL 9010 face intérieure."),
+            ],
+            [said(F.AEV, "A*3 E*7B V*A3"), said(F.AEV, "A*2 E*5B V*A2")],
+        ),
+        item("3 Porte", ItemKind.DOOR, [said(F.COLOR, "RAL 3004"), said(F.COLOR, "RAL 6005")], []),
+        # the frame's colour, and two for its blinds
+        item(
+            "5 Baies du séjour",
+            ItemKind.WINDOW,
+            [
+                said(F.COLOR, "RAL 7022"),
+                said(F.COLOR, "RAL 8004", "occultants"),
+                said(F.COLOR, "RAL 8003", "occultants"),
+            ],
+            [],
+        ),
+        # no code to choose between
+        item("4 Volets", ItemKind.SHUTTER, [said(F.COLOR, "blanc"), said(F.COLOR, "beige")], []),
+    ]
+    recap = Recap(filename="cctp.md", template=template, columns=columns)
+    assert [(q.row, q.text, q.items) for q in questions(recap)] == [
+        ("Colour", "RAL 8019 or au choix de l'architecte?", ["1 Fenêtres et portes-fenêtres"]),
+        ("AEV", "A*3 E*7B V*A3 or A*2 E*5B V*A2?", ["2 Châssis fixes"]),
+        ("Colour", "RAL 3004 or RAL 6005?", ["3 Porte"]),
+        ("Colour", "RAL 8004 or RAL 8003 (occultants)?", ["5 Baies du séjour"]),
+    ]
+
+
+SISTERS = (
+    "# 5 Menuiseries extérieures\n\n"
+    "## 5.1 Généralités\n\nLes menuiseries seront en aluminium laqué RAL 7016.\n\n"
+    "## 5.2 Fenêtres\n\n"
+    "### 5.2.1 Fenêtres des bureaux\n\n"
+    "Fenêtres oscillo-battantes, double vitrage 4/16/4 argon, Uw ≤ 1,3 W/m².K.\n\n"
+    "### 5.2.2 Fenêtres des sanitaires\n\nFenêtres à soufflet, Uw ≤ 1,3 W/m².K.\n\n"
+    "### 5.2.3 Fenêtres de l'atelier\n\nFenêtres fixes, Uw ≤ 1,4 W/m².K.\n\n"
+    "## 5.3 Porte de service\n\nPorte pleine.\n"
+)
+
+
+def _sisters_recap(cctp: str = SISTERS) -> Recap:
+    document, _ = parse_document(cctp.encode(), "cctp.md")
+    chunks = chunk_document(document)
+    sheet = SpecSheet(
+        document_id="d", filename="cctp.md", model="rules", requirements=extract_with_rules(chunks)
+    )
+    return draft_recap(build_items(sheet, chunks), filename=sheet.filename)
+
+
+def test_a_cell_an_item_needs_that_nothing_fills_is_asked_with_what_its_sisters_say() -> None:
+    recap = _sisters_recap()
+    # the windows need a glazing; the door takes the chapter's material and colour
+    (gap,) = gaps(recap)
+    assert (gap.row, gap.text, gap.items) == (
+        "Glazing composition",
+        "Which glazing? None was read for them; 5.2.1 has double vitrage 4/16/4 argon.",
+        ["5.2.2 Fenêtres des sanitaires", "5.2.3 Fenêtres de l'atelier"],
+    )
+    workbook = load_workbook(io.BytesIO(recap_to_xlsx(recap)))
+    assert "Empty cells sheet" in workbook["Recap"]["A2"].value
+    row, question, items, sources = (c.value for c in workbook["Empty cells"][2])
+    assert (row, question) == (gap.row, gap.text)
+    assert items == "2: 5.2.2 Fenêtres des sanitaires; 5.2.3 Fenêtres de l'atelier"
+    assert sources.startswith("5.2.1: double vitrage 4/16/4 argon: Fenêtres oscillo-battantes")
+
+
+def test_an_empty_cell_is_asked_only_of_the_items_that_need_it() -> None:
+    recap = _sisters_recap(
+        "# 5 Menuiseries extérieures\n\n"
+        "## 5.1 Généralités\n\nLes menuiseries seront en aluminium laqué RAL 7016.\n\n"
+        "## 5.2 Fenêtres\n\n"
+        "### 5.2.1 Fenêtres des bureaux\n\n"
+        "Fenêtres oscillo-battantes, double vitrage 4/16/4 argon, Uw ≤ 1,3 W/m².K.\n\n"
+        "### 5.2.2 Châssis vitré intérieur\n\nChâssis fixe, double vitrage 4/16/4.\n\n"
+        "### 5.2.3 Châssis à panneaux pleins\n\nChâssis fixe.\n\n"
+        "### 5.2.4 Réfection des fenêtres de la loge\n\nRemplacement des joints.\n\n"
+        "### 5.2.5 Fenêtres de l'atelier\n\n"
+        "Fenêtres fixes, vitrage feuilleté 44.2, Uw ≤ 1,4 W/m².K.\n\n"
+        "### 5.2.6 Châssis du local de stockage\n\n"
+        "Châssis fixe à remplissage par panneaux pleins.\n\n"
+        "### 5.2.7 Adaptation des fenêtres de la cuisine\n\nReprise des pièces d'appui.\n\n"
+        "### 5.2.8 Fenêtres de la salle\n\n"
+        "Fenêtres à soufflet sur allège en panneau plein, Uw ≤ 1,3 W/m².K.\n\n"
+        "## 5.3 Ensemble vitré avec porte\n\nEnsemble à un vantail.\n"
+    )
+    # no Uw for an indoor frame, no glass for solid panels by their title or their text,
+    # nothing for a repair or an adaptation; a window's solid spandrel leaves its glass
+    # asked; a safety glass is a glazing; a door set with fixed lights needs glass and a Uw
+    assert [(gap.row, gap.items) for gap in gaps(recap)] == [
+        ("Glazing composition", ["5.2.8 Fenêtres de la salle"]),
+        ("Glazing composition", ["5.3 Ensemble vitré avec porte"]),
+        ("Uw (window)", ["5.3 Ensemble vitré avec porte"]),
+    ]
+    recap = _sisters_recap(
+        "# 6 Occultations\n\n"
+        "## 6.1 Volets roulants\n\nVolets roulants à commande électrique.\n\n"
+        "## 6.2 Stores toile\n\nStores à projection, commande par treuil.\n\n"
+        "## 6.3 Porte provisoire de chantier\n\nPorte d'accès au chantier.\n"
+    )
+    # a blind in fabric has no frame to price, a temporary door no colour
+    assert [(gap.row, gap.items) for gap in gaps(recap)] == [
+        ("Frame material", ["6.1 Volets roulants", "6.3 Porte provisoire de chantier"]),
+        ("Colors", ["6.1 Volets roulants", "6.2 Stores toile"]),
+    ]
+
+
+def test_a_variant_s_empty_cell_is_offered_the_values_of_the_article_it_repeats() -> None:
+    recap = _sisters_recap(
+        "# 3 Menuiseries extérieures\n\n"
+        "## 3.1 Fenêtres\n\n"
+        "Nota : les fenêtres de ce chapitre auront un Uw ≤ 1,3 W/m².K.\n\n"
+        "### 3.1.1 Fenêtres des bureaux\n\n"
+        "Fenêtres en bois, double vitrage 4/16/4, teinte RAL 9010.\n\n"
+        "## 3.8 Variante\n\n"
+        "### 3.8.1 Fenêtres des bureaux\n\nFenêtres en aluminium, double vitrage 4/16/4.\n"
+    )
+    # what the article says, or its chapter says of it
+    assert [gap.text for gap in gaps(recap)] == [
+        "Which Uw? None was read for it; 3.1.1 has Uw ≤ 1,3 W/m2.K.",
+        "Which colour? None was read for it; 3.1.1 has RAL 9010.",
+    ]
+
+
+def test_a_blind_with_two_colours_of_its_own_is_asked_which_not_the_windows_one() -> None:
+    recap = _sisters_recap(
+        "# 3 Menuiseries extérieures\n\n"
+        "## 3.1 Fenêtres et volets\n\n"
+        "Teinte RAL 7022.\n\n"
+        "### 3.1.1 Fenêtres des bureaux\n\nFenêtres en aluminium.\n\n"
+        "### 3.1.2 Volets roulants\n\nVolets roulants, lames et coulisses RAL 8004 ou 8003.\n"
+    )
+    assert [(q.text, q.items) for q in questions(recap)] == [
+        ("RAL 8004 or RAL 8003?", ["3.1.2 Volets roulants"])
+    ]
+
+
+def _blinds_recap(template: RecapTemplate = DEFAULT_TEMPLATE) -> object:
+    cctp = (
+        "# 4 Menuiseries extérieures\n\n"
+        "## 4.1 Généralités\n\nLes menuiseries seront thermolaquées, teinte RAL 7016.\n\n"
+        "## 4.2 Châssis des logements\n\n"
+        "Châssis aluminium à deux vantaux.\n\n"
+        "Les occultants extérieurs seront de teinte RAL 8004 ou RAL 8003.\n"
+    )
+    document, _ = parse_document(cctp.encode(), "cctp.md")
+    chunks = chunk_document(document)
+    sheet = SpecSheet(
+        document_id="d", filename="cctp.md", model="rules", requirements=extract_with_rules(chunks)
+    )
+    return draft_recap(build_items(sheet, chunks), filename=sheet.filename, template=template)
+
+
+def test_the_colour_an_item_says_of_its_blinds_goes_with_them() -> None:
+    recap = _blinds_recap()
+    # the frame takes the general colour: its own text gives only the blinds'
+    assert _cell(recap, 1, "Colors") == ["↑ RAL 7016"]
+    # the blinds take one of two colours: both are held, and which one holds is asked
+    assert _cell(recap, 1, "Shutters and sun protection") == []
+    assert _asked(recap, 1, "Shutters and sun protection") == ["RAL 8004", "RAL 8003"]
+    (asked,) = questions(recap)
+    assert (asked.row, asked.text) == (
+        "Shutters and sun protection (colour)",
+        "RAL 8004 or RAL 8003?",
+    )
+
+
+def test_a_blind_s_material_said_by_a_window_shows_with_the_blind() -> None:
+    recap = _sisters_recap(
+        "# 3 Menuiseries extérieures\n\n"
+        "## 3.1 Généralités\n\nLes menuiseries seront en PVC.\n\n"
+        "## 3.2 Fenêtres avec volets roulants\n\n"
+        "Fenêtres à la française.\n\nLes volets auront un tablier en aluminium.\n"
+    )
+    assert _cell(recap, 1, "Frame material") == ["↑ PVC"]
+    assert _cell(recap, 1, "Shutters and sun protection") == ["Aluminium"]
+
+
+def test_a_blind_s_fire_class_stays_on_its_row_and_says_whose_it_is() -> None:
+    cctp = (
+        "# 4 Menuiseries extérieures\n\n"
+        "## 4.3 Fenêtres de toit avec store intérieur\n\n"
+        "Fenêtres de toit en bois, ouverture par projection.\n\n"
+        "Les stores intérieurs devront justifier d'une réaction au feu M1.\n"
+    )
+    document, _ = parse_document(cctp.encode(), "cctp.md")
+    chunks = chunk_document(document)
+    sheet = SpecSheet(
+        document_id="d", filename="cctp.md", model="rules", requirements=extract_with_rules(chunks)
+    )
+    recap = draft_recap(build_items(sheet, chunks), filename=sheet.filename)
+    assert recap.columns[1].kind is ItemKind.WINDOW
+    assert _cell(recap, 1, "Fire rating") == ["M1 (stores)"]
+
+
+def test_a_form_with_no_shutter_row_shows_the_blinds_colour_as_theirs() -> None:
+    form = RecapTemplate(
+        name="frames",
+        sections=(RecapSection(title="s", rows=(RecapRow(label="Teinte", fields=(F.COLOR,)),)),),
+    )
+    recap = _blinds_recap(form)
+    assert _cell(recap, 1, "Teinte") == ["↑ RAL 7016"]
+    assert _asked(recap, 1, "Teinte") == ["RAL 8004 (occultants)", "RAL 8003 (occultants)"]
+    (asked,) = questions(recap)
+    assert asked.text == "RAL 8004 or RAL 8003 (occultants)?"
+
+
+def test_an_item_priced_apart_says_so_on_the_recap() -> None:
+    cctp = (
+        "# 4 Menuiseries extérieures\n\n"
+        "## 4.1 Fenêtres des bureaux\n\n"
+        "Fenêtres en aluminium laqué.\n\n"
+        "## 4.2 Châssis fixes du hall\n\n"
+        "Châssis fixes en aluminium. À chiffrer en option.\n"
+    )
+    document, _ = parse_document(cctp.encode(), "cctp.md")
+    chunks = chunk_document(document)
+    sheet = SpecSheet(
+        document_id="d", filename="cctp.md", model="rules", requirements=extract_with_rules(chunks)
+    )
+    recap = draft_recap(build_items(sheet, chunks), filename=sheet.filename)
+    assert recap.columns[1].priced_apart is None
+    apart = recap.columns[2].priced_apart
+    assert apart is not None and apart.quote == "À chiffrer en option."
+    assert apart.chunk_id is not None  # the web recap opens its source
+
+    wb = load_workbook(io.BytesIO(recap_to_xlsx(recap)))
+    heads = {row[0]: row[1:] for row in wb["Recap"].iter_rows(min_row=3, values_only=True)}
+    assert heads["Priced apart"] == (None, None, '"À chiffrer en option."')
+    assert "Priced apart" not in _head_rows(CCTP)
+
+
+def _head_rows(cctp: str) -> list[str]:
+    document, _ = parse_document(cctp.encode(), "cctp.md")
+    chunks = chunk_document(document)
+    sheet = SpecSheet(
+        document_id="d", filename="cctp.md", model="rules", requirements=extract_with_rules(chunks)
+    )
+    recap = draft_recap(build_items(sheet, chunks), filename=sheet.filename)
+    wb = load_workbook(io.BytesIO(recap_to_xlsx(recap)))
+    return [row[0] for row in wb["Recap"].iter_rows(min_row=3, values_only=True)]

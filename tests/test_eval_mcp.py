@@ -395,17 +395,28 @@ def test_item_misses_and_extras_are_sorted_by_cause() -> None:
         ItemKind.DOOR,
         [_val(SpecField.HARDWARE, "crémone"), _val(SpecField.HARDWARE, "ferme-porte")],
     )
+    door.held[SpecField.HARDWARE] = [ItemValue(requirement=_val(SpecField.HARDWARE, "pivot"))]
+    keys[1].values.append(Expected(field=SpecField.HARDWARE, value="pivot"))
     read = [_val(SpecField.COLOR, "blanc")]
     counts = score_items(ItemBook(items=[windows, door]), keys, read=read)
-    assert (counts.values_expected, counts.values_shown, counts.values_found) == (7, 5, 2)
+    assert (counts.values_expected, counts.values_shown, counts.values_found) == (8, 5, 2)
     assert counts.missed == {
         "no_item": 1,  # the glass roof is no item of the recap
         "cut": 1,  # its sash type is in the quote, not in the value
+        "to_check": 1,  # the door's pivot is one click away
         "other_item": 1,  # the window's espagnolette sits on the door
         "not_shown": 1,  # the colour was read, then shown on no item
         "not_read": 1,  # the electric strike was never read
     }
     assert counts.extra == {"cut": 1, "other_item": 1, "not_keyed": 1}
+    assert counts.missed_by_field == {
+        "frame_material no_item": 1,
+        "opening_type cut": 1,
+        "hardware other_item": 1,
+        "color not_shown": 1,
+        "hardware not_read": 1,
+        "hardware to_check": 1,
+    }
     total = counts.model_copy(deep=True)
     total.add(counts)
     assert total.missed["no_item"] == 2 and total.extra["not_keyed"] == 2

@@ -1,0 +1,519 @@
+"""French for every English text an estimator reads.
+
+Keys are the texts as the code writes them in English. ``{name}`` slots carry values; a
+"context|text" key tells apart two meanings of one English text. A space written before
+":", ";", "?" or "!" becomes a non-breaking one, as French typesetting wants.
+"""
+
+from __future__ import annotations
+
+# The fields of a spec sheet, and the sections and kinds of a recap.
+_FIELDS = {
+    "Frame material": "Matériau des menuiseries",
+    "Opening types": "Types d'ouverture",
+    "Profile system": "Gamme de profilés",
+    "Colors": "Coloris",
+    "Finish": "Finition",
+    "Glazing composition": "Composition du vitrage",
+    "Glazing type": "Type de vitrage",
+    "Safety glazing": "Vitrage de sécurité",
+    "Spacer": "Intercalaire",
+    "Uw (window)": "Uw (fenêtre)",
+    "Ug (glazing)": "Ug (vitrage)",
+    "Ujn (day-night)": "Ujn (jour-nuit)",
+    "Sw (solar factor)": "Sw (facteur solaire)",
+    "TLw (light transmission)": "TLw (transmission lumineuse)",
+    "AEV classification": "Classement AEV",
+    "Acoustic insulation": "Performance acoustique",
+    "Burglary resistance": "Résistance à l'effraction",
+    "Hardware": "Quincaillerie",
+    "Fire rating": "Résistance au feu",
+    "Shutters and sun protection": "Occultations et protections solaires",
+    "Air inlets": "Entrées d'air",
+    "Accessibility": "Accessibilité",
+    "Installation": "Pose",
+    "Standards": "Normes",
+    "Certifications and labels": "Certifications et labels",
+    "Regulations": "Réglementation",
+}
+_SECTIONS = {
+    "Materials and finishes": "Matériaux et finitions",
+    "Glazing": "Vitrage",
+    "Thermal and solar": "Thermique et solaire",
+    "Weather tightness": "Étanchéité (AEV)",
+    "Weather tightness (AEV)": "Étanchéité (AEV)",
+    "Acoustics": "Acoustique",
+    "Security and hardware": "Sécurité et quincaillerie",
+    "Equipment": "Équipements",
+    "Shutters and ventilation": "Occultations et ventilation",
+    "Compliance": "Conformité",
+    "Standards, labels and regulations": "Normes, labels et réglementation",
+    "Other values (no row of this form takes them)": (
+        "Autres valeurs (aucune rubrique de ce formulaire ne les prend)"
+    ),
+    "General clauses": "Clauses générales",
+}
+_KINDS = {
+    "Window": "Fenêtre",
+    "Door": "Porte",
+    "Glazed facade": "Façade vitrée",
+    "Shutter": "Occultation",
+    "Accessory": "Accessoire",
+    "Other trade": "Autre lot",
+    "Other work": "Autres travaux",
+    "Price list": "Bordereau de prix",
+}
+
+# The recap workbook: its sheets, columns, head rows and notes.
+_WORKBOOK = {
+    "Recap": "Récap",
+    "Sources": "Sources",
+    "To check": "À vérifier",
+    "Questions": "Questions",
+    "Empty cells": "Cases vides",
+    "Not on an item": "Hors ouvrage",
+    "DPGF": "DPGF",
+    "Technical recap (draft) - {filename}": "Récapitulatif technique (brouillon) - {filename}",
+    "Type": "Type",
+    "Marks": "Repères",
+    "Sizes (mm)": "Dimensions (mm)",
+    "Chapter": "Chapitre",
+    "Priced apart": "Chiffré à part",
+    "DPGF lines": "Lignes DPGF",
+    "Column": "Colonne",
+    "Row": "Rubrique",
+    "dpgf|Row": "Ligne",
+    "Value": "Valeur",
+    "Page": "Page",
+    "Pages": "Pages",
+    "Inherited": "Hérité",
+    "Quote": "Citation",
+    "Review": "Revue",
+    "Why": "Pourquoi",
+    "Items": "Ouvrages",
+    "Item": "Ouvrage",
+    "Question": "Question",
+    "Where": "Où",
+    "Article": "Article",
+    "Field": "Champ",
+    "Linked by": "Lié par",
+    "dpgf|Check": "À vérifier",
+    "Sheet": "Feuille",
+    "Designation": "Désignation",
+    "Unit": "Unité",
+    "Quantity": "Quantité",
+    "Sizes": "Dimensions",
+    "yes": "oui",
+    "number": "numéro",
+    "title": "titre",
+    "mark": "repère",
+    "words": "mots",
+    "edited (draft: {drafted})": "corrigée (brouillon : {drafted})",
+    "added": "ajoutée",
+    "written {written}": "écrit {written}",
+    "part": "partie",
+    "minimum": "minimum",
+    "maximum": "maximum",
+    "row {row}": "ligne {row}",
+    "≈ row {row}": "≈ ligne {row}",
+    "↑ read in a general clause of the item's chapter, not under the item itself": (
+        "↑ lu dans une clause générale du chapitre de l'ouvrage, pas sous l'ouvrage lui-même"
+    ),
+    "lines of rules often wrong are on the To check sheet": (
+        "les lignes des règles souvent fausses sont sur la feuille À vérifier"
+    ),
+    "classes or colours an item shows two of are on the Questions sheet": (
+        "les classes ou couleurs qu'un ouvrage montre en double sont sur la feuille Questions"
+    ),
+    "cells an item needs that nothing read fills are on the Empty cells sheet": (
+        "les cases nécessaires à un ouvrage que rien de lu ne remplit sont sur la feuille"
+        " Cases vides"
+    ),
+    "{n} DPGF line carries an article number this CCTP does not have (DPGF sheet)": (
+        "{n} ligne du DPGF porte un numéro d'article absent de ce CCTP (feuille DPGF)"
+    ),
+    "{n} DPGF lines carry an article number this CCTP does not have (DPGF sheet)": (
+        "{n} lignes du DPGF portent un numéro d'article absent de ce CCTP (feuille DPGF)"
+    ),
+}
+
+# Why a line is offered to check, and the doubts on a DPGF line's link.
+_NOTES = {
+    "its article applies to: {where}": "son article s'applique à : {where}",
+    "its rule was right {right} times in {offered} on public tenders": (
+        "sa règle a eu raison {right} fois sur {offered} sur des marchés publics"
+    ),
+    "the door gives no fire rating of its own": "la porte ne donne pas de résistance au feu propre",
+    "the item's own text says its glass is not laminated": (
+        "le texte de l'ouvrage dit que son vitrage n'est pas feuilleté"
+    ),
+    "the steel door's own text names no glass": (
+        "le texte de la porte métallique ne nomme aucun vitrage"
+    ),
+    "one of the products its general chapter lists": (
+        "un des produits que liste son chapitre général"
+    ),
+    "no article of the CCTP has this number": "aucun article du CCTP ne porte ce numéro",
+    "the CCTP numbers it {number}": "le CCTP le numérote {number}",
+    "it names one part of a composed frame": "il ne désigne qu'une partie d'un châssis composé",
+    "prices the site or a provision, not a joinery item": (
+        "il chiffre le chantier ou une provision, pas un ouvrage de menuiserie"
+    ),
+    "its words name {item}": "ses mots désignent {item}",
+    # a line held from its item's cell because which of two values holds is asked
+    "asked: the tender gives this item another frame material": (
+        "question posée : le marché donne à cet ouvrage un autre matériau"
+    ),
+    "asked: the tender gives this item another AEV class": (
+        "question posée : le marché donne à cet ouvrage une autre classe AEV"
+    ),
+    "asked: the tender gives this item another fire rating": (
+        "question posée : le marché donne à cet ouvrage une autre résistance au feu"
+    ),
+    "asked: the tender gives this item another burglary resistance": (
+        "question posée : le marché donne à cet ouvrage une autre résistance à l'effraction"
+    ),
+    "asked: the tender gives this item another colour": (
+        "question posée : le marché donne à cet ouvrage une autre couleur"
+    ),
+    "asked: the tender gives this item another value": (
+        "question posée : le marché donne à cet ouvrage une autre valeur"
+    ),
+    # what the check of a value against its source says of it
+    "no citation": "aucune citation",
+    "quote not found in source (best match {score})": (
+        "citation introuvable dans le texte (meilleure correspondance {score})"
+    ),
+    "value failed validation": "la valeur n'a pas passé la validation",
+    "the value is not in the quoted text": "la valeur n'est pas dans le texte cité",
+    "the number is not in the quoted text": "le nombre n'est pas dans le texte cité",
+    "confirmed by rules and LLM": "confirmée par les règles et le modèle",
+    "empty value": "valeur vide",
+    "no valid AEV class found": "aucune classe AEV valide trouvée",
+    "no number found": "aucun nombre trouvé",
+    "{number} is outside the plausible range {low}-{high}": (
+        "{number} est hors de la plage plausible {low}-{high}"
+    ),
+    "RAL {code} is not a RAL Classic code": "RAL {code} n'est pas un code RAL Classic",
+}
+
+# The questions a recap asks: which value holds, and what fills an empty cell.
+_QUESTIONS = {
+    "frame material": "matériau",
+    "AEV class": "classe AEV",
+    "fire rating": "résistance au feu",
+    "burglary resistance": "résistance à l'effraction",
+    "colour": "couleur",
+    "{values} or {last}?": "{values} ou {last} ?",
+    "{values} or {last} ({label})?": "{values} ou {last} ({label}) ?",
+    "Which frame material?": "Quel matériau ?",
+    "Which glazing?": "Quel vitrage ?",
+    "Which Uw?": "Quel Uw ?",
+    "Which colour?": "Quelle couleur ?",
+    "None was read for it": "Rien n'a été lu pour cet ouvrage",
+    "None was read for them": "Rien n'a été lu pour ces ouvrages",
+    "{who} has {said}": "{who} indique {said}",
+    " and ": " et ",
+    "This server asks for its API key": "Ce serveur demande sa clé d'API",
+    "Use it": "L'utiliser",
+    "API key needed": "Clé d'API requise",
+}
+
+# What a running analysis says it is doing, and what the product check finds.
+_PROGRESS = {
+    "Queued": "En attente",
+    "Starting": "Démarrage",
+    "Failed": "Échec",
+    "Done": "Terminé",
+    "Reading the document": "Lecture du document",
+    "Splitting {pages} pages by article": "Découpage des {pages} pages par article",
+    "Splitting unpaginated pages by article": "Découpage du document par article",
+    "Indexing {n} passages": "Indexation de {n} passages",
+    "Extracting values with domain rules": "Lecture des valeurs par les règles métier",
+    "Reading {reading} with {model}: {plan}": "Lecture {reading} avec {model} : {plan}",
+    "the joinery articles": "des articles de menuiserie",
+    "the specification": "du CCTP",
+    "{calls} calls, about {tokens} tokens of prompt, {cost}": (
+        "{calls} appels, environ {tokens} jetons de consigne, {cost}"
+    ),
+    "cost unknown": "coût inconnu",
+    "no charge": "sans frais",
+    "under $0.01": "moins de 0,01 $",
+    "about ${cost}": "environ {cost} $",
+    "Checking every value against the source": "Vérification de chaque valeur dans le texte",
+    "Writing the estimator brief": "Rédaction de la note de synthèse",
+    "{n} requirements extracted": "{n} exigences extraites",
+    "pass": "conforme",
+    "fail": "non conforme",
+    "review": "à revoir",
+    "unknown": "inconnu",
+    "offered {offered} vs required {required}": "{offered} proposé, {required} exigé",
+    "product has no {part} class": "le produit n'a pas de classe {part}",
+    "{part}: test methods differ ({have} vs {need})": (
+        "{part} : méthodes d'essai différentes ({have} proposé, {need} exigé)"
+    ),
+    "{part}: {have} vs {need}": "{part} : {have} proposé, {need} exigé",
+    "not declared for this product": "non déclaré pour ce produit",
+    "required value is not numeric": "la valeur exigée n'est pas numérique",
+    "air": "air",
+    "water": "eau",
+    "wind": "vent",
+    "same material": "même matériau",
+    "different material": "matériau différent",
+    "color available": "coloris disponible",
+    "check color availability": "vérifier la disponibilité du coloris",
+}
+
+# What the API answers when it refuses a request.
+_ERRORS = {
+    "invalid or missing API key": "clé d'API invalide ou manquante",
+    "document not found or not analysed yet": "document introuvable ou pas encore analysé",
+    "document not found": "document introuvable",
+    "chunk not found": "passage introuvable",
+    "job not found": "tâche introuvable",
+    "not found": "introuvable",
+    "no page rendition for this document": "aucun rendu des pages pour ce document",
+    "page out of range": "page hors du document",
+    "file larger than {mb} MB": "fichier de plus de {mb} Mo",
+    "unsupported file type: {name}": "type de fichier non pris en charge : {name}",
+    "text file is not UTF-8": "le fichier texte n'est pas en UTF-8",
+    "an edited or added line needs its text": "une ligne corrigée ou ajoutée doit avoir un texte",
+    "{name}: a DPGF is read from .xlsx or .xlsm (save an .xls as .xlsx)": (
+        "{name} : un DPGF se lit en .xlsx ou .xlsm (enregistrez un .xls en .xlsx)"
+    ),
+    "{name}: over {cells} cells, more than a DPGF holds": (
+        "{name} : plus de {cells} cellules, plus que n'en contient un DPGF"
+    ),
+    "could not read the DPGF: {error}": "impossible de lire le DPGF : {error}",
+    "the agent needs an LLM: set ZELLES_LLM_MODEL": (
+        "l'agent a besoin d'un modèle de langage : renseignez ZELLES_LLM_MODEL"
+    ),
+}
+
+# The web app.
+_APP = {
+    "les_zelles · CCTP analysis": "les_zelles · analyse de CCTP",
+    "CCTP analysis": "analyse de CCTP",
+    "Drop a CCTP": "Déposez un CCTP",
+    "PDF, DOCX, TXT or MD": "PDF, DOCX, TXT ou MD",
+    "Documents": "Documents",
+    "Turn a CCTP into a cited spec sheet": "Transformez un CCTP en fiche technique sourcée",
+    "Every value links to the sentence it comes from. Values whose quote cannot be found in"
+    " the source are flagged, never shown as verified.": (
+        "Chaque valeur renvoie à la phrase d'où elle vient. Une valeur dont la citation est"
+        " introuvable dans le texte est signalée, jamais montrée comme vérifiée."
+    ),
+    "One column per joinery item, each value with its page": (
+        "Une colonne par ouvrage de menuiserie, chaque valeur avec sa page"
+    ),
+    "Recap + DPGF": "Récap + DPGF",
+    "The recap with the tender's DPGF (.xlsx): quantities, marks and sizes per item": (
+        "Le récap avec le DPGF du marché (.xlsx) : quantités, repères et dimensions par ouvrage"
+    ),
+    "Excel": "Excel",
+    "CSV": "CSV",
+    "JSON": "JSON",
+    "Spec sheet": "Fiche technique",
+    "Recap review": "Revue du récap",
+    "Ask": "Interroger",
+    "Product check": "Vérifier un produit",
+    "Questions to the client": "Questions au maître d'ouvrage",
+    "Knowledge graph": "Graphe",
+    "Filter values, scopes, fields": "Filtrer valeurs, portées, champs",
+    "verified only": "vérifiées seulement",
+    "Draft keys": "Clés brouillon",
+    "The lines as they stand after your review, as draft answer keys (expected.draft.json"
+    " and items.draft.json)": (
+        "Les lignes telles qu'après votre revue, en clés de correction brouillon"
+        " (expected.draft.json et items.draft.json)"
+    ),
+    "Click a line to see its source. ✎ corrects it, ✕ removes it, ↺ brings back the draft, +"
+    " adds a line to the cell. A change to a general clause also changes the items that"
+    " inherit it (↑). Lines in italics, marked ?, come from rules that are often wrong: they"
+    " stay out of the recap unless ✓ takes them in. A clause several items inherit is offered"
+    " once, with the number of items, and ✓ takes it on all of them. The Recap download"
+    " carries your review.": (
+        "Cliquez une ligne pour voir sa source. ✎ la corrige, ✕ la retire, ↺ rétablit le"
+        " brouillon, + ajoute une ligne à la case. Corriger une clause générale corrige aussi"
+        " les ouvrages qui en héritent (↑). Les lignes en italique, marquées ?, viennent de"
+        " règles souvent fausses : elles restent hors du récap tant que ✓ ne les y prend pas."
+        " Une clause dont héritent plusieurs ouvrages est proposée une fois, avec le nombre"
+        " d'ouvrages, et ✓ la prend sur tous. Le récap téléchargé reprend votre revue."
+    ),
+    "e.g. Quelle performance acoustique pour les façades sur rue ?": (
+        "ex. Quelle performance acoustique pour les façades sur rue ?"
+    ),
+    "agent": "agent",
+    "Name": "Nom",
+    "My range": "Ma gamme",
+    "Material": "Matériau",
+    "Security": "Sécurité",
+    "Lots, articles, passages, requirements and the standards they cite. Drag to explore;"
+    " click a node for details.": (
+        "Lots, articles, passages, exigences et les normes qu'elles citent. Faites glisser pour"
+        " explorer ; cliquez un nœud pour son détail."
+    ),
+    "Close": "Fermer",
+    "Source page with the cited passage highlighted": "Page source, passage cité surligné",
+    "Switch to English": "Passer en anglais",
+    "Switch to French": "Passer en français",
+    "Could not read the DPGF": "Impossible de lire le DPGF",
+    "Upload failed": "Échec de l'envoi",
+    "Failed: {error}": "Échec : {error}",
+    "pending": "en cours",
+    "ready": "prêt",
+    "failed": "échec",
+    "{n} values": "{n} valeurs",
+    "No lot detected": "Aucun lot détecté",
+    "analysed with {model}": "analysé avec {model}",
+    "Requirements": "Exigences",
+    "Verified": "Vérifiées",
+    "Field coverage": "Couverture des champs",
+    "Conflicts": "Conflits",
+    "LLM cost": "Coût du modèle",
+    "Time": "Durée",
+    "n/a": "n.d.",
+    "Applies to": "S'applique à",
+    "Source": "Source",
+    "Status": "Statut",
+    "verified": "vérifiée",
+    "unverified": "non vérifiée",
+    "invalid": "invalide",
+    "rules": "règles",
+    "llm": "modèle",
+    "Right": "Juste",
+    "Wrong": "Faux",
+    "thanks": "merci",
+    "No requirement matches.": "Aucune exigence ne correspond.",
+    "match {score}": "correspondance {score}",
+    "Draft: {drafted}": "Brouillon : {drafted}",
+    "Added in the review": "Ajoutée à la revue",
+    "Bring it back": "La rétablir",
+    "Correct": "Corriger",
+    "Remove": "Retirer",
+    "Delete this document, its analysis and its review": "Supprimer ce document, son analyse et sa revue",
+    "Delete this document for good? Its file, its analysis and the review of its recap are removed.": (
+        "Supprimer ce document pour de bon ? Son fichier, son analyse et la revue de son récap "
+        "sont effacés."
+    ),
+    "Could not delete": "Suppression impossible",
+    "Back to the draft": "Revenir au brouillon",
+    "{n} item": "{n} ouvrage",
+    "{n} items": "{n} ouvrages",
+    "{n} item: {items}": "{n} ouvrage : {items}",
+    "{n} items: {items}": "{n} ouvrages : {items}",
+    "To check: {why}.": "À vérifier : {why}.",
+    "its rule is often wrong": "sa règle se trompe souvent",
+    "Taking it takes it on the {items} that inherit it.": (
+        "La prendre la prend sur les {items} qui en héritent."
+    ),
+    "Take it into the recap": "La prendre dans le récap",
+    "under a minute": "moins d'une minute",
+    "{n} min": "{n} min",
+    "{pct} of the {n} drafted lines kept as they are": (
+        "{pct} des {n} lignes proposées gardées telles quelles"
+    ),
+    "{n} corrected": "{n} corrigées",
+    "{n} removed": "{n} retirées",
+    "{n} added": "{n} ajoutées",
+    "{n} lines to check": "{n} lignes à vérifier",
+    "{n} taken": "{n} prises",
+    "{time} from your first change to your last": (
+        "{time} de votre première modification à la dernière"
+    ),
+    "{n} earlier changes name lines the draft no longer shows": (
+        "{n} modifications antérieures visent des lignes que le brouillon ne montre plus"
+    ),
+    "Add a line": "Ajouter une ligne",
+    "{n} question to ask": "{n} question à poser",
+    "{n} questions to ask": "{n} questions à poser",
+    "an item is given two classes or colours where it takes one": (
+        "un ouvrage reçoit deux classes ou couleurs là où il n'en prend qu'une"
+    ),
+    "{n} question on empty cells": "{n} question sur des cases vides",
+    "{n} questions on empty cells": "{n} questions sur des cases vides",
+    "an item needs its frame material, glazing, Uw or colour: read its article, then ask": (
+        "un ouvrage a besoin de son matériau, de son vitrage, de son Uw ou de sa couleur :"
+        " relisez son article, puis demandez"
+    ),
+    "Its text prices it apart from the base offer: check before adding it to the base price."
+    " Click for the source": (
+        "Son texte le chiffre à part de l'offre de base : vérifiez avant de l'ajouter au prix"
+        " de base. Cliquez pour la source"
+    ),
+    "priced apart": "chiffré à part",
+    "The item's DPGF lines give other sizes": (
+        "Les lignes DPGF de l'ouvrage donnent d'autres dimensions"
+    ),
+    "A DPGF line of the item gives the same size": (
+        "Une ligne DPGF de l'ouvrage donne la même dimension"
+    ),
+    "Given by the item's DPGF line: the CCTP gives it no size": (
+        "Donnée par la ligne DPGF de l'ouvrage : le CCTP ne lui donne aucune dimension"
+    ),
+    "Click for the source": "Cliquez pour la source",
+    "As the CCTP writes it: its parts are added up, check what they are": (
+        "Telle que le CCTP l'écrit : ses parties sont additionnées, vérifiez ce qu'elles sont"
+    ),
+    "size": "dimension",
+    "New line, Enter to add": "Nouvelle ligne, Entrée pour ajouter",
+    "Thinking…": "Réflexion…",
+    "{n} steps": "{n} étapes",
+    "Check": "Vérifier",
+    "Required": "Exigé",
+    "Offered": "Proposé",
+    "Verdict": "Verdict",
+    "Nothing to compare: fill in some performances.": (
+        "Rien à comparer : renseignez quelques performances."
+    ),
+    "Draft questions for the project owner, in French, ready to paste into a request for"
+    " clarification.": (
+        "Questions proposées au maître d'ouvrage, prêtes à coller dans une demande de précisions."
+    ),
+    "missing": "manquante",
+    "conflict": "conflit",
+    "No missing or conflicting requirement detected.": (
+        "Aucune exigence manquante ou contradictoire détectée."
+    ),
+    "Document": "Document",
+    "Lot": "Lot",
+    "Section": "Section",
+    "Passage": "Passage",
+    "Requirement": "Exigence",
+    "Standard": "Norme",
+    "Certification": "Certification",
+    "Topic": "Thème",
+    "model: {llm} · embeddings: {embeddings} · v{version}": (
+        "modèle : {llm} · embeddings : {embeddings} · v{version}"
+    ),
+    "Tender text is sent to {where}": "Le texte du marché est envoyé à {where}",
+    "The model or the embeddings run outside this computer's network: each analysis and each"
+    " question sends tender text there.": (
+        "Le modèle ou les embeddings tournent hors du réseau de cet ordinateur : chaque analyse"
+        " et chaque question y envoie du texte du marché."
+    ),
+    "Its text will be sent to {where}": "Son texte sera envoyé à {where}",
+}
+
+
+def _typeset(text: str) -> str:
+    """French spacing: a non-breaking space before a colon, semicolon, question or
+    exclamation mark, so that it never starts a line."""
+    for mark in ":;?!":
+        text = text.replace(f" {mark}", f"\u00a0{mark}")
+    return text
+
+
+_TABLES = (_FIELDS, _SECTIONS, _KINDS, _WORKBOOK, _NOTES, _QUESTIONS, _PROGRESS, _ERRORS, _APP)
+FRENCH: dict[str, str] = {
+    english: _typeset(french) for table in _TABLES for english, french in table.items()
+}
+# The texts the code composes from a template, then reads back to put in French: notes,
+# progress messages, product checks, a DPGF line's doubt and row, refusals.
+COMPOSED = frozenset(
+    text for table in (_NOTES, _PROGRESS, _ERRORS) for text in table if "{" in text
+) | {
+    "row {row}",
+    "≈ row {row}",
+    "written {written}",
+}

@@ -117,6 +117,10 @@ class ItemCounts(BaseModel):
     missed: dict[str, int] = Field(
         default_factory=dict, description="Key values not shown on their own item, by cause."
     )
+    missed_by_field: dict[str, int] = Field(
+        default_factory=dict,
+        description="The same, by field and cause: 'hardware not_read'.",
+    )
     extra: dict[str, int] = Field(
         default_factory=dict, description="Values shown on an item that its key lacks, by cause."
     )

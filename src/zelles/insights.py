@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from zelles.domain.spec import FIELD_CATALOG, Requirement, RequirementStatus, SpecField, SpecSheet
 from zelles.domain.validators import parse_aev, parse_number
 from zelles.graph.knowledge import KnowledgeGraph
+from zelles.i18n import tr
 
 # ---------------------------------------------------------------- product checks
 
@@ -193,7 +194,7 @@ def clarification_questions(
         if field not in present:
             out.append(Clarification(reason="missing", field=field, question=question))
     for conflict in graph.conflicts() if graph else []:
-        label = FIELD_CATALOG[conflict.field].label
+        label = tr(FIELD_CATALOG[conflict.field].label, "fr")
         where = f" pour « {conflict.scope} »" if conflict.scope else ""
         out.append(
             Clarification(
@@ -209,7 +210,7 @@ def clarification_questions(
                 Clarification(
                     reason="invalid",
                     field=req.field,
-                    question=f"La valeur « {req.value} » ({FIELD_CATALOG[req.field].label}) "
+                    question=f"La valeur « {req.value} » ({tr(FIELD_CATALOG[req.field].label, 'fr')}) "
                     "semble incohérente. Pouvez-vous la confirmer ?",
                 )
             )
