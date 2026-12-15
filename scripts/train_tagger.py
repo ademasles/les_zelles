@@ -107,10 +107,7 @@ def train(args: argparse.Namespace) -> None:
         label2id={name: i for i, name in enumerate(LABELS)},
     )
 
-    def metrics(pred: Any) -> dict[str, float]:
-        """Token-level F1 on the held-out tenders, the O label left out."""
-        guess = np.argmax(pred.predictions, axis=-1)
-        gold = pred.label_ids
+    def score(guess: Any, gold: Any) -> dict[str, float]:
         keep = gold != -100
         tp = int(((guess == gold) & (gold > 0) & keep).sum())
         fp = int(((guess != gold) & (guess > 0) & keep).sum())
@@ -119,8 +116,23 @@ def train(args: argparse.Namespace) -> None:
         r = tp / (tp + fn) if tp + fn else 0.0
         return {"f1": 2 * p * r / (p + r) if p + r else 0.0, "precision": p, "recall": r}
 
+    def metrics(pred: Any) -> dict[str, float]:
+        """Token-level F1 on the held-out tenders, the O label left out, overall and per field."""
+        guess = np.argmax(pred.predictions, axis=-1)
+        gold = pred.label_ids
+        found = score(guess, gold)
+        for i, field in enumerate(FIELDS):
+            mine = {2 * i + 1, 2 * i + 2}
+            found[f"f1_{field}"] = score(
+                np.where(np.isin(guess, list(mine)), guess, 0),
+                np.where(np.isin(gold, list(mine)) | (gold == -100), gold, 0),
+            )["f1"]
+        return found
+
     out = Path(args.out)
     train_set = encode(tokenizer, fit)
+    marked = sum(1 for w in train_set for label in w["labels"] if label > 0)
+    print(f"{len(train_set)} training windows, {marked} tokens inside a value")
     steps = -(-len(train_set) // args.batch) * args.epochs
     trainer = Trainer(
         model=model,
@@ -136,8 +148,11 @@ def train(args: argparse.Namespace) -> None:
             save_strategy="epoch",
             save_total_limit=1,
             load_best_model_at_end=True,
-            metric_for_best_model="f1",
-            fp16=torch.cuda.is_available(),
+            # the held-out loss falls every epoch; F1 sits at 0 for the first ones and a tie
+            # there would keep the first, barely trained, epoch
+            metric_for_best_model="eval_loss",
+            logging_steps=20,
+            fp16=args.fp16 and torch.cuda.is_available(),
             report_to="none",
             seed=args.seed,
         ),
@@ -156,9 +171,20 @@ def train(args: argparse.Namespace) -> None:
         "held_out_tenders": len({r["case"] for r in held}),
         "epochs": args.epochs,
         "held_out": {k: round(v, 4) for k, v in final.items() if isinstance(v, float)},
+        "best_checkpoint": trainer.state.best_model_checkpoint,
+        "epochs_seen": [
+            {k: round(v, 4) for k, v in log.items() if k in {"epoch", "eval_loss", "eval_f1"}}
+            for log in trainer.state.log_history
+            if "eval_loss" in log
+        ],
+        "train_loss": [
+            round(log["loss"], 4) for log in trainer.state.log_history if "loss" in log
+        ],
     }
     (out / "train_report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps(report, indent=2))
+    if not final.get("eval_f1"):
+        raise SystemExit("The model tags nothing on the held-out tenders: do not use it.")
 
 
 def main() -> None:
@@ -169,12 +195,13 @@ def main() -> None:
         cmd.add_argument("data", type=Path)
         if name == "train":
             cmd.add_argument("--out", default="tagger")
-            cmd.add_argument("--base", default="almanach/camembert-base")
-            cmd.add_argument("--epochs", type=int, default=6)
+            cmd.add_argument("--base", default="FacebookAI/xlm-roberta-base")
+            cmd.add_argument("--epochs", type=int, default=8)
             cmd.add_argument("--lr", type=float, default=5e-5)
             cmd.add_argument("--batch", type=int, default=16)
             cmd.add_argument("--held-out", type=int, default=4)
             cmd.add_argument("--seed", type=int, default=13)
+            cmd.add_argument("--fp16", action="store_true", help="half precision on a GPU")
     args = parser.parse_args()
     {"check": check, "train": train}[args.command](args)
 
