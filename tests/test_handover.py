@@ -197,7 +197,11 @@ def test_a_mark_from_a_rule_often_wrong_is_to_check() -> None:
     }
     sheet = _filled(check=dict.fromkeys(rules, record))
     fitting = _row(sheet, "Fitting", "New build, inside insulation")
-    assert fitting.text == "X" and fitting.check
+    assert fitting.text == "X" and fitting.doubtful and not fitting.check
+    french = load_workbook(io.BytesIO(handover_xlsx(sheet, "fr")))["Transmission"]
+    cell = next(r for r in french.iter_rows() if r[0].value == fitting.label)[1]
+    assert cell.value == "X ?" and "its rule" not in cell.comment.text
+    assert "sa règle" in cell.comment.text
 
 
 def test_a_form_must_name_one_of_its_columns_and_one_way_per_row() -> None:
