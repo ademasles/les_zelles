@@ -7,11 +7,13 @@ import { DropVeil } from "../components/DropVeil";
 import { Tape } from "../components/Tape";
 import { TenderFiles } from "../components/TenderFiles";
 import { TopBar } from "../components/TopBar";
-import { fileUrl, tenders, type DocumentDetail, type RecapSummary, type TenderFile } from "../lib/api";
+import { fileUrl, tenders, type DocumentDetail, type ReviewedRecap, type TenderFile } from "../lib/api";
 import { useFileDrop } from "../lib/drop";
-import { count, date, say, t, time } from "../lib/i18n";
+import { count, date, lang, say, t, time } from "../lib/i18n";
 import { STEPS, href, type Step } from "../lib/router";
 import { info } from "../lib/session";
+import { CheckStep } from "./CheckStep";
+import { RecapStep } from "./RecapStep";
 import "./Workspace.css";
 
 const STEP_NAMES: Record<Step, string> = {
@@ -24,15 +26,19 @@ const STEP_NAMES: Record<Step, string> = {
 
 export function Workspace({ id, step }: { id: string; step: Step }) {
   const [doc, setDoc] = useState<DocumentDetail | null>(null);
-  const [recap, setRecap] = useState<RecapSummary | null>(null);
+  const [recap, setRecap] = useState<ReviewedRecap | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pane, setPane] = usePaneWidth("zelles_source_width", 480);
   const [files, setFiles] = useState<TenderFile[] | null>(null);
   const [filesBusy, setFilesBusy] = useState(false);
   const [filesError, setFilesError] = useState<string | null>(null);
 
+  const language = lang.value;
+  const loadRecap = () =>
+    tenders.recap(id, language).then(setRecap, () => setRecap(null));
+
   const refresh = () => {
-    tenders.recap(id).then(setRecap, () => setRecap(null));
+    void loadRecap();
     tenders.files(id).then(setFiles, () => setFiles(null));
   };
 
@@ -44,6 +50,10 @@ export function Workspace({ id, step }: { id: string; step: Step }) {
     tenders.detail(id).then(setDoc, (e: Error) => setError(e.message));
     refresh();
   }, [id]);
+
+  useEffect(() => {
+    void loadRecap();
+  }, [language]);
 
   const addDpgf = async (file: File) => {
     setFilesError(null);
@@ -173,12 +183,20 @@ export function Workspace({ id, step }: { id: string; step: Step }) {
         <main id="main" tabIndex={-1} class="ws-main">
           {error ? (
             <p class="notice-error" role="alert">{t(error)}</p>
+          ) : step === "check" && recap ? (
+            <CheckStep id={id} reviewed={recap} onChanged={loadRecap} />
+          ) : step === "recap" && recap ? (
+            <RecapStep id={id} reviewed={recap} onChanged={loadRecap} />
           ) : (
             <section aria-labelledby="step-title">
               <h2 id="step-title">{t(STEP_NAMES[step])}</h2>
-              <p class="muted small coming">
-                {t("This step is being rebuilt. Until it is, use the current page.")} <a href="/">{t("Open the current page")}</a>
-              </p>
+              {(step === "check" || step === "recap") && !recap ? (
+                <p class="muted small coming">{t("Loading…")}</p>
+              ) : (
+                <p class="muted small coming">
+                  {t("This step is being rebuilt. Until it is, use the current page.")} <a href="/">{t("Open the current page")}</a>
+                </p>
+              )}
             </section>
           )}
         </main>

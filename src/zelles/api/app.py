@@ -503,11 +503,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def review_line(
         state: StateDep, who: Who, document_id: str, change: ReviewAction
     ) -> dict[str, str]:
-        """Record one change to a recap line: edit, remove, restore or add."""
+        """Record one change to a recap line: edit, remove, restore or add; or leave out a
+        line to check, which restore offers again."""
         if not state.workspace.exists(document_id):
             raise HTTPException(404, "document not found")
         if change.action in ("edit", "add") and not (change.new_value or "").strip():
             raise HTTPException(422, "an edited or added line needs its text")
+        if change.action == "leave" and not change.value.strip():
+            raise HTTPException(422, "a line left out needs its text")
         state.workspace.add_review(document_id, change, by=who.name)
         return {"status": "saved"}
 

@@ -1,0 +1,73 @@
+.check { max-width: 760px; }
+.check-head p { margin-top: var(--s1); }
+.check-keys { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); margin-top: var(--s3); }
+.check-keys span { display: inline-flex; align-items: center; gap: var(--s1); }
+.check-status:empty { display: none; }
+.check-status { display: flex; align-items: center; gap: var(--s2); margin-top: var(--s2); color: var(--ink-2); }
+
+.check-list { margin: var(--s5) 0 0; padding: 0; list-style: none; }
+.check-group { margin: var(--s4) 0 var(--s1); color: var(--ink-2); font-weight: 600; }
+.check-entry:first-child .check-group { margin-top: 0; }
+
+.check-pick {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "mark value page" "mark where page";
+  gap: 0 var(--s3);
+  align-items: start;
+  width: 100%;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--rule);
+  border-bottom-width: 0;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.check-entry:last-child .check-pick, .check-entry.is-open .check-pick { border-bottom-width: 1px; }
+.check-entry:has(+ .check-entry .check-group) .check-pick { border-bottom-width: 1px; }
+.check-pick:hover { background: var(--sunk); }
+.check-pick .mark { grid-area: mark; padding-top: 2px; }
+.check-value { grid-area: value; font-weight: 500; overflow-wrap: anywhere; }
+.check-where { grid-area: where; }
+.check-page { grid-area: page; padding-top: 2px; white-space: nowrap; }
+
+.is-open .check-pick { border-color: var(--ink); border-left: 3px solid var(--check); background: var(--surface); }
+.check-detail {
+  display: grid;
+  gap: var(--s3);
+  padding: var(--s3) var(--s3) var(--s4) calc(var(--s3) + 3px);
+  border: 1px solid var(--ink);
+  border-top: 0;
+  border-left: 3px solid var(--check);
+  margin-bottom: var(--s2);
+  background: var(--surface);
+}
+.check-why { color: var(--check); font-weight: 500; }
+.check-quote {
+  margin: 0;
+  padding: var(--s2) var(--s3);
+  border-left: 2px solid var(--rule-strong);
+  background: var(--paper);
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}
+.check-quote mark { background: var(--check-bg); color: var(--ink); padding: 0 2px; }
+.check-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.check-actions .kbd, .check-status .kbd { margin-left: var(--s1); }
+.btn-primary .kbd { background: transparent; border-color: currentColor; color: inherit; }
+
+.check-edit { display: grid; gap: var(--s1); }
+.check-edit-row { display: flex; gap: var(--s2); }
+.check-edit input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 var(--s2);
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+  font: inherit;
+}
+
+.check-done { display: grid; justify-items: start; gap: var(--s3); margin-top: var(--s4); padding: var(--s5); border: 1px solid var(--rule); background: var(--surface); }
