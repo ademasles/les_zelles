@@ -52,18 +52,6 @@
 .empty { padding: var(--s8) 0; border-top: 1px solid var(--rule); }
 .notice-error { padding: var(--s3); border-left: 3px solid var(--danger); background: var(--surface); color: var(--danger); }
 
-.drop-veil {
-  position: fixed;
-  inset: var(--s3);
-  z-index: 50;
-  display: grid;
-  place-items: center;
-  border: 2px dashed var(--ink);
-  background: rgba(246, 244, 239, 0.92);
-  font-size: var(--fs-xl);
-  font-weight: 600;
-  pointer-events: none;
-}
 
 .narrow-only { display: none; }
 /* Narrow screens: each tender is a block, title first, details on one line. */

@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { KEY } from "../playwright.config";
+import { DPGF } from "./seed";
 
 const WCAG = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
@@ -81,4 +82,31 @@ test("the language switch puts the whole screen in French", async ({ page }) => 
   await expect(page.locator("html")).toHaveAttribute("lang", "fr");
   await page.reload();
   await expect(page.getByRole("heading", { name: "Appels d'offres", level: 1 })).toBeVisible();
+});
+
+test("an estimator reaches a tender in three actions after the address", async ({ page }) => {
+  await page.goto("./");
+  await page.getByLabel("Your key").fill(KEY); // 1
+  await page.keyboard.press("Enter"); // 2
+  await page.getByRole("link", { name: /Résidence Les Tilleuls/ }).click(); // 3
+  await expect(page.getByRole("heading", { name: "To check", level: 2 })).toBeVisible();
+});
+
+test("the tender keeps its DPGF, lists it, and lets it go", async ({ page, isMobile }) => {
+  test.skip(isMobile, "the documents panel is on wide screens until the phone step (UI.6)");
+  await signIn(page);
+  await page.getByRole("link", { name: /Résidence Les Tilleuls/ }).click();
+  const files = page.getByRole("region", { name: "Documents" });
+  await expect(files.getByText("CCTP", { exact: true })).toBeVisible();
+
+  const chooser = page.waitForEvent("filechooser");
+  await files.getByRole("button", { name: "Add the DPGF" }).click();
+  await (await chooser).setFiles(DPGF);
+  await expect(files.getByText("DPGF", { exact: true })).toBeVisible();
+  await expect(files.getByText(/priced lines read/)).toBeVisible();
+  await noViolations(page);
+
+  await files.getByRole("button", { name: "Remove the DPGF" }).click();
+  await files.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(files.getByRole("button", { name: "Add the DPGF" })).toBeVisible();
 });

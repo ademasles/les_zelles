@@ -3,9 +3,12 @@ import { Download, FileText } from "lucide-preact";
 import { Mark } from "../components/Mark";
 import { Menu, type MenuItem } from "../components/Menu";
 import { Splitter, usePaneWidth } from "../components/Splitter";
+import { DropVeil } from "../components/DropVeil";
 import { Tape } from "../components/Tape";
+import { TenderFiles } from "../components/TenderFiles";
 import { TopBar } from "../components/TopBar";
-import { fileUrl, tenders, type DocumentDetail, type RecapSummary } from "../lib/api";
+import { fileUrl, tenders, type DocumentDetail, type RecapSummary, type TenderFile } from "../lib/api";
+import { useFileDrop } from "../lib/drop";
 import { count, date, say, t, time } from "../lib/i18n";
 import { STEPS, href, type Step } from "../lib/router";
 import { info } from "../lib/session";
@@ -24,20 +27,62 @@ export function Workspace({ id, step }: { id: string; step: Step }) {
   const [recap, setRecap] = useState<RecapSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pane, setPane] = usePaneWidth("zelles_source_width", 480);
+  const [files, setFiles] = useState<TenderFile[] | null>(null);
+  const [filesBusy, setFilesBusy] = useState(false);
+  const [filesError, setFilesError] = useState<string | null>(null);
+
+  const refresh = () => {
+    tenders.recap(id).then(setRecap, () => setRecap(null));
+    tenders.files(id).then(setFiles, () => setFiles(null));
+  };
 
   useEffect(() => {
     setDoc(null);
     setError(null);
+    setFiles(null);
+    setFilesError(null);
     tenders.detail(id).then(setDoc, (e: Error) => setError(e.message));
-    tenders.recap(id).then(setRecap, () => setRecap(null));
+    refresh();
   }, [id]);
+
+  const addDpgf = async (file: File) => {
+    setFilesError(null);
+    if (!/\.xls[xm]$/i.test(file.name)) {
+      setFilesError(say("Only the DPGF, as an .xlsx file, can be added to a tender for now."));
+      return;
+    }
+    setFilesBusy(true);
+    try {
+      await tenders.addDpgf(id, file);
+      refresh();
+    } catch (e) {
+      setFilesError((e as Error).message);
+    } finally {
+      setFilesBusy(false);
+    }
+  };
+
+  const removeDpgf = async () => {
+    setFilesError(null);
+    try {
+      await tenders.removeDpgf(id);
+      refresh();
+    } catch (e) {
+      setFilesError((e as Error).message);
+    }
+  };
+
+  const dragging = useFileDrop((dropped) => {
+    const file = dropped[0];
+    if (file) void addDpgf(file);
+  });
 
   const sheet = doc?.sheet;
   const title = sheet?.title || sheet?.filename || "";
   const toCheck = recap?.counts.to_check ?? 0;
 
   const exports: MenuItem[] = [
-    { label: t("Recap (.xlsx)"), hint: t("One column per joinery item, each value with its page"), href: fileUrl(id, "recap.xlsx"), download: true },
+    { label: t("Recap (.xlsx)"), hint: files?.some((f) => f.kind === "dpgf") ? t("One column per joinery item, with the DPGF's priced lines") : t("One column per joinery item, each value with its page"), href: fileUrl(id, "recap.xlsx"), download: true },
     ...(info.value?.handover
       ? [{ label: t("Hand-over sheet"), hint: t("The firm's sheet, ready to print"), href: fileUrl(id, "handover.html") }]
       : []),
@@ -108,6 +153,7 @@ export function Workspace({ id, step }: { id: string; step: Step }) {
           </div>
         </header>
 
+        <div class="ws-rail">
         <nav class="ws-steps" aria-label={t("Steps")}>
           <ol>
             {STEPS.map((s, i) => (
@@ -121,6 +167,8 @@ export function Workspace({ id, step }: { id: string; step: Step }) {
             ))}
           </ol>
         </nav>
+        <TenderFiles files={files} busy={filesBusy} error={filesError} onAddDpgf={(f) => void addDpgf(f)} onRemoveDpgf={() => void removeDpgf()} />
+        </div>
 
         <main id="main" tabIndex={-1} class="ws-main">
           {error ? (
@@ -145,6 +193,7 @@ export function Workspace({ id, step }: { id: string; step: Step }) {
           <p class="muted small source-empty">{t("Pick a value to see the passage it comes from, on its page.")}</p>
         </aside>
       </div>
+      {dragging && <DropVeil label={t("Drop the DPGF to add it to this tender")} />}
     </>
   );
 }

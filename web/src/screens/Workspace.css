@@ -1,6 +1,6 @@
 .ws {
   display: grid;
-  grid-template-columns: 200px minmax(0, 1fr) 1px var(--pane, 480px);
+  grid-template-columns: 240px minmax(0, 1fr) 1px var(--pane, 480px);
   grid-template-rows: auto minmax(0, 1fr);
   height: calc(100% - var(--bar-h));
 }
@@ -43,7 +43,7 @@
 .about-panel dt { color: var(--ink-2); }
 .about-panel dd { margin: 0; }
 
-.ws-steps { border-right: 1px solid var(--rule); background: var(--paper); overflow: auto; }
+.ws-rail { border-right: 1px solid var(--rule); background: var(--paper); overflow: auto; }
 .ws-steps ol { margin: 0; padding: var(--s3) 0; list-style: none; }
 .ws-steps a {
   display: grid;
@@ -81,7 +81,8 @@
   .ws-progress { justify-items: start; }
   .tape { width: 100%; }
   .ws-actions { justify-content: space-between; }
-  .ws-steps { border-right: 0; border-bottom: 1px solid var(--rule); }
+  .ws-rail { border-right: 0; border-bottom: 1px solid var(--rule); }
+  .ws-rail .tender-files { display: none; }
   .ws-steps ol { display: flex; gap: var(--s1); padding: var(--s2) var(--s3); overflow-x: auto; }
   .ws-steps a { grid-template-columns: auto auto auto; white-space: nowrap; padding: var(--s2) var(--s3); }
   .splitter, .ws-source { display: none; }

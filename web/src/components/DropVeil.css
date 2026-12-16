@@ -1,0 +1,12 @@
+.drop-veil {
+  position: fixed;
+  inset: var(--s3);
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--ink);
+  background: color-mix(in srgb, var(--paper) 92%, transparent);
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  pointer-events: none;
+}

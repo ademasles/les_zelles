@@ -148,4 +148,24 @@ export const tenders = {
     });
   },
   job: (id: string) => request<Job>(`/jobs/${encodeURIComponent(id)}`),
+  files: (id: string) => request<TenderFile[]>(`/documents/${encodeURIComponent(id)}/files`),
+  addDpgf: (id: string, file: File) => {
+    const body = new FormData();
+    body.append("file", file);
+    return request<TenderFile>(`/documents/${encodeURIComponent(id)}/dpgf`, { method: "PUT", body });
+  },
+  removeDpgf: (id: string) =>
+    request<void>(`/documents/${encodeURIComponent(id)}/dpgf`, { method: "DELETE" }),
 };
+
+/** A file of the tender and what was read from it: values for a CCTP, priced lines for a DPGF. */
+export interface TenderFile {
+  kind: "cctp" | "dpgf";
+  filename: string;
+  size: number | null;
+  pages?: number;
+  read: number | null;
+  added_by?: string | null;
+  added_at?: string;
+  url: string;
+}
