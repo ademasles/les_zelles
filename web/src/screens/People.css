@@ -1,0 +1,30 @@
+.people-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--s3) var(--s4);
+  margin: var(--s6) 0;
+  padding: var(--s4);
+  border: 1px solid var(--rule);
+  background: var(--surface);
+}
+.people-add .field { flex: 1 1 220px; max-width: 320px; }
+.people-admin { display: flex; gap: var(--s2); align-items: center; min-height: 32px; }
+.key-once {
+  margin: 0 0 var(--s6);
+  padding: var(--s4);
+  border: 1px solid var(--ink);
+  border-left-width: 4px;
+  background: var(--surface);
+}
+.key-row { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; margin-top: var(--s3); }
+.key-row code {
+  flex: 1 1 320px;
+  padding: var(--s2) var(--s3);
+  background: var(--sunk);
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.people-acts { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; justify-content: flex-end; }
+.people .grid td { vertical-align: middle; }

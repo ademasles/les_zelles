@@ -77,6 +77,27 @@ export interface Catalogue {
   langs: string[];
 }
 
+export interface Person {
+  name: string;
+  role: "admin" | "member";
+  created_at: string;
+  revoked_at: string | null;
+}
+
+const json = (body: unknown): RequestInit => ({
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+export const people = {
+  list: () => request<Person[]>("/users"),
+  add: (name: string, role: Person["role"]) =>
+    request<{ name: string; key: string }>("/users", { method: "POST", ...json({ name, role }) }),
+  newKey: (name: string) =>
+    request<{ name: string; key: string }>(`/users/${encodeURIComponent(name)}/key`, { method: "POST" }),
+  revoke: (name: string) => request<void>(`/users/${encodeURIComponent(name)}`, { method: "DELETE" }),
+};
+
 export const api = {
   me: () => request<Me>("/me"),
   info: () => request<Info>("/info"),
@@ -287,6 +308,7 @@ export const tenders = {
     body.append("file", file);
     return request<TenderFile>(`/documents/${encodeURIComponent(id)}/dpgf`, { method: "PUT", body });
   },
+  remove: (id: string) => request<void>(`/documents/${encodeURIComponent(id)}`, { method: "DELETE" }),
   removeDpgf: (id: string) =>
     request<void>(`/documents/${encodeURIComponent(id)}/dpgf`, { method: "DELETE" }),
 };

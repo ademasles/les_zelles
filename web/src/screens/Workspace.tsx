@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import { Download } from "lucide-preact";
+import { Download, Paperclip } from "lucide-preact";
 import { Mark } from "../components/Mark";
 import { Menu, type MenuItem } from "../components/Menu";
 import { Splitter, usePaneWidth } from "../components/Splitter";
@@ -37,6 +37,7 @@ export function Workspace({ id, step }: { id: string; step: Step }) {
   const [files, setFiles] = useState<TenderFile[] | null>(null);
   const [filesBusy, setFilesBusy] = useState(false);
   const [filesError, setFilesError] = useState<string | null>(null);
+  const [filesOpen, setFilesOpen] = useState(false);
 
   const language = lang.value;
   const loadRecap = () =>
@@ -185,7 +186,14 @@ export function Workspace({ id, step }: { id: string; step: Step }) {
             ))}
           </ol>
         </nav>
-        <TenderFiles files={files} busy={filesBusy} error={filesError} onAddDpgf={(f) => void addDpgf(f)} onRemoveDpgf={() => void removeDpgf()} />
+        <button type="button" class="ws-files-toggle btn btn-ghost" aria-expanded={filesOpen} aria-controls="ws-files" onClick={() => setFilesOpen(!filesOpen)}>
+          <Paperclip aria-hidden="true" />
+          {t("Documents")}
+          {files && <span class="faint">{files.length}</span>}
+        </button>
+        <div id="ws-files" class={`ws-files ${filesOpen ? "is-open" : ""}`}>
+          <TenderFiles files={files} busy={filesBusy} error={filesError} onAddDpgf={(f) => void addDpgf(f)} onRemoveDpgf={() => void removeDpgf()} />
+        </div>
         </div>
 
         <main id="main" tabIndex={-1} class="ws-main">

@@ -67,7 +67,7 @@ from zeal.recap import draft_for, load_templates, recap_to_xlsx
 from zeal.rendering import highlight_boxes, render_page
 from zeal.review import ReviewAction, ReviewedRecap, in_language, keys_zip, review_recap
 from zeal.storage.db import FeedbackRow
-from zeal.storage.users import Users
+from zeal.storage.users import UserError, Users
 from zeal.storage.workspace import DocumentNotFoundError, LoadedDocument, Workspace
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "web" / "static"
@@ -239,6 +239,52 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def me(who: Who) -> dict[str, Any]:
         """Who the key or the session signs in as, and what they may do."""
         return {"name": who.name, "role": who.role, "open": who is OPEN}
+
+    # ------------------------------------------------------------------ people
+    def admin_only(who: Who) -> Principal:
+        if not who.admin:
+            raise HTTPException(403, "only an administrator manages people")
+        return who
+
+    Admin = Annotated[Principal, Depends(admin_only)]  # noqa: N806
+
+    class NewUser(BaseModel):
+        name: str = Field(min_length=1, max_length=64)
+        role: Literal["member", "admin"] = "member"
+
+    @app.get("/api/v1/users", tags=["people"])
+    async def list_users(state: StateDep, who: Admin) -> list[dict[str, Any]]:
+        """The people who may sign in, their role, and when they were added or revoked."""
+        return await asyncio.to_thread(state.auth.users.listing)
+
+    @app.post("/api/v1/users", tags=["people"], status_code=201)
+    async def add_user(state: StateDep, who: Admin, body: NewUser) -> dict[str, str]:
+        """Add a person; their key is in the answer, this once."""
+        try:
+            key = await asyncio.to_thread(state.auth.users.add, body.name, body.role)
+        except UserError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        return {"name": body.name.strip(), "key": key}
+
+    @app.post("/api/v1/users/{name}/key", tags=["people"])
+    async def new_user_key(state: StateDep, who: Admin, name: str) -> dict[str, str]:
+        """A new key for a person: the old one and its sessions stop, a revoked person is back."""
+        try:
+            key = await asyncio.to_thread(state.auth.users.new_key, name)
+        except UserError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        return {"name": name, "key": key}
+
+    @app.delete("/api/v1/users/{name}", tags=["people"], status_code=204)
+    async def revoke_user(state: StateDep, who: Admin, name: str) -> Response:
+        """Stop a person's key and sessions now; their name stays on what they did."""
+        if who.name and who.name.casefold() == name.strip().casefold():
+            raise HTTPException(409, "you cannot revoke your own key")
+        try:
+            await asyncio.to_thread(state.auth.users.revoke, name)
+        except UserError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        return Response(status_code=204)
 
     @app.get("/api/v1/info", tags=["meta"], dependencies=[api])
     async def info(state: StateDep) -> dict[str, Any]:

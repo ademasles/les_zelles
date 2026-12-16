@@ -65,3 +65,5 @@
   .tenders .by { display: none; }
   .narrow-only { display: inline; }
 }
+.tender-acts { width: 1%; white-space: nowrap; text-align: right; }
+.tender-confirm { display: inline-flex; flex-wrap: wrap; gap: var(--s2); align-items: center; justify-content: flex-end; white-space: normal; max-width: 360px; }

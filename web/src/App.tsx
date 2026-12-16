@@ -4,6 +4,7 @@ import { PRODUCT } from "./lib/product";
 import { route } from "./lib/router";
 import { auth, info, resume } from "./lib/session";
 import { Kit } from "./screens/Kit";
+import { People } from "./screens/People";
 import { SignIn } from "./screens/SignIn";
 import { Tenders } from "./screens/Tenders";
 import { Workspace } from "./screens/Workspace";
@@ -30,5 +31,6 @@ export function App() {
   const r = route.value;
   if (r.name === "tender") return <Workspace id={r.id} step={r.step} />;
   if (r.name === "kit") return <Kit />;
+  if (r.name === "people") return <People />;
   return <Tenders />;
 }
