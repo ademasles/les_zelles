@@ -2,6 +2,11 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- A tender comes from its whole consultation folder (DCE): drop the folder or its `.zip`, or pick it with "From a folder". Archives inside archives are opened (within size, count and depth limits, `ZEAL_MAX_FOLDER_MB`), each file is sorted by kind from its name, its folder or else its first page (rules, contract terms, plans, asbestos and lead surveys, thermal and acoustic studies, forms…), the joinery lot's CCTP is read and its DPGF attached, and every other file is kept and listed by kind in the tender. When several CCTPs remain and none names the joinery lot, the interface asks which one (`POST /api/v1/tenders`, `GET …/folder/{n}`).
+
 ## [0.2.0] - 2026-12-16
 
 Complete rewrite as an installable Python package (`zeal`). The project is now proprietary (source public, all rights reserved).
@@ -26,7 +31,6 @@ Complete rewrite as an installable Python package (`zeal`). The project is now p
 - The new interface's first two steps work: "To check" reads the lines the rules are least sure of one after the other, each taken as read, corrected or left out (keys K, C, X, U to undo), and "Recap" shows the whole form, where any line is corrected, removed, brought back or added. A line to check left out is recorded (`"leave"` in `POST …/recap/review`) and offered again by `"restore"`.
 - The new interface has every step and is now served at `/`: the hand-over sheet (the firm's rows and team columns, each mark opening the values and passages behind it, `GET /api/v1/documents/{id}/handover`), all values read with a search, and the questions to the client, ready to copy. The previous page moves to `/classic/` for one release; `/next/` links lead to `/`.
 - Administrators manage people from the interface (add someone, give a new key shown once, stop a key: `GET` and `POST /api/v1/users`, `POST …/users/{name}/key`, `DELETE …/users/{name}`) and delete a tender from the list after confirming. On a phone, the tender's documents fold under the steps.
-- A tender comes from its whole consultation folder (DCE): drop the folder or its `.zip`, or pick it with "From a folder". Archives inside archives are opened (within size, count and depth limits, `ZEAL_MAX_FOLDER_MB`), each file is sorted by kind from its name, its folder or else its first page (rules, contract terms, plans, asbestos and lead surveys, thermal and acoustic studies, forms…), the joinery lot's CCTP is read and its DPGF attached, and every other file is kept and listed by kind in the tender. When several CCTPs remain and none names the joinery lot, the interface asks which one (`POST /api/v1/tenders`, `GET …/folder/{n}`).
 - `Host` and `Origin` are checked on every request (`ZEAL_ALLOWED_HOSTS`), against DNS rebinding and cross-site calls.
 - Personal accounts: each person signs in with a key of their own (`zeal users add | key | revoke | list`), as a member or an administrator, and documents and recap changes record who made them. Sign-in is always on: a server with no key and no user adds a first administrator and prints their key once.
 - In the new interface, every value shows where it was read: the source pane shows its page with the passage marked when the CCTP has pages, and always the passage's text with the value underlined. The line being checked shows its source as it is reached; on a phone a picked value opens its source over the step.
