@@ -21,6 +21,9 @@ signs and publishes everything; nothing is built on a laptop.
    - builds the wheel and the source archive, writes a CycloneDX SBOM of what the
      wheel installs, and signs build provenance for all three and an SBOM
      attestation for the wheel;
+   - installs the wheel on Linux, Windows and macOS and runs the smoke test
+     (`.github/scripts/smoke.py`): the server starts, serves the interface, reads a
+     sample CCTP and gives its recap workbook. CI runs the same test on every change;
    - builds and pushes the Docker image to `ghcr.io/ademasles/zeal` tagged
      `0.2.0` and `0.2`, with BuildKit provenance and SBOM, a CycloneDX SBOM of the
      image, and signed provenance and SBOM attestations stored with the image;
@@ -36,7 +39,7 @@ Anyone can check that a file or the image was built by this repository's
 workflow from the tagged commit:
 
 ```sh
-gh attestation verify les_zelles-0.2.0-py3-none-any.whl --repo ademasles/zeal
+gh attestation verify zeal-0.2.0-py3-none-any.whl --repo ademasles/zeal
 gh attestation verify oci://ghcr.io/ademasles/zeal:0.2.0 --repo ademasles/zeal
 ```
 
