@@ -2,6 +2,11 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- A tender's consultation rules and contract terms, read from its RC, CCAP and AE: when the offers are due, whether the site visit is mandatory, the award criteria and their weights, the qualifications asked, variants and optional extras, how long the offers stay valid, the works and preparation periods, the delay penalty, the price form and the retention. Each term shows the passage, page and file it comes from; when two documents disagree, both show. A new step "Rules and contract" in the tender, and `GET /api/v1/documents/{id}/terms`.
+
 ## [0.2.0] - 2026-12-16
 
 Complete rewrite as an installable Python package (`zeal`). The project is now proprietary (source public, all rights reserved).
