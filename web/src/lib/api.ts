@@ -119,12 +119,80 @@ export interface RecapCounts {
   added: number;
   taken: number;
   to_check: number;
+  left?: number;
   pasteable: number;
 }
 
-export interface RecapSummary {
-  counts: RecapCounts;
+/** One line of the recap, with where it was read and what the estimator did with it. */
+export interface RecapValue {
+  value: string;
+  field: string | null;
+  page: number | null;
+  inherited: boolean;
+  quote: string;
+  label: string | null;
+  chunk_id: string | null;
+  review: "drafted" | "edited" | "removed" | "added";
+  drafted: string | null;
+  check: string | null;
+  asked: boolean;
 }
+
+export interface RecapRow {
+  label: string;
+  fields: string[];
+}
+
+export interface RecapSection {
+  title: string;
+  rows: RecapRow[];
+}
+
+export interface RecapColumn {
+  title: string;
+  group: string | null;
+  codes: string[];
+  kind: string | null;
+  cells: RecapValue[][];
+  to_check: RecapValue[][];
+}
+
+export interface RecapQuestion {
+  row: string;
+  field: string;
+  text: string;
+  items: string[];
+  values: RecapValue[];
+}
+
+export interface RecapGap {
+  row: string;
+  needed: string;
+  text: string;
+  items: string[];
+}
+
+export interface ReviewedRecap {
+  recap: { filename: string; template: { sections: RecapSection[] }; columns: RecapColumn[]; has_dpgf: boolean };
+  counts: RecapCounts;
+  minutes: number | null;
+  unmatched: number;
+  questions: RecapQuestion[];
+  gaps: RecapGap[];
+}
+
+/** One change to the recap, as the server records it. */
+export interface ReviewChange {
+  column: string;
+  row: string;
+  field: string;
+  action: "edit" | "remove" | "restore" | "add" | "leave";
+  value?: string;
+  new_value?: string;
+}
+
+/** The recap summary: what the header and the tape need. */
+export type RecapSummary = Pick<ReviewedRecap, "counts">;
 
 export interface Job {
   job_id: string;
@@ -138,7 +206,14 @@ export interface Job {
 
 export const tenders = {
   detail: (id: string) => request<DocumentDetail>(`/documents/${encodeURIComponent(id)}`),
-  recap: (id: string) => request<RecapSummary>(`/documents/${encodeURIComponent(id)}/recap`),
+  recap: (id: string, lang: string) =>
+    request<ReviewedRecap>(`/documents/${encodeURIComponent(id)}/recap?lang=${encodeURIComponent(lang)}`),
+  review: (id: string, change: ReviewChange) =>
+    request<{ status: string }>(`/documents/${encodeURIComponent(id)}/recap/review`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(change),
+    }),
   upload: (file: File) => {
     const body = new FormData();
     body.append("file", file);

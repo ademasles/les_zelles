@@ -218,6 +218,8 @@ def test_the_recap_is_reviewed_line_by_line(client: TestClient, sample_bytes: by
 
     no_text = {**change, "action": "edit"}
     assert client.post(f"/api/v1/documents/{doc}/recap/review", json=no_text).status_code == 422
+    blank_leave = {**change, "action": "leave", "value": " "}
+    assert client.post(f"/api/v1/documents/{doc}/recap/review", json=blank_leave).status_code == 422
     unknown = client.post("/api/v1/documents/0123456789abcdef/recap/review", json=change)
     assert unknown.status_code == 404
 

@@ -110,3 +110,70 @@ test("the tender keeps its DPGF, lists it, and lets it go", async ({ page, isMob
   await files.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(files.getByRole("button", { name: "Add the DPGF" })).toBeVisible();
 });
+
+test("lines to check are taken, corrected, left out and undone from the keyboard", async ({ page, isMobile }) => {
+  test.skip(isMobile, "one project changes the shared tender's review; the phone pass is UI.6");
+  await signIn(page);
+  await page.getByRole("link", { name: /Résidence Les Tilleuls/ }).click();
+  await expect(page.getByRole("heading", { name: "To check", level: 2 })).toBeVisible();
+  const queue = page.locator(".check-pick");
+  await expect(queue.first()).toBeVisible();
+  const before = await queue.count();
+  expect(before).toBeGreaterThan(1);
+  const status = page.getByRole("status");
+  await noViolations(page);
+
+  await page.keyboard.press("k");
+  await expect(status).toHaveText(/Taken into the recap/);
+  await expect(queue).toHaveCount(before - 1);
+  await page.keyboard.press("u");
+  await expect(status).toHaveText(/Undone/);
+  await expect(queue).toHaveCount(before);
+
+  await page.keyboard.press("x");
+  await expect(status).toHaveText(/Left out of the recap/);
+  await expect(queue).toHaveCount(before - 1);
+  await page.keyboard.press("u");
+  await expect(queue).toHaveCount(before);
+
+  await page.keyboard.press("c");
+  const line = page.getByLabel("The line as it should read");
+  await expect(line).toBeFocused();
+  await line.fill("Corrected in the browser test");
+  await page.keyboard.press("Enter");
+  await expect(status).toHaveText(/Corrected and taken/);
+  await expect(queue).toHaveCount(before - 1);
+  await noViolations(page);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(queue).toHaveCount(before);
+});
+
+test("the recap's lines are corrected, removed and brought back", async ({ page, isMobile }) => {
+  test.skip(isMobile, "one project changes the shared tender's review; the phone pass is UI.6");
+  await signIn(page);
+  await page.getByRole("link", { name: /Résidence Les Tilleuls/ }).click();
+  await page.getByRole("link", { name: /Recap/ }).first().click();
+  await expect(page.getByRole("heading", { name: "Recap", level: 2 })).toBeVisible();
+  const table = page.getByRole("region", { name: "Recap table" });
+  await noViolations(page);
+
+  const pvc = table.locator(".recap-line", { hasText: /^PVC/ }).first();
+  await pvc.hover();
+  await pvc.getByRole("button", { name: "Remove" }).click();
+  const removed = table.locator(".recap-line.is-removed", { hasText: "PVC" }).first();
+  await expect(removed).toBeVisible();
+  await removed.hover();
+  await removed.getByRole("button", { name: "Bring it back" }).click();
+  await expect(table.locator(".recap-line.is-removed")).toHaveCount(0);
+
+  const kept = table.locator(".recap-line", { hasText: /^PVC/ }).first();
+  await kept.hover();
+  await kept.getByRole("button", { name: "Correct" }).click();
+  await page.getByLabel("The line as it should read").fill("PVC blanc");
+  await page.keyboard.press("Enter");
+  const edited = table.locator(".recap-line.is-edited", { hasText: "PVC blanc" });
+  await expect(edited).toBeVisible();
+  await edited.hover();
+  await edited.getByRole("button", { name: "Back to the draft" }).click();
+  await expect(table.locator(".recap-line.is-edited")).toHaveCount(0);
+});

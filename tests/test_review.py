@@ -306,6 +306,50 @@ def test_a_clause_items_inherit_from_their_heading_is_taken_on_all_of_them() -> 
         assert _lines(back.recap, column, row) == []
 
 
+def _checked_recap(cctp: str, check: dict[str, RuleRecord]) -> Recap:
+    document, _ = parse_document(cctp.encode(), "cctp.md")
+    chunks = chunk_document(document)
+    sheet = SpecSheet(
+        document_id="d", filename="cctp.md", model="rules", requirements=extract_with_rules(chunks)
+    )
+    return draft_recap(build_items(sheet, chunks, check=check), filename="cctp.md", check=check)
+
+
+def test_a_line_to_check_left_out_is_no_longer_offered_until_restored() -> None:
+    recap = _checked_recap(CCTP, {"uw.1": RuleRecord(predicted=20, correct=5)})
+    own = "Uw ≤ 1,3 W/m2.K"
+    leave = _change(WINDOW, UW_ROW, F.UW, "leave", own)
+    done = review_recap(recap, [leave])
+    once = [(done.recap.columns[c].title, v.value) for c, _, v in offered_once(done.recap)]
+    assert (WINDOW, own) not in once
+    assert (done.counts.to_check, done.counts.left, done.counts.added, done.unmatched) == (
+        1,
+        1,
+        0,
+        0,
+    )
+    assert own not in [v for v, _ in _lines(done.recap, WINDOW, UW_ROW) if _ == "added"]
+
+    back = review_recap(recap, [leave, _change(WINDOW, UW_ROW, F.UW, "restore", own)])
+    assert (back.counts.to_check, back.counts.left, back.unmatched) == (2, 0, 0)
+
+
+def test_a_general_clause_left_out_leaves_it_on_the_items_too() -> None:
+    recap = _checked_recap(CCTP, {"uw.1": RuleRecord(predicted=20, correct=5)})
+    general = "Uw ≤ 1,4 W/m2.K"
+    done = review_recap(recap, [_change(GENERAL_COLUMN, UW_ROW, F.UW, "leave", general)])
+    assert not any(
+        v.value == general for c in done.recap.columns for cell in c.to_check for v in cell
+    )
+    assert (done.counts.to_check, done.counts.left) == (1, 1)
+
+
+def test_leaving_out_a_line_nothing_offers_is_counted_not_applied() -> None:
+    recap = _checked_recap(CCTP, {"uw.1": RuleRecord(predicted=20, correct=5)})
+    done = review_recap(recap, [_change(WINDOW, UW_ROW, F.UW, "leave", "Uw ≤ 9")])
+    assert (done.counts.left, done.unmatched, done.counts.to_check) == (0, 1, 2)
+
+
 def test_an_empty_cell_is_asked_until_the_estimator_fills_it() -> None:
     from .test_recap import _sisters_recap
 

@@ -43,7 +43,7 @@ from zelles.recap import (
 )
 from zelles.retrieval.text import comparable
 
-Change = Literal["edit", "remove", "restore", "add"]
+Change = Literal["edit", "remove", "restore", "add", "leave"]
 EXPECTED_DRAFT = "expected.draft.json"
 ITEMS_DRAFT = "items.draft.json"
 
@@ -80,6 +80,9 @@ class ReviewCounts(BaseModel):
     )
     to_check: int = Field(
         default=0, description="Lines to check left out of the recap: a shared clause once."
+    )
+    left: int = Field(
+        default=0, description="Lines to check the estimator read and left out, each once."
     )
 
     @computed_field  # type: ignore[prop-decorator]
@@ -281,6 +284,59 @@ def _taken_once(columns: Sequence[RecapColumn]) -> int:
     return len(counted)
 
 
+def _offered(recap: Recap, column: str, row: int, field: SpecField, text: str) -> RecapValue | None:
+    """The line to check a column offers on a row, as the draft offers it."""
+    for col in recap.columns:
+        if col.title != column or row >= len(col.to_check):
+            continue
+        for v in col.to_check[row]:
+            if v.field == field and _clean(v.value) == text:
+                return v
+    return None
+
+
+def _still_offered(
+    column: RecapColumn,
+    row: int,
+    value: RecapValue,
+    left: dict[tuple[str, int, str, str], RecapValue],
+) -> bool:
+    """Whether a line to check is still offered once the estimator left some out: a general
+    clause left out leaves its copies on the items, and a clause several items inherit,
+    left out on one, leaves it on all."""
+    text = _clean(value.value)
+    if (column.title, row, str(value.field), text) in left:
+        return False
+    for (title, _, field, said), out in left.items():
+        if column.title != GENERAL_COLUMN and value.inherited:
+            if title == GENERAL_COLUMN and field == str(value.field) and said == text:
+                return False
+            if same_clause(value, out):
+                return False
+    return True
+
+
+def _leave(
+    recap: Recap,
+    change: ReviewAction,
+    row: int,
+    left_out: dict[tuple[str, int, str, str], RecapValue],
+) -> bool | None:
+    """Leave out a line to check, or offer one left out again: whether a line was named,
+    or None for a change to the recap's own lines."""
+    key = (change.column, row, str(change.field), _clean(change.value))
+    if change.action == "leave":
+        offered = _offered(recap, change.column, row, change.field, key[3])
+        if offered is None:
+            return False
+        left_out[key] = offered
+        return True
+    if change.action == "restore" and key in left_out:
+        del left_out[key]
+        return True
+    return None
+
+
 def review_recap(recap: Recap, changes: Sequence[ReviewAction]) -> ReviewedRecap:
     """Replay the estimator's changes, in order, on a drafted recap.
 
@@ -288,7 +344,8 @@ def review_recap(recap: Recap, changes: Sequence[ReviewAction]) -> ReviewedRecap
     workbook leaves them out. A line the draft gave without a field cannot be reviewed. A
     line to check is taken by adding its text to its cell; a general clause taken in the
     general clauses is taken on the items that offer it too, and so is a clause several
-    items inherit from their parent heading, taken on the first of them.
+    items inherit from their parent heading, taken on the first of them. A line to check
+    left out is no longer offered, and restoring it offers it again.
     """
     labels = [row.label for row in recap.template.rows()]
     grid = [
@@ -297,11 +354,15 @@ def review_recap(recap: Recap, changes: Sequence[ReviewAction]) -> ReviewedRecap
     ]
     titles = [column.title for column in recap.columns]
     unmatched = 0
+    left_out: dict[tuple[str, int, str, str], RecapValue] = {}
     for change in changes:
         if change.column not in titles or change.row not in labels:
             unmatched += 1
             continue
         row = labels.index(change.row)
+        if (handled := _leave(recap, change, row, left_out)) is not None:
+            unmatched += not handled
+            continue
         applied = False
         for c, title in enumerate(titles):
             if title == change.column:
@@ -319,7 +380,10 @@ def review_recap(recap: Recap, changes: Sequence[ReviewAction]) -> ReviewedRecap
     counts = ReviewCounts()
     columns: list[RecapColumn] = []
     for column, cells in zip(recap.columns, grid, strict=True):
-        offered = [list(lines) for lines in column.to_check] or [[] for _ in cells]
+        offered = [
+            [v for v in lines if _still_offered(column, r, v, left_out)]
+            for r, lines in enumerate(column.to_check)
+        ] or [[] for _ in cells]
         shown: list[list[RecapValue]] = []
         for cell, left in zip(cells, offered, strict=True):
             shown.append([])
@@ -343,6 +407,7 @@ def review_recap(recap: Recap, changes: Sequence[ReviewAction]) -> ReviewedRecap
     reviewed = recap.model_copy(update={"columns": columns})
     counts.to_check = len(offered_once(reviewed))
     counts.taken = _taken_once(columns)
+    counts.left = len(left_out)
     times = [c.at for c in changes if c.at is not None]
     minutes = (max(times) - min(times)).total_seconds() / 60 if times else None
     return ReviewedRecap(

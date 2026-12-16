@@ -557,6 +557,36 @@ def _typeset(text: str) -> str:
 
 # The new web interface (web/src), read by tests/test_i18n.py.
 _UI = {
+    "Add a line to {item}, {row}": "Ajouter une ligne à {item}, {row}",
+    "Cancel": "Annuler",
+    "Corrected and taken into the recap.": "Corrigée et reprise dans le récap.",
+    "Enter to save, Escape to cancel": "Entrée pour enregistrer, Échap pour annuler",
+    "Every line to check has been read.": "Toutes les lignes à vérifier ont été lues.",
+    "Go to the recap": "Aller au récap",
+    "Leave out": "Écarter",
+    "Left out of the recap.": "Écartée du récap.",
+    "Loading…": "Chargement…",
+    "Move": "Se déplacer",
+    "New line": "Nouvelle ligne",
+    "Recap table": "Tableau du récap",
+    "Save": "Enregistrer",
+    "Take": "Reprendre",
+    "Taken into the recap.": "Reprise dans le récap.",
+    "Taking it takes it on {n} item.": "La reprendre la reprend sur {n} ouvrage.",
+    "Taking it takes it on {n} items.": "La reprendre la reprend sur {n} ouvrages.",
+    "The line as it should read": "La ligne telle qu'elle doit se lire",
+    "Undo": "Annuler",
+    "Undone.": "Annulé.",
+    "What the line gives": "Ce que donne la ligne",
+    "p. {n}": "p. {n}",
+    "{n} line the rules are least sure of. Take it as read, correct it or leave it out.": (
+        "{n} ligne dont les règles sont le moins sûres. Reprenez-la telle quelle, corrigez-la"
+        " ou écartez-la."
+    ),
+    "{n} lines the rules are least sure of. Take each as read, correct it or leave it out.": (
+        "{n} lignes dont les règles sont le moins sûres. Reprenez chacune telle quelle,"
+        " corrigez-la ou écartez-la."
+    ),
     "Add the DPGF": "Ajouter le DPGF",
     "An .xlsx file, or drop it on the page. Its priced lines go into the recap.": (
         "Un fichier .xlsx, ou déposez-le sur la page. Ses lignes chiffrées vont dans le récap."
