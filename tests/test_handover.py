@@ -289,3 +289,12 @@ def test_the_api_serves_the_sheet_when_the_firm_has_one(tmp_path: Path) -> None:
         assert client.get("/handover.css").status_code == 200
         book = load_workbook(io.BytesIO(client.get(f"/api/v1/documents/{doc}/recap.xlsx").content))
         assert book.sheetnames[0] == "Transmission"
+        sheet = client.get(f"/api/v1/documents/{doc}/handover?lang=fr").json()
+        assert sheet["proposed"] == "Study" and sheet["observations"]
+        site = next(s for s in sheet["sections"] if s["title"] == "Site")
+        asbestos = next(r for r in site["rows"] if r["label"].startswith("Asbestos"))
+        assert asbestos["mark"] == "?" and asbestos["evidence"][0]["chunk_id"]
+        assert "the tender mentions it" not in asbestos["check"][0]  # said in French
+        colours = next(s for s in sheet["sections"] if s["title"] == "Colours")
+        ticked = [r for r in colours["rows"] if r["mark"] == "X"]
+        assert ticked and all(ev["chunk_id"] for r in ticked for ev in r["evidence"])

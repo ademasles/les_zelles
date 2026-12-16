@@ -162,6 +162,7 @@ class Evidence(BaseModel):
     field: SpecField | None = None
     page: int | None = None
     quote: str = ""
+    chunk_id: str | None = Field(default=None, description="The passage it is read in.")
     items: list[str] = Field(default_factory=list, description="The columns it is read on.")
     check: str | None = Field(default=None, description="Why it is only offered to check.")
 
@@ -248,7 +249,7 @@ def _evidence(values: Sequence[tuple[RecapColumn, RecapValue, bool]]) -> list[Ev
             check = (value.check or "offered to check") if offered else None
             merged[key] = Evidence(
                 value=value.value, field=value.field, page=value.page, quote=value.quote,
-                check=check,
+                chunk_id=value.chunk_id, check=check,
             )  # fmt: skip
         if title not in merged[key].items:
             merged[key].items.append(title)
@@ -390,7 +391,9 @@ def _mentioned(row: FormRow, chunks: Sequence[Chunk]) -> FilledRow:
                 end = chunk.text.rfind(" ", m.end(), m.end() + 160)
                 end = end if end > 0 else m.end() + 160
                 quote = " ".join(chunk.text[start:end].split())
-                found.append(Evidence(value=w, page=chunk.page_at(m.start()), quote=quote))
+                found.append(
+                    Evidence(value=w, page=chunk.page_at(m.start()), quote=quote, chunk_id=chunk.id)
+                )
                 break
     if not found:
         return FilledRow(label=row.label)
@@ -442,6 +445,20 @@ def fill_form(
         sections=[_fill_section(recap, s, chunks) for s in form.sections],
         observations=observations(recap, lang),
     )
+
+
+def handover_in(handover: Handover, lang: Lang) -> Handover:
+    """The sheet as the web app shows it in ``lang``: why its marks and values are to
+    check. The firm's rows, sections and columns stay in the firm's own words."""
+    if lang == "en":
+        return handover
+    said = handover.model_copy(deep=True)
+    for section in said.sections:
+        for row in section.rows:
+            row.check = [reword_note(c, lang) for c in row.check]
+            for ev in row.evidence:
+                ev.check = reword_note(ev.check, lang) or None
+    return said
 
 
 # ------------------------------------------------------------------------------ observations
