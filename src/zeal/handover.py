@@ -187,8 +187,41 @@ class FilledSection(BaseModel):
     rows: list[FilledRow]
 
 
+class Entry(BaseModel):
+    """What a person wrote in one cell of the sheet: it stands over the draft."""
+
+    section: str = Field(max_length=500)
+    row: str = Field(max_length=500)
+    role: str = Field(max_length=200)
+    text: str | None = Field(
+        default=None,
+        max_length=2000,
+        description="Empty clears the draft's mark; null, in a change, goes back to the draft.",
+    )
+    by: str | None = None
+    at: str | None = None
+
+
+class Edits(BaseModel):
+    """Everything people wrote on a tender's sheet, kept beside it (``handover.json``)."""
+
+    cells: list[Entry] = Field(default_factory=list)
+    header: dict[str, str] = Field(default_factory=dict)
+    observations: str | None = Field(
+        default=None, max_length=20000, description="The observations as written; None: the draft."
+    )
+    by: str | None = None
+    at: str | None = None
+
+    def cell(self, section: str, row: str, role: str) -> Entry | None:
+        return next(
+            (e for e in self.cells if (e.section, e.row, e.role) == (section, row, role)), None
+        )
+
+
 class Handover(BaseModel):
-    """The hand-over sheet of one tender, its proposed column drafted."""
+    """The hand-over sheet of one tender, its proposed column drafted, with what people
+    wrote over it."""
 
     filename: str
     form: str
@@ -197,6 +230,45 @@ class Handover(BaseModel):
     header: list[str]
     sections: list[FilledSection]
     observations: list[str] = Field(default_factory=list)
+    edits: Edits = Field(default_factory=Edits)
+
+    def written(self, section: str, row: str, role: str) -> Entry | None:
+        return self.edits.cell(section, row, role)
+
+    def observations_text(self) -> list[str]:
+        """The observations as written when someone wrote them, else the draft."""
+        if self.edits.observations is None:
+            return self.observations
+        return [line for line in self.edits.observations.splitlines() if line.strip()]
+
+
+def edit(handover: Handover, edits: Edits, change: Edits, by: str | None, at: str) -> Edits:
+    """``edits`` with ``change`` written over it: a cell whose text is None goes back to
+    the draft. Cells, header lines and roles must be the sheet's own."""
+    rows = {(s.title, r.label) for s in handover.sections for r in s.rows}
+    kept = {(e.section, e.row, e.role): e for e in edits.cells}
+    for entry in change.cells:
+        if (entry.section, entry.row) not in rows or entry.role not in handover.roles:
+            raise ValueError(f"the sheet has no cell {entry.section} / {entry.row} / {entry.role}")
+        kept.pop((entry.section, entry.row, entry.role), None)
+        if entry.text is not None:
+            kept[(entry.section, entry.row, entry.role)] = entry.model_copy(
+                update={"text": entry.text.strip(), "by": by, "at": at}
+            )
+    header = dict(edits.header)
+    for line, text in change.header.items():
+        if line not in handover.header:
+            raise ValueError(f"the sheet has no header line {line}")
+        if text.strip():
+            header[line] = text.strip()
+        else:
+            header.pop(line, None)
+    result = Edits(cells=list(kept.values()), header=header, observations=edits.observations,
+                   by=edits.by, at=edits.at)  # fmt: skip
+    if "observations" in change.model_fields_set:
+        result.observations = change.observations
+        result.by, result.at = by, at
+    return result
 
 
 _DB = re.compile(r"(\d{2}(?:[.,]\d)?)\s*db\b", re.IGNORECASE)
@@ -533,6 +605,11 @@ def handover_html(handover: Handover, lang: Lang = "en") -> str:
         for row in section.rows:
             cells = []
             for role in handover.roles:
+                written = handover.written(section.title, row.label, role)
+                if written is not None:
+                    by = f' title="{e(written.by)}"' if written.by else ""
+                    cells.append(f'<td class="role written"{by}>{e(written.text or "")}</td>')
+                    continue
                 if role != handover.proposed or not row.mark:
                     cells.append('<td class="role"></td>')
                     continue
@@ -552,10 +629,14 @@ def handover_html(handover: Handover, lang: Lang = "en") -> str:
         for r in handover.roles
     )
     header = "".join(
-        f'<div class="field"><span>{e(h)}</span><span class="blank"></span></div>'
+        f'<div class="field"><span>{e(h)}</span><span class="blank">'
+        f"{e(handover.edits.header.get(h, ''))}</span></div>"
         for h in handover.header
     )
-    observations_html = "".join(f"<li>{e(o)}</li>" for o in handover.observations)
+    observations_html = "".join(f"<li>{e(o)}</li>" for o in handover.observations_text())
+    obs_title = (
+        "Observations" if handover.edits.observations is not None else "Observations (draft)"
+    )
     sources = "".join(f'<li id="n{i}">{n}</li>' for i, n in enumerate(notes, start=1))
 
     def t(text: str) -> str:
@@ -572,7 +653,7 @@ def handover_html(handover: Handover, lang: Lang = "en") -> str:
 <p class="muted">{lead}</p>
 <div class="head">{header}</div></header>
 <table class="sheet"><thead><tr><th></th>{heads}</tr></thead><tbody>{"".join(body)}</tbody></table>
-<section class="observations"><h2>{t("Observations (draft)")}</h2>
+<section class="observations"><h2>{t(obs_title)}</h2>
 <ul>{observations_html or nothing}</ul></section>
 <section class="sources"><h2>{t("Sources of the proposed column")}</h2><ol>{sources}</ol></section>
 </body></html>
@@ -614,7 +695,7 @@ def add_handover_sheets(wb: object, handover: Handover, lang: Lang = "en") -> No
     ws.append([_cell(tr(_LEAD, lang, filename=handover.filename, role=handover.proposed))])
     ws["A2"].font = Font(italic=True, color="666666")
     for line in handover.header:
-        ws.append([_cell(line)])
+        ws.append([_cell(line), _cell(handover.edits.header.get(line, ""))])
     ws.append(["", *handover.roles])
     for cell in ws[ws.max_row]:
         cell.font = bold
@@ -625,7 +706,11 @@ def add_handover_sheets(wb: object, handover: Handover, lang: Lang = "en") -> No
             cell.font, cell.fill = bold, section_fill
         for row in section.rows:
             ws.append([_cell(row.label)])
-            if not row.mark:
+            for at, role in enumerate(handover.roles, start=2):
+                written = handover.written(section.title, row.label, role)
+                if written is not None:
+                    ws.cell(ws.max_row, at).value = _cell(written.text or "")
+            if not row.mark or handover.written(section.title, row.label, handover.proposed):
                 continue
             cell = ws.cell(ws.max_row, proposed_col)
             cell.value = _cell(f"{row.text}{' ?' if row.doubtful and row.mark != '?' else ''}")
@@ -665,10 +750,12 @@ def add_handover_sheets(wb: object, handover: Handover, lang: Lang = "en") -> No
         src.column_dimensions[column].width = width
     src.freeze_panes = "A2"
 
-    obs = wb.create_sheet(_sheet(tr("Observations (draft)", lang)), 2)
-    obs.append([tr("Observations (draft)", lang)])
+    written = handover.edits.observations is not None
+    title = tr("Observations" if written else "Observations (draft)", lang)
+    obs = wb.create_sheet(_sheet(title), 2)
+    obs.append([title])
     obs["A1"].font = bold
-    for line in handover.observations or [tr("Nothing found to note.", lang)]:
+    for line in handover.observations_text() or [tr("Nothing found to note.", lang)]:
         obs.append([_cell(line)])
     obs.column_dimensions["A"].width = 120
 
@@ -700,6 +787,8 @@ def handover_xlsx(handover: Handover, lang: Lang = "en") -> bytes:
 
 
 __all__ = [
+    "Edits",
+    "Entry",
     "Evidence",
     "FilledRow",
     "FilledSection",
@@ -709,6 +798,7 @@ __all__ = [
     "HandoverForm",
     "Ladder",
     "add_handover_sheets",
+    "edit",
     "choose_form",
     "fill_form",
     "handover_html",

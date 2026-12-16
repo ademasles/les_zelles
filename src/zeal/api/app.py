@@ -46,7 +46,9 @@ from zeal.domain.spec import FIELD_CATALOG
 from zeal.exports import to_csv, to_xlsx
 from zeal.extraction.confidence import rules_to_check
 from zeal.handover import (
+    Edits,
     Handover,
+    edit,
     choose_form,
     fill_form,
     handover_html,
@@ -507,7 +509,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         reviewed = await reviewed_recap(state, document_id, dpgf)
         said = lang or settings.lang
         form = choose_form(forms, reviewed.recap)
-        handover = fill_form(reviewed.recap, form, doc.chunks, said) if form else None
+        handover = await sheet_of(state, document_id, said, reviewed)
         body = await asyncio.to_thread(recap_to_xlsx, reviewed.recap, said, handover, doc.sheet)
         stem = Path(reviewed.recap.filename).stem
         return Response(
@@ -525,34 +527,63 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         """
         return await recap_response(state, document_id, lang)
 
+    async def sheet_of(
+        state: State, document_id: str, lang: Lang, reviewed: ReviewedRecap | None = None
+    ) -> Handover | None:
+        """The tender's sheet: the draft from the reviewed recap, with what people wrote."""
+        if not forms:
+            return None
+        doc = await load(state, document_id)
+        reviewed = reviewed or await reviewed_recap(state, document_id)
+        form = choose_form(forms, reviewed.recap)
+        if form is None:
+            return None
+        filled = fill_form(reviewed.recap, form, doc.chunks, lang)
+        written = await asyncio.to_thread(state.workspace.handover_edits, document_id)
+        filled.edits = Edits.model_validate(written)
+        return filled
+
+    async def sheet_or_404(state: State, document_id: str, lang: Lang) -> Handover:
+        sheet = await sheet_of(state, document_id, lang)
+        if sheet is None:
+            raise HTTPException(404, "no hand-over sheet is set (ZEAL_RECAP_TEMPLATE)")
+        return sheet
+
     @app.get("/api/v1/documents/{document_id}/handover.html", tags=["recap"], dependencies=[api])
     async def handover_page(
         state: StateDep, document_id: str, lang: LangQuery = None
     ) -> HTMLResponse:
-        """The firm's hand-over sheet, its proposed column drafted from the reviewed recap:
-        a page to read and print, each mark numbered to its sources."""
-        if not forms:
-            raise HTTPException(404, "no hand-over sheet is set (ZEAL_RECAP_TEMPLATE)")
-        doc = await load(state, document_id)
-        reviewed = await reviewed_recap(state, document_id)
+        """The firm's hand-over sheet: a page to read and print, the proposed column drafted
+        from the reviewed recap with each mark numbered to its sources, and what people
+        wrote on it."""
         said = lang or settings.lang
-        form = choose_form(forms, reviewed.recap)
-        assert form is not None
-        handover = fill_form(reviewed.recap, form, doc.chunks, said)
-        return HTMLResponse(handover_html(handover, said))
+        return HTMLResponse(handover_html(await sheet_or_404(state, document_id, said), said))
 
     @app.get("/api/v1/documents/{document_id}/handover", tags=["recap"], dependencies=[api])
     async def handover_sheet(state: StateDep, document_id: str, lang: LangQuery = None) -> Handover:
         """The firm's hand-over sheet as data: its rows, the proposed column drafted from
-        the reviewed recap, and each mark's values with their pages and passages."""
-        if not forms:
-            raise HTTPException(404, "no hand-over sheet is set (ZEAL_RECAP_TEMPLATE)")
-        doc = await load(state, document_id)
-        reviewed = await reviewed_recap(state, document_id)
+        the reviewed recap, each mark's values with their pages and passages, and what
+        people wrote over it."""
         said = lang or settings.lang
-        form = choose_form(forms, reviewed.recap)
-        assert form is not None
-        return handover_in(fill_form(reviewed.recap, form, doc.chunks, said), said)
+        return handover_in(await sheet_or_404(state, document_id, said), said)
+
+    @app.patch("/api/v1/documents/{document_id}/handover", tags=["recap"])
+    async def write_on_handover(
+        state: StateDep, who: Who, document_id: str, change: Edits, lang: LangQuery = None
+    ) -> Handover:
+        """Write on the sheet: a cell of any team's column (its text stands over the draft;
+        null takes it back to the draft), a header line, or the observations (null: the
+        draft again). Who wrote and when are kept."""
+        said = lang or settings.lang
+        sheet = await sheet_or_404(state, document_id, said)
+        try:
+            written = edit(sheet, sheet.edits, change, who.name, datetime.now(UTC).isoformat())
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        await asyncio.to_thread(
+            state.workspace.save_handover_edits, document_id, written.model_dump(mode="json")
+        )
+        return handover_in(sheet.model_copy(update={"edits": written}), said)
 
     @app.get("/api/v1/documents/{document_id}/recap", tags=["recap"], dependencies=[api])
     async def recap_review(

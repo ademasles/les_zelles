@@ -11,6 +11,7 @@ Layout, per document (content-addressed id, so no user input reaches a path)::
     data/documents/<id>/graph.json
     data/documents/<id>/dpgf.xlsx          # the tender's DPGF, when one was added
     data/documents/<id>/dpgf.json          # its name, size, who added it and when
+    data/documents/<id>/handover.json      # what people wrote on its hand-over sheet
 
 Deleting a document removes that folder and every row about it: its jobs, its
 feedback and the review of its recap. Nothing of it is kept.
@@ -269,6 +270,20 @@ class Workspace:
         for name in ("dpgf.xlsx", "dpgf.json"):
             (folder / name).unlink(missing_ok=True)
         return found
+
+    # ------------------------------------------------------------------ hand-over sheet
+    def handover_edits(self, document_id: str) -> dict[str, Any]:
+        """What people wrote on the tender's hand-over sheet; empty when nothing yet."""
+        found = self.path(document_id) / "handover.json"
+        return json.loads(found.read_text()) if found.exists() else {}
+
+    def save_handover_edits(self, document_id: str, edits: dict[str, Any]) -> None:
+        folder = self.path(document_id)
+        if not folder.exists():
+            raise DocumentNotFoundError(document_id)
+        part = folder / "handover.json.part"
+        part.write_text(json.dumps(edits, ensure_ascii=False, indent=2))
+        part.replace(folder / "handover.json")
 
     # ------------------------------------------------------------------ read
     def list_documents(self) -> list[dict[str, Any]]:

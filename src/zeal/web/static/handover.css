@@ -14,6 +14,7 @@ table.sheet th, table.sheet td { border: 1px solid var(--line); padding: 3px 6px
 table.sheet th:first-child, table.sheet td:first-child { width: 38%; }
 table.sheet thead th { font-size: 11.5px; }
 th.proposed, td.proposed { background: var(--proposed); }
+td.written { font-weight: 600; }
 td.doubt { background: var(--doubt); }
 td.manual { color: var(--ink); }
 tr.section th { text-align: left; background: var(--section); text-transform: uppercase; }

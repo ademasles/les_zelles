@@ -514,6 +514,7 @@ _HANDOVER = {
     "Hand-over sources": "Sources transmission",
     "Mark": "Repère",
     "Observations (draft)": "Observations (brouillon)",
+    "Observations": "Observations",
     "Nothing found to note.": "Rien de relevé.",
     "Sources of the proposed column": "Sources de la colonne proposée",
     "Draft from {filename}: the {role} column is proposed by the tool, to correct. Marks with ?"
