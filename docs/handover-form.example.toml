@@ -1,6 +1,6 @@
-# A hand-over sheet for les_zelles: the sheet a tender passes on from team to team, one
+# A hand-over sheet for Zeal: the sheet a tender passes on from team to team, one
 # column per team, rows that are mostly the firm's own option list. Keep your firm's own
-# sheet next to its data (never in this repository), in the folder ZELLES_RECAP_TEMPLATE
+# sheet next to its data (never in this repository), in the folder ZEAL_RECAP_TEMPLATE
 # points at: a file with "roles" is a hand-over sheet, one without a recap form.
 # The draft fills the "proposed" column; the others stay for each team.
 #

@@ -9,10 +9,10 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from zelles.cli import app
-from zelles.config import get_settings
-from zelles.domain.spec import SpecField
-from zelles.extraction.confidence import (
+from zeal.cli import app
+from zeal.config import get_settings
+from zeal.domain.spec import SpecField
+from zeal.extraction.confidence import (
     RULE_TABLE,
     RuleRecord,
     follow,
@@ -20,7 +20,7 @@ from zelles.extraction.confidence import (
     rule_records,
     rules_to_check,
 )
-from zelles.extraction.rules import RULES, Rule
+from zeal.extraction.rules import RULES, Rule
 
 from .conftest import ROOT
 
@@ -90,8 +90,8 @@ def test_every_entry_of_the_shipped_record_judges_a_rule() -> None:
 def test_eval_writes_the_rule_record_on_a_train_set_only(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("ZELLES_DATA_DIR", str(tmp_path / "data"))
-    monkeypatch.setenv("ZELLES_OCR_ENABLED", "false")
+    monkeypatch.setenv("ZEAL_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("ZEAL_OCR_ENABLED", "false")
     get_settings.cache_clear()
     golden, out = str(ROOT / "evals/golden"), tmp_path / "record.json"
     result = CliRunner().invoke(app, ["eval", golden, "--rule-table", str(out)])

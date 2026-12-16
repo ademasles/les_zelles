@@ -1,6 +1,6 @@
 # Threat model
 
-One page on what les_zelles protects, from whom, and what it leaves to the people who host it. It describes the code on `main`; a line marked *planned* is not built yet.
+One page on what Zeal protects, from whom, and what it leaves to the people who host it. It describes the code on `main`; a line marked *planned* is not built yet.
 
 ## What is protected
 
@@ -26,7 +26,7 @@ One server per firm, inside the firm's network, opened in a browser. It listens 
 | Hidden instructions in a tender steer the question agent | The agent's tools only read analysed documents; none writes, deletes or calls out. Model output is escaped in the web page. | The agent can still give a wrong answer; every answer cites its passages. |
 | Tender text leaks through logs, links or the browser | The log file takes no tender text (tested). The key never appears in a URL. API answers are sent with `Cache-Control: no-store`. | |
 | A stolen disk or a copied backup | | Backups and the data folder are not encrypted: keep them on an encrypted disk. |
-| A mistake inside the firm (wrong delete, lost data) | `zelles backup` and `zelles restore`, a damaged database refused at start, optional retention. | Anyone with the key can delete. *Planned*: roles and an audit log. |
+| A mistake inside the firm (wrong delete, lost data) | `zeal backup` and `zeal restore`, a damaged database refused at start, optional retention. | Anyone with the key can delete. *Planned*: roles and an audit log. |
 
 ## Left to the host
 

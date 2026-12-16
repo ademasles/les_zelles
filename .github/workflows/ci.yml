@@ -33,9 +33,9 @@ jobs:
       - run: uv run ruff format --check src tests
       - run: uv run ruff check src tests
       - run: uv run mypy src
-      - run: uv run pytest --cov=zelles --cov-report=term-missing:skip-covered
+      - run: uv run pytest --cov=zeal --cov-report=term-missing:skip-covered
       - name: extraction quality gate (rules only, no model needed)
-        run: uv run zelles eval evals/golden --model none --min-f1 0.85
+        run: uv run zeal eval evals/golden --model none --min-f1 0.85
 
   web:
     # The new interface (web/): types, unit tests, the committed build matches its
@@ -63,8 +63,8 @@ jobs:
       - run: npm run build
       - name: the committed build is the build of this source
         run: |
-          git status --porcelain -- ../src/zelles/web/static/next
-          test -z "$(git status --porcelain -- ../src/zelles/web/static/next)"
+          git status --porcelain -- ../src/zeal/web/static/next
+          test -z "$(git status --porcelain -- ../src/zeal/web/static/next)"
       - run: npm test
       - run: uv sync --locked
       - run: npx playwright install --with-deps chromium
@@ -121,6 +121,6 @@ jobs:
         with:
           context: .
           push: false
-          tags: les-zelles:ci
+          tags: zeal:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max

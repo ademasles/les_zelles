@@ -8,10 +8,10 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from tests.conftest import SERVER_KEY
-from zelles.api.app import create_app
-from zelles.config import Settings
+from zeal.api.app import create_app
+from zeal.config import Settings
 
-NEXT = Path(__file__).parents[1] / "src" / "zelles" / "web" / "static" / "next"
+NEXT = Path(__file__).parents[1] / "src" / "zeal" / "web" / "static" / "next"
 
 
 def test_the_new_interface_is_served_with_its_files(tmp_path: Path) -> None:

@@ -1,8 +1,8 @@
-from zelles.config import Settings
-from zelles.domain.spec import RequirementStatus, SpecField
-from zelles.llm.fake import FakeLLM, HashEmbedder
-from zelles.llm.pricing import Price
-from zelles.pipeline import analyze, estimate
+from zeal.config import Settings
+from zeal.domain.spec import RequirementStatus, SpecField
+from zeal.llm.fake import FakeLLM, HashEmbedder
+from zeal.llm.pricing import Price
+from zeal.pipeline import analyze, estimate
 
 from .fakes import extraction_responder
 
@@ -51,7 +51,7 @@ async def test_hybrid_search_prefers_relevant_passage(
 async def test_a_large_window_reads_the_whole_lot_in_small_groups(
     sample_bytes: bytes, settings: Settings
 ) -> None:
-    from zelles.extraction.llm_extractor import FINE_GROUPS
+    from zeal.extraction.llm_extractor import FINE_GROUPS
 
     llm = FakeLLM(extraction_responder)
     llm.context_tokens = 200_000  # type: ignore[attr-defined]
@@ -77,7 +77,7 @@ async def test_rules_can_be_turned_off_to_measure_a_model_alone(
 async def test_the_plan_counts_each_prompt_as_it_is_sent(
     sample_bytes: bytes, settings: Settings
 ) -> None:
-    from zelles.extraction.llm_extractor import FINE_GROUPS
+    from zeal.extraction.llm_extractor import FINE_GROUPS
 
     llm = FakeLLM(extraction_responder)
     llm.context_tokens = 200_000  # type: ignore[attr-defined]
@@ -105,7 +105,7 @@ async def test_a_tender_over_the_cost_limit_is_left_to_the_rules(
     capped = settings.model_copy(update={"llm_max_cost_usd": 0.5})
     sheet = (await analyze(sample_bytes, "cctp.md", settings=capped, llm=llm)).sheet
     assert not llm.calls and sheet.model == "rules" and sheet.requirements
-    assert any("ZELLES_LLM_MAX_COST_USD" in w and "would cost" in w for w in sheet.warnings)
+    assert any("ZEAL_LLM_MAX_COST_USD" in w and "would cost" in w for w in sheet.warnings)
 
     # a model whose price is unknown cannot be held to the limit
     llm.price = None  # type: ignore[attr-defined]

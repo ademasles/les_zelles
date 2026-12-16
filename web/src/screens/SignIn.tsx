@@ -22,7 +22,7 @@ export function SignIn() {
         }}
       >
         <div class="signin-head">
-          <span class="wordmark">{t(PRODUCT)}</span>
+          <span class="wordmark">{PRODUCT}</span>
           <span class="muted small">{t("For pricing exterior joinery lots")}</span>
         </div>
         <h1>{t("Sign in")}</h1>

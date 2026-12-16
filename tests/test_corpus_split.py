@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from zelles.corpus.split import assign, buyer_group, read_manifest
+from zeal.corpus.split import assign, buyer_group, read_manifest
 
 CASES = [(f"26-{i}", f"Commune {i // 2}") for i in range(30)]  # 15 buyers, 2 tenders each
 

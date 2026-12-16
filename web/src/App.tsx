@@ -1,5 +1,5 @@
 import { useEffect } from "preact/hooks";
-import { lang, setLanguage, t } from "./lib/i18n";
+import { lang, setLanguage } from "./lib/i18n";
 import { PRODUCT } from "./lib/product";
 import { route } from "./lib/router";
 import { auth, info, resume } from "./lib/session";
@@ -16,12 +16,12 @@ export function App() {
 
   // the server's language is the default until the person picks one
   useEffect(() => {
-    if (info.value && !localStorage.getItem("zelles_lang")) void setLanguage(info.value.lang, false);
+    if (info.value && !localStorage.getItem("zeal_lang")) void setLanguage(info.value.lang, false);
   }, [info.value]);
 
   // the tab says what the tool is, in the chosen language
   useEffect(() => {
-    document.title = t(PRODUCT);
+    document.title = PRODUCT;
   }, [lang.value]);
 
   const a = auth.value;

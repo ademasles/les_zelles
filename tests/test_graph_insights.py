@@ -1,9 +1,9 @@
-from zelles.config import Settings
-from zelles.domain.spec import Citation, Requirement, RequirementStatus, SpecField
-from zelles.graph.knowledge import EdgeType, NodeType, build_graph
-from zelles.graph.ontology import lookup, standard_key
-from zelles.insights import ProductSpec, Verdict, clarification_questions, compare_product
-from zelles.pipeline import analyze
+from zeal.config import Settings
+from zeal.domain.spec import Citation, Requirement, RequirementStatus, SpecField
+from zeal.graph.knowledge import EdgeType, NodeType, build_graph
+from zeal.graph.ontology import lookup, standard_key
+from zeal.insights import ProductSpec, Verdict, clarification_questions, compare_product
+from zeal.pipeline import analyze
 
 
 def test_standard_keys() -> None:
@@ -42,8 +42,8 @@ async def test_conflicts_and_clarifications(sample_bytes: bytes, settings: Setti
 
 
 def test_cross_references() -> None:
-    from zelles.domain.documents import Chunk
-    from zelles.domain.spec import SpecSheet
+    from zeal.domain.documents import Chunk
+    from zeal.domain.spec import SpecSheet
 
     chunks = [
         Chunk(
@@ -87,7 +87,7 @@ async def test_product_check(sample_bytes: bytes, settings: Settings) -> None:
 
 
 def test_missing_fields_become_questions() -> None:
-    from zelles.domain.spec import SpecSheet
+    from zeal.domain.spec import SpecSheet
 
     sheet = SpecSheet(
         document_id="x",

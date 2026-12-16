@@ -1,6 +1,6 @@
-# les_zelles
+# Zeal
 
-[![CI](https://github.com/ademasles/les_zelles/actions/workflows/ci.yml/badge.svg)](https://github.com/ademasles/les_zelles/actions/workflows/ci.yml)
+[![CI](https://github.com/ademasles/zeal/actions/workflows/ci.yml/badge.svg)](https://github.com/ademasles/zeal/actions/workflows/ci.yml)
 ![Python 3.12 | 3.13](https://img.shields.io/badge/python-3.12%20%7C%203.13-3776AB?logo=python&logoColor=white)
 [![uv](https://img.shields.io/badge/deps-uv-DE5FE9)](https://docs.astral.sh/uv/)
 [![Ruff](https://img.shields.io/badge/lint-ruff-D7FF64?logo=ruff&logoColor=black)](https://docs.astral.sh/ruff/)
@@ -13,7 +13,7 @@
 
 A joinery contractor answering a public tender (PVC, aluminium or wood windows, doors, curtain walls, shutters) receives a *DCE* with a 40 to 200 page *CCTP*. Before pricing, an estimator has to find every requirement that changes the cost or the product choice: frame material, Uw, glazing build-up, AEV class, acoustic Ra,tr, colours, security class, shutters, installation method, and the standards to comply with. Today that is a manual read, line by line, with a highlighter. Missing one line (an RC2 class on the ground floor, a 36 dB façade) means a wrong quote or a non-compliant delivery.
 
-les_zelles does that read and **shows its work**: every value comes with the exact quote, the page and a highlight on the page image. A value that cannot be found in the source is flagged, never silently kept.
+Zeal does that read and **shows its work**: every value comes with the exact quote, the page and a highlight on the page image. A value that cannot be found in the source is flagged, never silently kept.
 
 ## Results on real tenders
 
@@ -94,30 +94,30 @@ flowchart LR
 Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).
 
 ```bash
-git clone https://github.com/ademasles/les_zelles && cd les_zelles
+git clone https://github.com/ademasles/zeal && cd Zeal
 uv sync --extra ocr
 
 # 1. Rules only: free, offline, deterministic
-uv run zelles analyze path/to/cctp.pdf -o sheet.xlsx
+uv run zeal analyze path/to/cctp.pdf -o sheet.xlsx
 
 # Draft the technical recap: one column per joinery item, each value with its page.
-# ZELLES_RECAP_TEMPLATE points at your own form(s); see docs/recap-template.example.toml
-uv run zelles analyze path/to/cctp.pdf --recap recap.xlsx
+# ZEAL_RECAP_TEMPLATE points at your own form(s); see docs/recap-template.example.toml
+uv run zeal analyze path/to/cctp.pdf --recap recap.xlsx
 # With the tender's DPGF, each item also lists its priced lines: quantity, marks, sizes
-uv run zelles analyze path/to/cctp.pdf --recap recap.xlsx --dpgf path/to/dpgf.xlsx
+uv run zeal analyze path/to/cctp.pdf --recap recap.xlsx --dpgf path/to/dpgf.xlsx
 
 # 2. With a local model (https://ollama.com)
 ollama pull qwen3:8b && ollama pull bge-m3
-uv run zelles analyze path/to/cctp.pdf -m ollama:qwen3:8b -e ollama:bge-m3 --save
+uv run zeal analyze path/to/cctp.pdf -m ollama:qwen3:8b -e ollama:bge-m3 --save
 
 # 3. With Claude: what it would cost, then the run
 uv sync --extra anthropic
-export ZELLES_LLM_API_KEY=sk-ant-...
-uv run zelles analyze path/to/cctp.pdf -m anthropic:claude-sonnet-5-5 --estimate
-uv run zelles analyze path/to/cctp.pdf -m anthropic:claude-sonnet-5-5 --save
+export ZEAL_LLM_API_KEY=sk-ant-...
+uv run zeal analyze path/to/cctp.pdf -m anthropic:claude-sonnet-5-5 --estimate
+uv run zeal analyze path/to/cctp.pdf -m anthropic:claude-sonnet-5-5 --save
 
 # Web UI and API on http://127.0.0.1:8000
-uv run zelles serve
+uv run zeal serve
 ```
 
 No CCTP at hand? `evals/golden/residence_tilleuls/cctp.md` is a synthetic one you can upload.
@@ -130,7 +130,7 @@ docker compose --profile local up --build      # plus an Ollama container
 docker compose exec ollama ollama pull qwen3:8b
 ```
 
-The first start prints a key for a first administrator, `admin` (with Docker: `docker compose logs app`). The web page asks for it once; keep it in a password manager, add the others with `zelles users add NAME`, and replace a lost key with `zelles users key admin`. There is no way to run the app without signing in.
+The first start prints a key for a first administrator, `admin` (with Docker: `docker compose logs app`). The web page asks for it once; keep it in a password manager, add the others with `zeal users add NAME`, and replace a lost key with `zeal users key admin`. There is no way to run the app without signing in.
 
 Either way the app answers this machine only. To serve a team, put it behind an HTTPS proxy: see [docs/deployment.md](docs/deployment.md).
 
@@ -138,48 +138,48 @@ Either way the app answers this machine only. To serve a team, put it behind an 
 
 | Interface | Entry point |
 |---|---|
-| Web UI | `zelles serve`, then open `/`. Upload, follow progress live, browse the sheet with page highlights, ask questions, check a product, view the graph, review the recap line by line, download it (with the DPGF if you pick one), delete a document. |
-| CLI | `zelles analyze`, `ask`, `agent --trace`, `eval`, `serve`, `mcp`, `purge --older-than DAYS`, and `corpus find`, `split`, `manifest` to build a tender set, `corpus examples` for the article reader. Run `zelles --help`. |
-| REST API | `/api/v1`, OpenAPI docs at `/docs`. Optional `X-API-Key` header, the server's own key or a person's (`zelles users add`), never taken from a URL; the web UI asks for the key once and reads downloads, page images and progress with a 12-hour session cookie (`POST /api/v1/session`). `GET .../recap.xlsx` drafts the recap; `POST` it a `dpgf` file to add the priced lines. `GET .../recap` gives the recap with its review as JSON, `POST .../recap/review` records one change to a line, `GET .../recap/keys.zip` gives the reviewed lines as draft keys. `GET .../recap/changes` lists each change with who made it. `DELETE /api/v1/documents/{id}` (administrators) removes a document, its files, its analysis and its review. `GET /api/v1/me` says who the key signs in as. |
-| MCP | `zelles mcp` (stdio). See [docs/agent-and-graph.md](docs/agent-and-graph.md) for the Claude Desktop config. |
-| Python | `from zelles.pipeline import analyze` |
+| Web UI | `zeal serve`, then open `/`. Upload, follow progress live, browse the sheet with page highlights, ask questions, check a product, view the graph, review the recap line by line, download it (with the DPGF if you pick one), delete a document. |
+| CLI | `zeal analyze`, `ask`, `agent --trace`, `eval`, `serve`, `mcp`, `purge --older-than DAYS`, and `corpus find`, `split`, `manifest` to build a tender set, `corpus examples` for the article reader. Run `zeal --help`. |
+| REST API | `/api/v1`, OpenAPI docs at `/docs`. Optional `X-API-Key` header, the server's own key or a person's (`zeal users add`), never taken from a URL; the web UI asks for the key once and reads downloads, page images and progress with a 12-hour session cookie (`POST /api/v1/session`). `GET .../recap.xlsx` drafts the recap; `POST` it a `dpgf` file to add the priced lines. `GET .../recap` gives the recap with its review as JSON, `POST .../recap/review` records one change to a line, `GET .../recap/keys.zip` gives the reviewed lines as draft keys. `GET .../recap/changes` lists each change with who made it. `DELETE /api/v1/documents/{id}` (administrators) removes a document, its files, its analysis and its review. `GET /api/v1/me` says who the key signs in as. |
+| MCP | `zeal mcp` (stdio). See [docs/agent-and-graph.md](docs/agent-and-graph.md) for the Claude Desktop config. |
+| Python | `from zeal.pipeline import analyze` |
 
 ### Backups
 
-`zelles backup FOLDER` writes the database and every document's files to one zip, `zelles-backup-<UTC time>.zip`, even while the server runs (a document still being analysed is saved as uploaded: upload it again after a restore); `--keep 14` then removes the backups in FOLDER past the 14 newest. Run it every night, to a folder on another disk:
+`zeal backup FOLDER` writes the database and every document's files to one zip, `zeal-backup-<UTC time>.zip`, even while the server runs (a document still being analysed is saved as uploaded: upload it again after a restore); `--keep 14` then removes the backups in FOLDER past the 14 newest. Run it every night, to a folder on another disk:
 
 ```bash
 # crontab: at 2:00, keeping two weeks
-0 2 * * *  cd /opt/les_zelles && uv run zelles backup /mnt/nas/zelles --keep 14
+0 2 * * *  cd /opt/zeal && uv run zeal backup /mnt/nas/zeal --keep 14
 ```
 
-`zelles restore ARCHIVE` puts a backup back into an empty data folder, with the server stopped. It checks every file against the archive's manifest before it writes anything, and brings a backup from an older version up to date; `--check` only checks. Both commands take `--data-dir`, the server's data folder. With Docker, run `docker compose exec app zelles backup /data/backups --keep 14`, then copy that folder off the machine with `docker compose cp`. A database other than SQLite is backed up with its own tool.
+`zeal restore ARCHIVE` puts a backup back into an empty data folder, with the server stopped. It checks every file against the archive's manifest before it writes anything, and brings a backup from an older version up to date; `--check` only checks. Both commands take `--data-dir`, the server's data folder. With Docker, run `docker compose exec app zeal backup /data/backups --keep 14`, then copy that folder off the machine with `docker compose cp`. A database other than SQLite is backed up with its own tool.
 
 ## Configuration
 
-All settings are environment variables prefixed `ZELLES_` (or a `.env` file). See [.env.example](.env.example) and [`config.py`](src/zelles/config.py).
+All settings are environment variables prefixed `ZEAL_` (or a `.env` file). See [.env.example](.env.example) and [`config.py`](src/zeal/config.py).
 
 | Variable | Default | Notes |
 |---|---|---|
-| `ZELLES_LLM_MODEL` | `none` | `provider:model`, e.g. `ollama:qwen3:8b`, `anthropic:claude-sonnet-5-5` |
-| `ZELLES_EMBEDDING_MODEL` | `none` | `none` means BM25 only; `ollama:bge-m3` adds dense retrieval |
-| `ZELLES_LLM_CONCURRENCY` | `2` | Use `1` on a single local GPU |
-| `ZELLES_LLM_READER` | `groups` | `articles` has a small extraction model read each joinery article; see [docs/models.md](docs/models.md) |
-| `ZELLES_LLM_MAX_COST_USD` | unset | A tender whose model calls would cost more is read by the rules alone; `zelles analyze --estimate` gives the cost without running |
-| `ZELLES_DATABASE_URL` | SQLite in `data/` | Any SQLAlchemy URL; migrations run on startup |
-| `ZELLES_API_KEY` | unset | A key for scripts that signs in as `owner`, an administrator. People sign in with keys of their own (`zelles users add`); with neither, the first start adds `admin` and prints their key |
-| `ZELLES_LABS` | `false` | Shows the features still being proven: free questions and the agent, knowledge graph, product check, tool API, MCP server |
-| `ZELLES_ALLOWED_HOSTS` | `[]` | Names the server is reached by, beside `localhost`; other `Host` headers get a 400 |
-| `ZELLES_LOG_FILE` | `true` | The server keeps a rotating log file in `<data dir>/logs`, with no tender text |
-| `ZELLES_RETENTION_DAYS` | unset | Deletes each document, with its analysis and review, this many days after it was added; checked at start, then hourly |
-| `ZELLES_OCR_ENABLED` | `true` | OCR for scanned pages (Tesseract, else Docling) |
-| `ZELLES_RECAP_TEMPLATE` | unset | TOML recap form, or a folder of them; one row per field when unset. See [the example](docs/recap-template.example.toml). A file with team columns is the firm's hand-over sheet ([example](docs/handover-form.example.toml)) |
-| `ZELLES_RECAP_CHECK_BELOW` | `0.4` | Recap lines from a rule right less often than this on the public train tenders are offered to check, not shown; `0` shows them all |
+| `ZEAL_LLM_MODEL` | `none` | `provider:model`, e.g. `ollama:qwen3:8b`, `anthropic:claude-sonnet-5-5` |
+| `ZEAL_EMBEDDING_MODEL` | `none` | `none` means BM25 only; `ollama:bge-m3` adds dense retrieval |
+| `ZEAL_LLM_CONCURRENCY` | `2` | Use `1` on a single local GPU |
+| `ZEAL_LLM_READER` | `groups` | `articles` has a small extraction model read each joinery article; see [docs/models.md](docs/models.md) |
+| `ZEAL_LLM_MAX_COST_USD` | unset | A tender whose model calls would cost more is read by the rules alone; `zeal analyze --estimate` gives the cost without running |
+| `ZEAL_DATABASE_URL` | SQLite in `data/` | Any SQLAlchemy URL; migrations run on startup |
+| `ZEAL_API_KEY` | unset | A key for scripts that signs in as `owner`, an administrator. People sign in with keys of their own (`zeal users add`); with neither, the first start adds `admin` and prints their key |
+| `ZEAL_LABS` | `false` | Shows the features still being proven: free questions and the agent, knowledge graph, product check, tool API, MCP server |
+| `ZEAL_ALLOWED_HOSTS` | `[]` | Names the server is reached by, beside `localhost`; other `Host` headers get a 400 |
+| `ZEAL_LOG_FILE` | `true` | The server keeps a rotating log file in `<data dir>/logs`, with no tender text |
+| `ZEAL_RETENTION_DAYS` | unset | Deletes each document, with its analysis and review, this many days after it was added; checked at start, then hourly |
+| `ZEAL_OCR_ENABLED` | `true` | OCR for scanned pages (Tesseract, else Docling) |
+| `ZEAL_RECAP_TEMPLATE` | unset | TOML recap form, or a folder of them; one row per field when unset. See [the example](docs/recap-template.example.toml). A file with team columns is the firm's hand-over sheet ([example](docs/handover-form.example.toml)) |
+| `ZEAL_RECAP_CHECK_BELOW` | `0.4` | Recap lines from a rule right less often than this on the public train tenders are offered to check, not shown; `0` shows them all |
 
 ## Project layout
 
 ```
-src/zelles/
+src/zeal/
   domain/        documents, spec fields, validators, items, sizes, topics, DPGF links (pure, no I/O)
   ingest/        PDF/DOCX/TXT parsing with bboxes, OCR, outline detection, chunking, DPGF reading
   retrieval/     French BM25, dense embeddings, RRF fusion

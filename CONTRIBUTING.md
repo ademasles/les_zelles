@@ -13,9 +13,9 @@ make check
 ## Ground rules
 
 - `make check` must pass: ruff (format and lint), mypy strict, pytest, and the eval gate.
-- Tests never call the network. Use `zelles.llm.fake.FakeLLM` and `HashEmbedder`, or `respx` for HTTP adapters.
-- A change to rules, prompts or verification comes with the `zelles eval` result before and after.
-- Keep the domain layer (`zelles.domain`) free of I/O.
+- Tests never call the network. Use `zeal.llm.fake.FakeLLM` and `HashEmbedder`, or `respx` for HTTP adapters.
+- A change to rules, prompts or verification comes with the `zeal eval` result before and after.
+- Keep the domain layer (`zeal.domain`) free of I/O.
 - Commits and PR titles follow the conventions below.
 
 ## Commits and pull requests
@@ -25,14 +25,14 @@ make check
 - One change per commit. Add a body only when the why is not obvious from the diff.
 - Branches are short-lived and named after the change (`feat/rules-precision`, `fix/ollama-timeout`).
 - PRs are squash-merged, and the PR title becomes the commit on main, so it follows the same format. The `PR title` check enforces it; the `commit-msg` hook (`uv run pre-commit install`) checks local commits.
-- PR descriptions follow the template: Summary, Why, Testing. For a change to rules, prompts or verification, put the `zelles eval` result before and after in Why.
+- PR descriptions follow the template: Summary, Why, Testing. For a change to rules, prompts or verification, put the `zeal eval` result before and after in Why.
 
 ## Adding a field
 
 1. Add it to `SpecField` and `FIELD_CATALOG` in `domain/spec.py`, with French search terms.
 2. Add a validator in `domain/validators.py` if it has a format or a range.
 3. Put it in a group in `extraction/llm_extractor.py`, and add rules to its family's module under `extraction/rules/` if the wording is regular.
-4. Add expectations to a golden case and run `zelles eval`.
+4. Add expectations to a golden case and run `zeal eval`.
 
 ## Adding a golden case
 

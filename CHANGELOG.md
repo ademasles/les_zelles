@@ -4,11 +4,12 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [0.2.0] - unreleased
 
-Complete rewrite as an installable Python package (`zelles`). The project is now proprietary (source public, all rights reserved).
+Complete rewrite as an installable Python package (`zeal`). The project is now proprietary (source public, all rights reserved).
 
 ### Added
-- Each analysis records the les_zelles version, a fingerprint of the rules and one of the settings that change what it finds; every exported workbook carries them in its document properties.
-- The server keeps a rotating log file in its data folder (`ZELLES_LOG_FILE`), tested to hold no tender text.
+- The product is named Zeal, everywhere: the interface (with what it does beside it), the page titles, the API, the exports' properties, the MCP server, the release names, the distribution and package `zeal`, the `zeal` command and the `ZEAL_*` settings. A data folder from before keeps its database (`zelles.db` is renamed `zeal.db` the first time it is opened); `ZELLES_*` settings must be renamed `ZEAL_*`, and the container's volume is now `zeal-data`.
+- Each analysis records the Zeal version, a fingerprint of the rules and one of the settings that change what it finds; every exported workbook carries them in its document properties.
+- The server keeps a rotating log file in its data folder (`ZEAL_LOG_FILE`), tested to hold no tender text.
 - Ingestion of PDF, DOCX, TXT and Markdown with line bounding boxes, Tesseract OCR fallback and CCTP outline detection (lots, articles).
 - Hybrid retrieval: French BM25 with optional dense embeddings and RRF fusion.
 - Provider-agnostic LLM layer: Ollama, llama.cpp, vLLM, LM Studio, Anthropic, OpenAI, Mistral, Gemini, OpenRouter, with structured outputs and cost tracking.
@@ -23,14 +24,14 @@ Complete rewrite as an installable Python package (`zelles`). The project is now
 - A new web interface, built from `web/` and served at `/next/` while it replaces the current page step by step: its own design system (one signal colour for what needs checking, IBM Plex type shipped with the app), sign-in, the list of tenders and the tender workspace, in French and English, checked for WCAG 2.2 AA in the browser.
 - A tender keeps its DPGF next to its CCTP (`PUT`, `GET` and `DELETE /api/v1/documents/{id}/dpgf`, listed by `GET …/files`); the recap uses it without uploading it again, and the new interface lists the tender's documents, adds the DPGF by button or drop, and removes it.
 - The new interface's first two steps work: "To check" reads the lines the rules are least sure of one after the other, each taken as read, corrected or left out (keys K, C, X, U to undo), and "Recap" shows the whole form, where any line is corrected, removed, brought back or added. A line to check left out is recorded (`"leave"` in `POST …/recap/review`) and offered again by `"restore"`.
+- `Host` and `Origin` are checked on every request (`ZEAL_ALLOWED_HOSTS`), against DNS rebinding and cross-site calls.
+- Personal accounts: each person signs in with a key of their own (`zeal users add | key | revoke | list`), as a member or an administrator, and documents and recap changes record who made them. Sign-in is always on: a server with no key and no user adds a first administrator and prints their key once.
 - In the new interface, every value shows where it was read: the source pane shows its page with the passage marked when the CCTP has pages, and always the passage's text with the value underlined. The line being checked shows its source as it is reached; on a phone a picked value opens its source over the step.
-- `Host` and `Origin` are checked on every request (`ZELLES_ALLOWED_HOSTS`), against DNS rebinding and cross-site calls.
-- Personal accounts: each person signs in with a key of their own (`zelles users add | key | revoke | list`), as a member or an administrator, and documents and recap changes record who made them. Sign-in is always on: a server with no key and no user adds a first administrator and prints their key once.
 - SQLite is opened with write-ahead logging, enforced foreign keys and a busy timeout, and a damaged database file is refused at start.
 - A release workflow: pushing a version tag publishes the wheel, the source archive and the Docker image with CycloneDX SBOMs and signed build provenance, and a GitHub release (see `docs/releasing.md`).
 
 ### Changed
-- Free questions and the agent, the knowledge graph, the product check, the tool API and the MCP server are off unless `ZELLES_LABS=true`: a default install shows the spec sheet, the recap review and the questions to the client.
+- Free questions and the agent, the knowledge graph, the product check, the tool API and the MCP server are off unless `ZEAL_LABS=true`: a default install shows the spec sheet, the recap review and the questions to the client.
 - Analyses that were queued or running when the server stopped are queued again at the next start, from the file kept on disk, instead of being marked failed.
 - The Compose file now runs the app read-only, without capabilities, with memory, CPU and process limits.
 - Rules cover more real CCTP wordings (dotted AFNOR standards, SWC / TL global, facade dB apart from box and inlet ratings, plaxé and laqué finishes, "type X ou équivalent" routed by subject) and no longer emit free-text catch-alls for air inlets, caulking or profiles.

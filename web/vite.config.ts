@@ -8,7 +8,7 @@ export default defineConfig({
   plugins: [preact()],
   base: "/next/",
   build: {
-    outDir: "../src/zelles/web/static/next",
+    outDir: "../src/zeal/web/static/next",
     emptyOutDir: true,
     assetsInlineLimit: 0,
     reportCompressedSize: true,

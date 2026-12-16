@@ -9,9 +9,9 @@ from starlette.responses import PlainTextResponse
 from starlette.routing import Route
 
 from tests.conftest import SIGNED_IN
-from zelles.api.app import create_app
-from zelles.api.security import CONTENT_SECURITY_POLICY, SecurityHeaders
-from zelles.config import Settings
+from zeal.api.app import create_app
+from zeal.api.security import CONTENT_SECURITY_POLICY, SecurityHeaders
+from zeal.config import Settings
 
 
 def test_the_web_ui_and_the_api_send_the_security_headers(settings: Settings) -> None:

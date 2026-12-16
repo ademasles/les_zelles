@@ -2,11 +2,11 @@ import io
 
 import pytest
 
-from zelles.domain.documents import BlockKind, ParsedDocument
-from zelles.ingest.chunking import chunk_document
-from zelles.ingest.cleaning import clean_text
-from zelles.ingest.outline import detect_heading
-from zelles.ingest.parsers import (
+from zeal.domain.documents import BlockKind, ParsedDocument
+from zeal.ingest.chunking import chunk_document
+from zeal.ingest.cleaning import clean_text
+from zeal.ingest.outline import detect_heading
+from zeal.ingest.parsers import (
     DocxParser,
     UnsupportedDocumentError,
     parse_document,
@@ -155,7 +155,7 @@ def test_sniff_rejects_unknown() -> None:
 
 # --------------------------------------------------------------------------- cover title
 def _cover(*lines: str) -> ParsedDocument:
-    from zelles.domain.documents import Block
+    from zeal.domain.documents import Block
 
     blocks = [Block(kind=BlockKind.PARAGRAPH, text=t, page=1) for t in lines]
     blocks.append(Block(kind=BlockKind.PARAGRAPH, text="Construction d'un hangar", page=2))
@@ -163,7 +163,7 @@ def _cover(*lines: str) -> ParsedDocument:
 
 
 def test_title_is_the_line_naming_the_works() -> None:
-    from zelles.ingest.title import detect_title
+    from zeal.ingest.title import detect_title
 
     doc = _cover(
         "CAHIER DES CLAUSES TECHNIQUES PARTICULIÈRES",
@@ -178,7 +178,7 @@ def test_title_is_the_line_naming_the_works() -> None:
 
 
 def test_title_prefers_a_labelled_operation() -> None:
-    from zelles.ingest.title import detect_title
+    from zeal.ingest.title import detect_title
 
     doc = _cover(
         "Opération : Réhabilitation du groupe scolaire des Érables",
@@ -188,14 +188,14 @@ def test_title_prefers_a_labelled_operation() -> None:
 
 
 def test_no_title_when_the_cover_is_only_boilerplate() -> None:
-    from zelles.ingest.title import detect_title
+    from zeal.ingest.title import detect_title
 
     doc = _cover("C.C.T.P.", "Lot 02 - Menuiseries extérieures", "Architecte : Atelier X")
     assert detect_title(doc) is None
 
 
 def test_sample_cctp_gets_its_title(sample_bytes: bytes) -> None:
-    from zelles.ingest.title import detect_title
+    from zeal.ingest.title import detect_title
 
     doc, _ = parse_document(sample_bytes, "cctp.md")
     assert detect_title(doc) == (
@@ -205,7 +205,7 @@ def test_sample_cctp_gets_its_title(sample_bytes: bytes) -> None:
 
 
 def test_title_joins_capital_lines_and_drops_parties_and_address() -> None:
-    from zelles.ingest.title import detect_title
+    from zeal.ingest.title import detect_title
 
     doc = _cover(
         "MARCHÉ PUBLIC DE TRAVAUX",
@@ -221,7 +221,7 @@ def test_title_joins_capital_lines_and_drops_parties_and_address() -> None:
 
 
 def test_title_after_a_label_on_its_own_line() -> None:
-    from zelles.ingest.title import detect_title
+    from zeal.ingest.title import detect_title
 
     doc = _cover(
         "REMPLACEMENT DES MENUISERIES EXTÉRIEURES",
@@ -233,7 +233,7 @@ def test_title_after_a_label_on_its_own_line() -> None:
 
 
 def test_title_cuts_an_address_glued_to_the_line() -> None:
-    from zelles.ingest.title import detect_title
+    from zeal.ingest.title import detect_title
 
     doc = _cover(
         "Description du projet : Construction d'une crèche de 60 berceaux "
@@ -243,14 +243,14 @@ def test_title_cuts_an_address_glued_to_the_line() -> None:
 
 
 def test_title_falls_back_to_a_short_capital_name() -> None:
-    from zelles.ingest.title import detect_title
+    from zeal.ingest.title import detect_title
 
     doc = _cover("PARC NORD - HALL C", "DOSSIER DCE", "LOT 05 MENUISERIES EXTÉRIEURES")
     assert detect_title(doc) == "PARC NORD - HALL C"
 
 
 def test_title_keeps_city_and_site_but_not_lot_label_or_references() -> None:
-    from zelles.ingest.title import detect_title
+    from zeal.ingest.title import detect_title
 
     doc = _cover(
         "AB 102 - AB 103 - AC 17",
@@ -263,14 +263,14 @@ def test_title_keeps_city_and_site_but_not_lot_label_or_references() -> None:
 
 
 def test_title_stops_at_the_next_label() -> None:
-    from zelles.ingest.title import detect_title
+    from zeal.ingest.title import detect_title
 
     doc = _cover("Opération : Extension du collège Victor Hugo Adresse du projet : voir plan")
     assert detect_title(doc) == "Extension du collège Victor Hugo"
 
 
 def test_labelled_value_with_a_lot_beats_a_works_title() -> None:
-    from zelles.ingest.title import detect_title
+    from zeal.ingest.title import detect_title
 
     doc = _cover(
         "REMPLACEMENT DES MENUISERIES EXTÉRIEURES",
@@ -312,7 +312,7 @@ def _fake_docling(seen: list[int]) -> object:
 
 
 def test_docling_ocrs_only_the_pages_without_text(monkeypatch: pytest.MonkeyPatch) -> None:
-    from zelles.ingest import parsers
+    from zeal.ingest import parsers
 
     seen: list[int] = []
     monkeypatch.setattr(parsers, "_tesseract_available", lambda: False)
@@ -334,7 +334,7 @@ def test_docling_ocrs_only_the_pages_without_text(monkeypatch: pytest.MonkeyPatc
 
 
 def test_scanned_page_without_ocr_engine_is_reported(monkeypatch: pytest.MonkeyPatch) -> None:
-    from zelles.ingest import parsers
+    from zeal.ingest import parsers
 
     monkeypatch.setattr(parsers, "_tesseract_available", lambda: False)
     monkeypatch.setattr(parsers, "_docling_available", lambda: False)
@@ -346,7 +346,7 @@ def test_scanned_page_without_ocr_engine_is_reported(monkeypatch: pytest.MonkeyP
 
 
 def test_failed_docling_ocr_keeps_the_text_pages(monkeypatch: pytest.MonkeyPatch) -> None:
-    from zelles.ingest import parsers
+    from zeal.ingest import parsers
 
     def broken(data: bytes, filename: str) -> object:
         raise RuntimeError("model download blocked")

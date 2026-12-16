@@ -1,7 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { UserRound } from "lucide-preact";
 import { lang, setLanguage, t } from "../lib/i18n";
-import { PRODUCT } from "../lib/product";
+import { PRODUCT, TAGLINE } from "../lib/product";
 import { auth, signOut } from "../lib/session";
 import { Menu } from "./Menu";
 import "./TopBar.css";
@@ -21,7 +21,8 @@ export function TopBar({ trail }: { trail?: ComponentChildren }) {
         {t("Skip to content")}
       </a>
       <a class="wordmark" href="#/">
-        {t(PRODUCT)}
+        {PRODUCT}
+        <span class="tagline">{t(TAGLINE)}</span>
       </a>
       <nav class="trail" aria-label={t("Where you are")}>
         {trail}

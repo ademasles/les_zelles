@@ -7,12 +7,12 @@ import io
 
 from openpyxl import load_workbook
 
-from zelles import __version__
-from zelles.config import Settings
-from zelles.exports import to_xlsx
-from zelles.pipeline import analyze
-from zelles.provenance import rules_fingerprint, settings_fingerprint
-from zelles.recap import recap_workbook
+from zeal import __version__
+from zeal.config import Settings
+from zeal.exports import to_xlsx
+from zeal.pipeline import analyze
+from zeal.provenance import rules_fingerprint, settings_fingerprint
+from zeal.recap import recap_workbook
 
 
 def _properties(data: bytes) -> dict[str, str]:
@@ -30,7 +30,7 @@ def test_an_analysis_and_its_workbooks_carry_the_marks(
     assert sheet.settings_fingerprint == settings_fingerprint(settings)
     for data in (to_xlsx(sheet), recap_workbook(sheet, analysis.chunks)):
         marks = _properties(data)
-        assert marks["les_zelles version"] == __version__
+        assert marks["Zeal version"] == __version__
         assert marks["Rules fingerprint"] == sheet.rules_fingerprint
         assert marks["Settings fingerprint"] == sheet.settings_fingerprint
         assert marks["Document id"] == sheet.document_id
@@ -58,4 +58,4 @@ def test_an_older_analysis_says_it_has_no_marks(settings: Settings, sample_bytes
     old = analysis.sheet.model_copy(
         update={"app_version": None, "rules_fingerprint": None, "settings_fingerprint": None}
     )
-    assert _properties(to_xlsx(old))["les_zelles version"].startswith("unknown")
+    assert _properties(to_xlsx(old))["Zeal version"].startswith("unknown")

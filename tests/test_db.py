@@ -10,9 +10,9 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
-from zelles.config import Settings
-from zelles.storage.db import DatabaseDamagedError, check_integrity, make_engine, migrate
-from zelles.storage.workspace import Workspace
+from zeal.config import Settings
+from zeal.storage.db import DatabaseDamagedError, check_integrity, make_engine, migrate
+from zeal.storage.workspace import Workspace
 
 ORPHAN = text(
     "INSERT INTO feedback (document_id, field, value, verdict, created_at) "
@@ -21,7 +21,7 @@ ORPHAN = text(
 
 
 def url(tmp_path: Path) -> str:
-    address = f"sqlite:///{tmp_path / 'zelles.db'}"
+    address = f"sqlite:///{tmp_path / 'zeal.db'}"
     migrate(address)
     return address
 
@@ -47,7 +47,7 @@ def test_a_workspace_refuses_a_file_with_orphan_rows(tmp_path: Path) -> None:
     settings = Settings(data_dir=tmp_path, llm_model="none", embedding_model="none")
     Workspace(settings).close()
     # Written the way an older version or another tool would: foreign keys not enforced.
-    with contextlib.closing(sqlite3.connect(tmp_path / "zelles.db")) as raw:
+    with contextlib.closing(sqlite3.connect(tmp_path / "zeal.db")) as raw:
         raw.execute(ORPHAN.text)
         raw.commit()
     engine = make_engine(settings.resolved_database_url)

@@ -20,7 +20,7 @@ test.beforeEach(async ({ page }) => {
   page.on("pageerror", (e) => errors.push(String(e)));
   // a refused key is a 401 the browser logs by itself; anything else is a fault
   page.on("console", (m) => m.type() === "error" && !m.text().includes("401") && errors.push(m.text()));
-  await page.addInitScript(() => localStorage.getItem("zelles_lang") || localStorage.setItem("zelles_lang", "en"));
+  await page.addInitScript(() => localStorage.getItem("zeal_lang") || localStorage.setItem("zeal_lang", "en"));
   (page as Page & { errors?: string[] }).errors = errors;
 });
 

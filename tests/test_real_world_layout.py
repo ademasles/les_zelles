@@ -2,15 +2,15 @@
 
 import pytest
 
-from zelles.domain.contents import contents_entries
-from zelles.domain.documents import BBox, Block, BlockKind, Chunk, ParsedDocument
-from zelles.domain.spec import SpecField
-from zelles.extraction.rules import extract_with_rules
-from zelles.ingest.chunking import chunk_document
-from zelles.ingest.cleaning import clean_text
-from zelles.ingest.furniture import is_toc_line, strip_furniture
-from zelles.ingest.outline import detect_heading
-from zelles.ingest.parsers import _blocks_from_lines, lines_from_chars, parse_document
+from zeal.domain.contents import contents_entries
+from zeal.domain.documents import BBox, Block, BlockKind, Chunk, ParsedDocument
+from zeal.domain.spec import SpecField
+from zeal.extraction.rules import extract_with_rules
+from zeal.ingest.chunking import chunk_document
+from zeal.ingest.cleaning import clean_text
+from zeal.ingest.furniture import is_toc_line, strip_furniture
+from zeal.ingest.outline import detect_heading
+from zeal.ingest.parsers import _blocks_from_lines, lines_from_chars, parse_document
 
 
 def test_word_hyphen_codes_and_symbol_bullets_are_kept() -> None:
@@ -210,8 +210,8 @@ def test_abbreviations_do_not_end_the_quote() -> None:
 
 
 def test_xlsx_export_drops_illegal_characters() -> None:
-    from zelles.domain.spec import Citation, Requirement, RequirementSource, SpecSheet
-    from zelles.exports import to_xlsx
+    from zeal.domain.spec import Citation, Requirement, RequirementSource, SpecSheet
+    from zeal.exports import to_xlsx
 
     req = Requirement(
         field=SpecField.HARDWARE,
@@ -471,8 +471,8 @@ def test_a_list_line_in_capitals_is_not_a_heading() -> None:
 
 
 def test_an_unnumbered_title_closes_with_its_numbered_article() -> None:
-    from zelles.domain.documents import Block, BlockKind, ParsedDocument
-    from zelles.ingest.chunking import chunk_document
+    from zeal.domain.documents import Block, BlockKind, ParsedDocument
+    from zeal.ingest.chunking import chunk_document
 
     def h(text: str, level: int) -> Block:
         return Block(kind=BlockKind.HEADING, text=text, heading_level=level)

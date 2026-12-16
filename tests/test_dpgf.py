@@ -9,11 +9,11 @@ import zipfile
 import pytest
 from openpyxl import Workbook, load_workbook
 
-from zelles.domain.dpgf import DpgfLine, article_number, check_sizes, link_lines, marks_in
-from zelles.domain.items import ItemBook, ItemKind, ItemSize, JoineryItem
-from zelles.domain.sizes import sizes_in
-from zelles.ingest.dpgf import read_dpgf
-from zelles.recap import draft_recap, recap_to_xlsx
+from zeal.domain.dpgf import DpgfLine, article_number, check_sizes, link_lines, marks_in
+from zeal.domain.items import ItemBook, ItemKind, ItemSize, JoineryItem
+from zeal.domain.sizes import sizes_in
+from zeal.ingest.dpgf import read_dpgf
+from zeal.recap import draft_recap, recap_to_xlsx
 
 from .test_recap import _book
 
@@ -107,7 +107,7 @@ def test_a_sheet_is_read_by_the_cells_it_holds_not_the_range_it_declares(
 ) -> None:
     from openpyxl import load_workbook as open_workbook
 
-    from zelles.ingest import dpgf
+    from zeal.ingest import dpgf
 
     monkeypatch.setattr(dpgf, "_MAX_ROWS", 50)
     data = _claiming(DPGF, "A1:XFD1048576", empty_rows=200)
@@ -122,7 +122,7 @@ def test_a_sheet_is_read_by_the_cells_it_holds_not_the_range_it_declares(
 def test_a_workbook_with_more_cells_than_a_dpgf_is_refused(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from zelles.ingest import dpgf
+    from zeal.ingest import dpgf
 
     monkeypatch.setattr(dpgf, "_MAX_CELLS", 20)  # the price list alone holds 31
     with pytest.raises(dpgf.DpgfTooLargeError, match="more than a DPGF holds"):
@@ -381,7 +381,7 @@ def test_a_workbook_with_one_sheet_per_lot_reads_the_joinery_lot() -> None:
 
 
 def test_a_whole_chapter_item_prices_no_deeper_line() -> None:
-    from zelles.domain.items import ItemBook, ItemKind, JoineryItem
+    from zeal.domain.items import ItemBook, ItemKind, JoineryItem
 
     book = ItemBook(
         items=[
@@ -441,7 +441,7 @@ def test_the_lot_is_named_above_the_header_not_in_its_lines() -> None:
 
 
 def _three_items() -> object:
-    from zelles.domain.items import ItemBook, ItemKind, JoineryItem
+    from zeal.domain.items import ItemBook, ItemKind, JoineryItem
 
     return ItemBook(
         items=[
@@ -470,7 +470,7 @@ def test_a_dpgf_numbered_its_own_way_links_by_heading_words() -> None:
 
 
 def test_lines_numbered_with_hyphens_link_to_the_articles_numbered_so() -> None:
-    from zelles.domain.items import ItemBook, ItemKind, JoineryItem
+    from zeal.domain.items import ItemBook, ItemKind, JoineryItem
 
     rows = [
         ["N°", "Désignation", "U", "Qté"],
@@ -526,7 +526,7 @@ def test_section_heads_give_their_lines_a_heading() -> None:
 
 
 def test_word_links_need_a_distinctive_word_and_skip_site_lines() -> None:
-    from zelles.domain.items import ItemBook, ItemKind, JoineryItem
+    from zeal.domain.items import ItemBook, ItemKind, JoineryItem
 
     book = ItemBook(
         items=[
@@ -551,7 +551,7 @@ def test_word_links_need_a_distinctive_word_and_skip_site_lines() -> None:
 
 
 def test_a_word_link_needs_the_frame_material_of_the_item() -> None:
-    from zelles.domain.items import ItemBook, ItemKind, JoineryItem
+    from zeal.domain.items import ItemBook, ItemKind, JoineryItem
 
     book = ItemBook(items=[JoineryItem(name="1.2 Porte de hall aluminium", kind=ItemKind.DOOR)])
 
@@ -575,7 +575,7 @@ def test_a_line_numbered_like_the_cctp_is_a_book_gap_not_a_guess() -> None:
 
 
 def test_a_number_is_refused_when_the_line_says_it_is_something_else() -> None:
-    from zelles.domain.items import ItemBook, ItemKind, JoineryItem
+    from zeal.domain.items import ItemBook, ItemKind, JoineryItem
 
     book = ItemBook(
         items=[
@@ -608,7 +608,7 @@ def test_a_number_is_refused_when_the_line_says_it_is_something_else() -> None:
 
 
 def test_a_word_link_takes_a_makers_name_misspelt_by_one_letter() -> None:
-    from zelles.domain.items import ItemBook, ItemKind, JoineryItem
+    from zeal.domain.items import ItemBook, ItemKind, JoineryItem
 
     book = ItemBook(
         items=[
@@ -625,7 +625,7 @@ def test_a_word_link_takes_a_makers_name_misspelt_by_one_letter() -> None:
 
 
 def test_a_gate_line_links_by_words_only_to_a_gate() -> None:
-    from zelles.domain.items import ItemBook, ItemKind, JoineryItem
+    from zeal.domain.items import ItemBook, ItemKind, JoineryItem
 
     book = ItemBook(
         items=[
@@ -643,8 +643,8 @@ def test_a_gate_line_links_by_words_only_to_a_gate() -> None:
 
 
 def test_a_word_link_reads_short_forms_leaf_counts_and_the_item_s_model() -> None:
-    from zelles.domain.items import ItemBook, ItemKind, ItemValue, JoineryItem
-    from zelles.domain.spec import Citation, Requirement, SpecField
+    from zeal.domain.items import ItemBook, ItemKind, ItemValue, JoineryItem
+    from zeal.domain.spec import Citation, Requirement, SpecField
 
     said = "Stores à lames de chez Dupont modèle LAMELOR, manœuvre par treuil."
     model = Requirement(
@@ -677,8 +677,8 @@ def test_a_word_link_reads_short_forms_leaf_counts_and_the_item_s_model() -> Non
 
 
 def test_a_word_link_reads_of_as_a_window_and_takes_the_item_matching_best() -> None:
-    from zelles.domain.items import ItemBook, ItemKind, ItemValue, JoineryItem
-    from zelles.domain.spec import Citation, Requirement, SpecField
+    from zeal.domain.items import ItemBook, ItemKind, ItemValue, JoineryItem
+    from zeal.domain.spec import Citation, Requirement, SpecField
 
     said = "Stores de chez Dupont modèle LAMELOR."
     model = Requirement(
@@ -712,8 +712,8 @@ def test_a_word_link_reads_of_as_a_window_and_takes_the_item_matching_best() -> 
 
 
 def test_a_word_link_reads_a_model_run_on_to_its_size() -> None:
-    from zelles.domain.items import ItemBook, ItemKind, ItemValue, JoineryItem
-    from zelles.domain.spec import Citation, Requirement, SpecField
+    from zeal.domain.items import ItemBook, ItemKind, ItemValue, JoineryItem
+    from zeal.domain.spec import Citation, Requirement, SpecField
 
     said = "Stores de chez Martin modèle VENTALIS."
     model = Requirement(
@@ -735,7 +735,7 @@ def test_a_word_link_reads_a_model_run_on_to_its_size() -> None:
 
 
 def test_a_word_link_weighs_rare_words_and_reads_a_composed_frame() -> None:
-    from zelles.domain.items import ItemBook, ItemKind, JoineryItem
+    from zeal.domain.items import ItemBook, ItemKind, JoineryItem
 
     book = ItemBook(
         items=[
@@ -771,7 +771,7 @@ def test_a_word_link_weighs_rare_words_and_reads_a_composed_frame() -> None:
 
 
 def test_a_line_numbered_off_by_a_slip_takes_the_item_with_its_title() -> None:
-    from zelles.domain.items import ItemBook, ItemKind, JoineryItem
+    from zeal.domain.items import ItemBook, ItemKind, JoineryItem
 
     book = ItemBook(
         items=[
@@ -812,7 +812,7 @@ def test_a_line_numbered_off_by_a_slip_takes_the_item_with_its_title() -> None:
 
 
 def test_a_line_whose_number_shifted_goes_to_the_article_with_its_title() -> None:
-    from zelles.domain.items import ItemBook, ItemKind, JoineryItem
+    from zeal.domain.items import ItemBook, ItemKind, JoineryItem
 
     articles = {
         "6.2": "Menuiseries aluminium",
@@ -858,9 +858,9 @@ def test_a_line_whose_number_shifted_goes_to_the_article_with_its_title() -> Non
 
 
 def test_a_line_numbered_for_an_article_the_cctp_lacks_says_so() -> None:
-    from zelles.domain.documents import Chunk
-    from zelles.domain.dpgf import NOT_IN_CCTP, cctp_articles
-    from zelles.domain.items import ItemBook, ItemKind, JoineryItem
+    from zeal.domain.documents import Chunk
+    from zeal.domain.dpgf import NOT_IN_CCTP, cctp_articles
+    from zeal.domain.items import ItemBook, ItemKind, JoineryItem
 
     lot = ["4 Menuiseries extérieures"]
     chunks = [

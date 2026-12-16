@@ -2,7 +2,7 @@ from typing import Any
 
 import pytest
 
-from zelles.agent.loop import (
+from zeal.agent.loop import (
     ANSWER_WITH_TOOL,
     CONCLUDE_SYSTEM,
     LAST_STEP,
@@ -10,10 +10,10 @@ from zelles.agent.loop import (
     OUT_OF_STEPS,
     Agent,
 )
-from zelles.agent.tools import ToolContext, ToolError, ToolRegistry
-from zelles.config import Settings
-from zelles.domain.spec import FIELD_CATALOG
-from zelles.llm.base import (
+from zeal.agent.tools import ToolContext, ToolError, ToolRegistry
+from zeal.config import Settings
+from zeal.domain.spec import FIELD_CATALOG
+from zeal.llm.base import (
     AssistantTurn,
     LLMError,
     Message,
@@ -22,8 +22,8 @@ from zelles.llm.base import (
     ToolSpec,
     Turn,
 )
-from zelles.llm.fake import FakeLLM, FakeToolLLM
-from zelles.pipeline import Analysis, analyze
+from zeal.llm.fake import FakeLLM, FakeToolLLM
+from zeal.pipeline import Analysis, analyze
 
 
 async def _ctx(sample_bytes: bytes, settings: Settings) -> tuple[ToolContext, Analysis]:

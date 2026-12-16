@@ -25,17 +25,17 @@ RUN apt-get update \
     && if [ "$WITH_LIBREOFFICE" = "true" ]; then \
          apt-get install -y --no-install-recommends libreoffice-writer-nogui; fi \
     && rm -rf /var/lib/apt/lists/*
-RUN useradd --create-home --uid 10001 zelles
-COPY --from=build --chown=zelles:zelles /app/.venv /app/.venv
+RUN useradd --create-home --uid 10001 zeal
+COPY --from=build --chown=zeal:zeal /app/.venv /app/.venv
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
-    ZELLES_DATA_DIR=/data \
-    ZELLES_LOG_JSON=true
-RUN mkdir /data && chown zelles:zelles /data
-USER zelles
-WORKDIR /home/zelles
+    ZEAL_DATA_DIR=/data \
+    ZEAL_LOG_JSON=true
+RUN mkdir /data && chown zeal:zeal /data
+USER zeal
+WORKDIR /home/zeal
 VOLUME ["/data"]
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s \
     CMD curl -fsS http://127.0.0.1:8000/health || exit 1
-CMD ["zelles", "serve", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["zeal", "serve", "--host", "0.0.0.0", "--port", "8000"]

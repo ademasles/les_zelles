@@ -6,9 +6,9 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from zelles.cli import app
-from zelles.evaluation.compare import compare
-from zelles.evaluation.harness import CaseReport, EvalReport, RunManifest, bootstrap_f1
+from zeal.cli import app
+from zeal.evaluation.compare import compare
+from zeal.evaluation.harness import CaseReport, EvalReport, RunManifest, bootstrap_f1
 
 
 def _case(name: str, predicted: int, expected: int, correct: int) -> CaseReport:

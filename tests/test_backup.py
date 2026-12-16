@@ -18,13 +18,13 @@ from alembic import command
 from alembic.script import ScriptDirectory
 from typer.testing import CliRunner
 
-from zelles.cli import app
-from zelles.config import Settings
-from zelles.domain.spec import SpecField
-from zelles.pipeline import analyze
-from zelles.review import ReviewAction
-from zelles.storage import backup, db
-from zelles.storage.workspace import Workspace
+from zeal.cli import app
+from zeal.config import Settings
+from zeal.domain.spec import SpecField
+from zeal.pipeline import analyze
+from zeal.review import ReviewAction
+from zeal.storage import backup, db
+from zeal.storage.workspace import Workspace
 
 CCTP = (
     "# 2 Menuiseries extérieures\n\n"
@@ -83,7 +83,7 @@ def test_a_backup_restores_every_document_with_its_files_and_review(
 ) -> None:
     doc = _stored(settings)
     made = backup.backup(settings, tmp_path / "backups", now=datetime(2026, 12, 13, 18, tzinfo=UTC))
-    assert made.path.name == "zelles-backup-20261213-180000.zip"
+    assert made.path.name == "zeal-backup-20261213-180000.zip"
     assert made.documents == 1 and made.files == len(_files(settings.data_dir / "documents" / doc))
 
     target = _elsewhere(settings, tmp_path)
@@ -98,7 +98,7 @@ def test_a_backup_restores_every_document_with_its_files_and_review(
         assert [(c.action, c.value) for c in workspace.review(doc)] == [("remove", "PVC")]
     finally:
         workspace.engine.dispose()
-    assert sorted(p.name for p in target.data_dir.iterdir()) == ["documents", "zelles.db"]
+    assert sorted(p.name for p in target.data_dir.iterdir()) == ["documents", "zeal.db"]
 
 
 def test_a_document_deleted_while_the_backup_runs_leaves_the_database_copy_too(
@@ -111,7 +111,7 @@ def test_a_document_deleted_while_the_backup_runs_leaves_the_database_copy_too(
 
     target = _elsewhere(settings, tmp_path)
     backup.restore(made.path, target)
-    database = target.data_dir / "zelles.db"
+    database = target.data_dir / "zeal.db"
     assert _rows(database, "documents") == _rows(database, "recap_reviews") == 0
 
 
@@ -119,7 +119,7 @@ def test_a_document_being_analysed_keeps_only_its_upload(
     settings: Settings, tmp_path: Path
 ) -> None:
     doc = _stored(settings)
-    with sqlite3.connect(settings.data_dir / "zelles.db") as connection:
+    with sqlite3.connect(settings.data_dir / "zeal.db") as connection:
         connection.execute(
             "INSERT INTO jobs (id, document_id, status, stage, progress, message, options,"
             " created_at, updated_at) VALUES ('j1', ?, 'running', 'extract', 0.5, '', '{}',"
@@ -141,7 +141,7 @@ def test_keep_removes_the_oldest_backups_and_nothing_else(
     _stored(settings)
     folder = tmp_path / "backups"
     folder.mkdir()
-    older = [folder / f"zelles-backup-2026010{day}-000000.zip" for day in (1, 2)]
+    older = [folder / f"zeal-backup-2026010{day}-000000.zip" for day in (1, 2)]
     for path in older:
         path.write_bytes(b"an older backup")
     (folder / "notes.txt").write_text("mine")
@@ -218,10 +218,10 @@ def test_an_older_backup_comes_back_up_to_date(settings: Settings, tmp_path: Pat
     made = backup.backup(settings, tmp_path / "backups")
     target = _elsewhere(settings, tmp_path)
     assert backup.restore(made.path, target).revision == "0002"
-    with sqlite3.connect(target.data_dir / "zelles.db") as connection:
+    with sqlite3.connect(target.data_dir / "zeal.db") as connection:
         assert connection.execute("SELECT version_num FROM alembic_version").fetchone() == (HEAD,)
     connection.close()
-    assert _rows(target.data_dir / "zelles.db", "recap_reviews") == 0
+    assert _rows(target.data_dir / "zeal.db", "recap_reviews") == 0
 
 
 def test_a_backup_from_a_newer_version_is_refused(settings: Settings, tmp_path: Path) -> None:
@@ -234,12 +234,12 @@ def test_a_backup_from_a_newer_version_is_refused(settings: Settings, tmp_path: 
         return json.dumps({**json.loads(data), "revision": "9999"}).encode()
 
     _rewrite(made.path, newer)
-    with pytest.raises(backup.BackupError, match="update zelles"):
+    with pytest.raises(backup.BackupError, match="update zeal"):
         backup.restore(made.path, _elsewhere(settings, tmp_path))
 
 
 def test_only_a_sqlite_database_is_backed_up(settings: Settings, tmp_path: Path) -> None:
-    elsewhere = settings.model_copy(update={"database_url": "postgresql://db.example/zelles"})
+    elsewhere = settings.model_copy(update={"database_url": "postgresql://db.example/zeal"})
     with pytest.raises(backup.BackupError, match="pg_dump"):
         backup.backup(elsewhere, tmp_path / "backups")
 
@@ -254,7 +254,7 @@ def test_the_commands_back_up_check_and_restore(settings: Settings, tmp_path: Pa
 
     code, out = run("backup", str(tmp_path / "backups"), "--data-dir", str(settings.data_dir))
     assert code == 0 and out.startswith("1 document(s), ")
-    archive = next((tmp_path / "backups").glob("zelles-backup-*.zip"))
+    archive = next((tmp_path / "backups").glob("zeal-backup-*.zip"))
     new = str(tmp_path / "restored")
     code, out = run("restore", str(archive), "--data-dir", new, "--check")
     assert code == 0 and "checked, every file matches" in out

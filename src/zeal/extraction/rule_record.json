@@ -1,0 +1,469 @@
+{
+ "description": "Strict counts per rule on the public train tenders: the values each rule gave, and how many the answer keys hold. Written by `zeal eval corpus/train --rule-table`; never from validation or test tenders.",
+ "scorer_version": "5",
+ "git_commit": "de3c321f83c0",
+ "keys_sha256": "e096e4e2d10eb1a2",
+ "cases": 12,
+ "rules": {
+  "accessibility.1": {
+   "predicted": 29,
+   "correct": 9,
+   "pattern": "66eee625a6e6"
+  },
+  "acoustic.1": {
+   "predicted": 5,
+   "correct": 5,
+   "pattern": "6ecabef03265"
+  },
+  "acoustic.2": {
+   "predicted": 1,
+   "correct": 1,
+   "pattern": "c98111cfba86"
+  },
+  "acoustic.3": {
+   "predicted": 1,
+   "correct": 1,
+   "pattern": "e9a0bad51b6f"
+  },
+  "acoustic.5": {
+   "predicted": 1,
+   "correct": 1,
+   "pattern": "9e5b14514f10"
+  },
+  "aev.1": {
+   "predicted": 8,
+   "correct": 8,
+   "pattern": "f83add5658a5"
+  },
+  "aev.2": {
+   "predicted": 5,
+   "correct": 5,
+   "pattern": "b18a0f845ff7"
+  },
+  "air_inlets.2": {
+   "predicted": 1,
+   "correct": 0,
+   "pattern": "8740fb812a68"
+  },
+  "air_inlets.4": {
+   "predicted": 1,
+   "correct": 1,
+   "pattern": "998e8ba649bd"
+  },
+  "air_inlets.7": {
+   "predicted": 2,
+   "correct": 2,
+   "pattern": "a86dce18fc78"
+  },
+  "air_inlets.9": {
+   "predicted": 1,
+   "correct": 1,
+   "pattern": "48b448e2807b"
+  },
+  "certifications.1": {
+   "predicted": 7,
+   "correct": 7,
+   "pattern": "a9ce0cb7aeed"
+  },
+  "certifications.2": {
+   "predicted": 62,
+   "correct": 46,
+   "pattern": "44834ae0e798"
+  },
+  "certifications.3": {
+   "predicted": 2,
+   "correct": 2,
+   "pattern": "9d63d3a17bce"
+  },
+  "certifications.4": {
+   "predicted": 1,
+   "correct": 1,
+   "pattern": "1567260b5682"
+  },
+  "certifications.5": {
+   "predicted": 9,
+   "correct": 7,
+   "pattern": "ef70806aef28"
+  },
+  "certifications.6": {
+   "predicted": 3,
+   "correct": 3,
+   "pattern": "0e5c1695ad84"
+  },
+  "color.1": {
+   "predicted": 8,
+   "correct": 7,
+   "pattern": "4e0019d8143c"
+  },
+  "color.2": {
+   "predicted": 2,
+   "correct": 1,
+   "pattern": "4a9644877790"
+  },
+  "finish.1": {
+   "predicted": 25,
+   "correct": 8,
+   "pattern": "e2512a424dca"
+  },
+  "finish.2": {
+   "predicted": 6,
+   "correct": 1,
+   "pattern": "48d49ab530a0"
+  },
+  "finish.3": {
+   "predicted": 22,
+   "correct": 11,
+   "pattern": "93c255cfeda7"
+  },
+  "fire_rating.1": {
+   "predicted": 6,
+   "correct": 4,
+   "pattern": "83dc51efe709"
+  },
+  "fire_rating.2": {
+   "predicted": 7,
+   "correct": 1,
+   "pattern": "c72232cb8f7e"
+  },
+  "fire_rating.3": {
+   "predicted": 1,
+   "correct": 1,
+   "pattern": "a790ca0a672b"
+  },
+  "fire_rating.5": {
+   "predicted": 1,
+   "correct": 0,
+   "pattern": "6bfc347f9484"
+  },
+  "frame_material.1": {
+   "predicted": 24,
+   "correct": 16,
+   "pattern": "66a6fb6fabc3"
+  },
+  "frame_material.2": {
+   "predicted": 2,
+   "correct": 1,
+   "pattern": "d5fdca444800"
+  },
+  "frame_material.3": {
+   "predicted": 4,
+   "correct": 2,
+   "pattern": "f5402060c8e0"
+  },
+  "glazing_composition.1": {
+   "predicted": 4,
+   "correct": 4,
+   "pattern": "49790332065d"
+  },
+  "glazing_composition.2": {
+   "predicted": 2,
+   "correct": 2,
+   "pattern": "4eb3c08c29ce"
+  },
+  "glazing_type.1": {
+   "predicted": 22,
+   "correct": 11,
+   "pattern": "c2903c2aa86e"
+  },
+  "glazing_type.2": {
+   "predicted": 10,
+   "correct": 3,
+   "pattern": "2be72fc8a965"
+  },
+  "glazing_type.3": {
+   "predicted": 2,
+   "correct": 2,
+   "pattern": "9627bd1b6902"
+  },
+  "glazing_type.4": {
+   "predicted": 1,
+   "correct": 0,
+   "pattern": "51ae3e3b9757"
+  },
+  "hardware.1": {
+   "predicted": 75,
+   "correct": 45,
+   "pattern": "ff3c198ffe25"
+  },
+  "hardware.2": {
+   "predicted": 109,
+   "correct": 61,
+   "pattern": "a1e556ab3d6f"
+  },
+  "hardware.3": {
+   "predicted": 8,
+   "correct": 4,
+   "pattern": "e9f70e6e140b"
+  },
+  "hardware.4": {
+   "predicted": 10,
+   "correct": 5,
+   "pattern": "1871765c232f"
+  },
+  "installation.1": {
+   "predicted": 9,
+   "correct": 5,
+   "pattern": "95521009798d"
+  },
+  "installation.10": {
+   "predicted": 2,
+   "correct": 2,
+   "pattern": "df6ec20e1b9e"
+  },
+  "installation.2": {
+   "predicted": 1,
+   "correct": 1,
+   "pattern": "2bd0921e0af3"
+  },
+  "installation.3": {
+   "predicted": 1,
+   "correct": 1,
+   "pattern": "6f74b4a8fec6"
+  },
+  "installation.4": {
+   "predicted": 9,
+   "correct": 4,
+   "pattern": "89f17bc2be83"
+  },
+  "installation.5": {
+   "predicted": 11,
+   "correct": 5,
+   "pattern": "088fdb6698d9"
+  },
+  "installation.6": {
+   "predicted": 7,
+   "correct": 3,
+   "pattern": "92e6fbe38639"
+  },
+  "installation.7": {
+   "predicted": 18,
+   "correct": 4,
+   "pattern": "e9fb23c862d8"
+  },
+  "installation.8": {
+   "predicted": 3,
+   "correct": 3,
+   "pattern": "ce0450fce47f"
+  },
+  "installation.9": {
+   "predicted": 19,
+   "correct": 5,
+   "pattern": "aa72594f1b1c"
+  },
+  "opening_type.1": {
+   "predicted": 54,
+   "correct": 40,
+   "pattern": "5886a8525cd4"
+  },
+  "profile_system.1": {
+   "predicted": 11,
+   "correct": 5,
+   "pattern": "06c6f9875178"
+  },
+  "profile_system.2": {
+   "predicted": 14,
+   "correct": 11,
+   "pattern": "1d1b59e589aa"
+  },
+  "profile_system.3": {
+   "predicted": 5,
+   "correct": 4,
+   "pattern": "b47379a23ff9"
+  },
+  "profile_system.4": {
+   "predicted": 1,
+   "correct": 0,
+   "pattern": "7fc8aaa3eaab"
+  },
+  "profile_system.6": {
+   "predicted": 6,
+   "correct": 5,
+   "pattern": "7424ecec0545"
+  },
+  "regulation.1": {
+   "predicted": 14,
+   "correct": 1,
+   "pattern": "e27c1cd0b5d6"
+  },
+  "regulation.2": {
+   "predicted": 17,
+   "correct": 11,
+   "pattern": "cb61051ededb"
+  },
+  "safety_glazing.1": {
+   "predicted": 25,
+   "correct": 11,
+   "pattern": "50e6499790fc"
+  },
+  "safety_glazing.2": {
+   "predicted": 8,
+   "correct": 3,
+   "pattern": "6aaf648c4bde"
+  },
+  "safety_glazing.3": {
+   "predicted": 4,
+   "correct": 3,
+   "pattern": "15baaf564edd"
+  },
+  "safety_glazing.4": {
+   "predicted": 5,
+   "correct": 4,
+   "pattern": "b888e7d98753"
+  },
+  "safety_glazing.5": {
+   "predicted": 1,
+   "correct": 1,
+   "pattern": "d84ece7a329c"
+  },
+  "security_class.1": {
+   "predicted": 1,
+   "correct": 1,
+   "pattern": "eb7f78e23467"
+  },
+  "shutters.1": {
+   "predicted": 36,
+   "correct": 17,
+   "pattern": "6b87a9102423"
+  },
+  "shutters.10": {
+   "predicted": 2,
+   "correct": 2,
+   "pattern": "ce8597c33bb8"
+  },
+  "shutters.11": {
+   "predicted": 2,
+   "correct": 2,
+   "pattern": "0865673fdcfb"
+  },
+  "shutters.12": {
+   "predicted": 4,
+   "correct": 2,
+   "pattern": "3d6612cbe7a9"
+  },
+  "shutters.13": {
+   "predicted": 2,
+   "correct": 2,
+   "pattern": "2f902c87e273"
+  },
+  "shutters.14": {
+   "predicted": 1,
+   "correct": 1,
+   "pattern": "453e62020059"
+  },
+  "shutters.2": {
+   "predicted": 1,
+   "correct": 0,
+   "pattern": "06674e96b524"
+  },
+  "shutters.3": {
+   "predicted": 11,
+   "correct": 8,
+   "pattern": "67842bb43b37"
+  },
+  "shutters.4": {
+   "predicted": 9,
+   "correct": 8,
+   "pattern": "98f826689a1d"
+  },
+  "shutters.5": {
+   "predicted": 5,
+   "correct": 5,
+   "pattern": "b9b53abea36f"
+  },
+  "shutters.6": {
+   "predicted": 1,
+   "correct": 0,
+   "pattern": "fe19fec56f1e"
+  },
+  "shutters.7": {
+   "predicted": 8,
+   "correct": 6,
+   "pattern": "e55295b875b8"
+  },
+  "shutters.8": {
+   "predicted": 12,
+   "correct": 6,
+   "pattern": "a4a31215851b"
+  },
+  "shutters.9": {
+   "predicted": 20,
+   "correct": 13,
+   "pattern": "69959f49fac9"
+  },
+  "spacer.1": {
+   "predicted": 4,
+   "correct": 3,
+   "pattern": "415a32c8a14e"
+  },
+  "standards.1": {
+   "predicted": 68,
+   "correct": 51,
+   "pattern": "97435bcf2ba5"
+  },
+  "standards.10": {
+   "predicted": 28,
+   "correct": 19,
+   "pattern": "557961708bc2"
+  },
+  "standards.11": {
+   "predicted": 11,
+   "correct": 9,
+   "pattern": "fd70e8024638"
+  },
+  "standards.2": {
+   "predicted": 232,
+   "correct": 206,
+   "pattern": "ec4360788b75"
+  },
+  "standards.3": {
+   "predicted": 15,
+   "correct": 9,
+   "pattern": "046920379478"
+  },
+  "standards.4": {
+   "predicted": 5,
+   "correct": 2,
+   "pattern": "ece876c84403"
+  },
+  "standards.5": {
+   "predicted": 10,
+   "correct": 10,
+   "pattern": "c634e261196f"
+  },
+  "standards.6": {
+   "predicted": 4,
+   "correct": 1,
+   "pattern": "51e8b059bc9f"
+  },
+  "standards.8": {
+   "predicted": 7,
+   "correct": 7,
+   "pattern": "a2c3fac18933"
+  },
+  "standards.9": {
+   "predicted": 9,
+   "correct": 9,
+   "pattern": "f7d5c7c6a22f"
+  },
+  "sw.1": {
+   "predicted": 4,
+   "correct": 4,
+   "pattern": "9c67a7961d6b"
+  },
+  "tlw.1": {
+   "predicted": 2,
+   "correct": 2,
+   "pattern": "9c1655612fb3"
+  },
+  "ug.1": {
+   "predicted": 6,
+   "correct": 6,
+   "pattern": "5dc0fadddb33"
+  },
+  "uw.1": {
+   "predicted": 14,
+   "correct": 14,
+   "pattern": "5899f2f9ac3a"
+  }
+ }
+}

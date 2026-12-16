@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from zelles.domain.sizes import added_up, base_size, size_matches, sizes_in
+from zeal.domain.sizes import added_up, base_size, size_matches, sizes_in
 
 
 @pytest.mark.parametrize(

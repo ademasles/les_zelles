@@ -30,7 +30,7 @@ export function Workspace({ id, step }: { id: string; step: Step }) {
   const [doc, setDoc] = useState<DocumentDetail | null>(null);
   const [recap, setRecap] = useState<ReviewedRecap | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [pane, setPane] = usePaneWidth("zelles_source_width", 480);
+  const [pane, setPane] = usePaneWidth("zeal_source_width", 480);
   const [files, setFiles] = useState<TenderFile[] | null>(null);
   const [filesBusy, setFilesBusy] = useState(false);
   const [filesError, setFilesError] = useState<string | null>(null);

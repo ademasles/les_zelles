@@ -9,4 +9,4 @@
 ## Testing
 
 - [ ] `make check` passes (ruff, mypy, pytest, eval gate)
-- [ ] `zelles eval` F1 did not drop
+- [ ] `zeal eval` F1 did not drop

@@ -11,19 +11,19 @@ is applied to **every** split at once, with a note in the change log at the end.
   lots, only the exterior joinery lot's chapters and the common chapters that
   bind it (general clauses, thermal and acoustic studies) are read.
 - **Source:** public DCEs downloaded anonymously from the buyer's platform
-  (`zelles corpus find`). The documents are third-party works: they stay on
+  (`zeal corpus find`). The documents are third-party works: they stay on
   the annotator's machine, outside any repository. The public corpus is keyed
   with a cloud AI assistant, so a tender's text goes through that assistant's
   service while it is keyed, and to no other cloud service. Company tenders
   are never sent.
-- **Splits:** `zelles corpus split manifest.csv -o splits.json` draws
+- **Splits:** `zeal corpus split manifest.csv -o splits.json` draws
   `train` (40 %), `validation` (20 %) and `test` (40 %), with all the tenders
   of one buyer in the same split. Re-running it with more tenders keeps every
   earlier assignment.
   - `train`: read freely, tune rules and prompts on it.
   - `validation`: scores and per-field counts only; read a miss only to
     decide whether a change generalises, and never write a rule from it.
-  - `test`: sealed. Its folder holds a `SEALED` file, so `zelles eval` reports
+  - `test`: sealed. Its folder holds a `SEALED` file, so `zeal eval` reports
     counts only and appends each run to that file. Run it once per milestone,
     and report the number of runs with the score.
 
@@ -40,7 +40,7 @@ is applied to **every** split at once, with a note in the change log at the end.
 
 Each requirement is `{"field": "<spec field>", "value": "<text>"}`, or
 `{"field": "<spec field>", "numeric": <number>}` for numeric fields. The fields
-and their meaning are the catalogue in `src/zelles/domain/spec.py`.
+and their meaning are the catalogue in `src/zeal/domain/spec.py`.
 
 ## What to write down
 
@@ -263,7 +263,7 @@ Settled while keying the 12 train tenders. Each one is now a rule.
 ## Questions
 
 `questions.json` holds questions an estimator asks about the tender before
-pricing it, with the answer the tender gives. `zelles eval-questions` asks them
+pricing it, with the answer the tender gives. `zeal eval-questions` asks them
 of the question agent and checks each answer (see
 [evaluation](evaluation.md#questions)). The annotator reads the tender, never an
 answer from the tool, and for `validation` and `test` only the CCTP, as for keys.
@@ -294,7 +294,7 @@ answer from the tool, and for `validation` and `test` only the CCTP, as for keys
   word for word from the tender, each where the answer is stated. A cited
   passage must hold one of them.
 
-Before handing the file over, run `zelles eval-questions <folder> --check`. It
+Before handing the file over, run `zeal eval-questions <folder> --check`. It
 needs no model: it reads each tender with the rules and reports, as errors,
 evidence quotes the scorer cannot find (fix the quote: copy it again from the
 text, shorter), and as warnings, `must` terms missing from the answer or from
@@ -319,11 +319,11 @@ every quote. Add `--blind` on validation, so that only counts are printed.
 3. **Check.** One pass per field against the table above. Write doubts in
    `NOTES.md` rather than guessing.
 4. **Freeze.** Once a key is written its split decides who may read it.
-   `zelles eval` prints a hash of all keys; a score is quoted with that hash.
+   `zeal eval` prints a hash of all keys; a score is quoted with that hash.
 5. **Agreement.** Every tenth tender is keyed twice, the second time without
    seeing the first. Agreement under the strict scorer is reported with the
    corpus; a field below 0.8 means this guide needs a clearer rule for it.
-   `zelles corpus agree <first key> <second key>` scores each key against the
+   `zeal corpus agree <first key> <second key>` scores each key against the
    other (strict matching is one-way: "PVC" is inside "PVC blanc", not the
    reverse), reports the mean of the two F1 and a per-field table, and prints
    counts and scores only, so it can run on validation keys.

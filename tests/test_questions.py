@@ -5,9 +5,9 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
-from zelles.cli import app
-from zelles.config import Settings
-from zelles.evaluation.questions import (
+from zeal.cli import app
+from zeal.config import Settings
+from zeal.evaluation.questions import (
     QUESTIONS_FILE,
     Question,
     Reply,
@@ -20,10 +20,10 @@ from zelles.evaluation.questions import (
     verdict,
     wilson,
 )
-from zelles.extraction.verify import FUZZY_THRESHOLD, locate_quote
-from zelles.llm.base import AssistantTurn, Message, ToolCall, ToolSpec, Turn
-from zelles.llm.fake import FakeLLM, FakeToolLLM
-from zelles.pipeline import Analysis, analyze
+from zeal.extraction.verify import FUZZY_THRESHOLD, locate_quote
+from zeal.llm.base import AssistantTurn, Message, ToolCall, ToolSpec, Turn
+from zeal.llm.fake import FakeLLM, FakeToolLLM
+from zeal.pipeline import Analysis, analyze
 
 GOLDEN = Path(__file__).resolve().parent.parent / "evals" / "golden"
 SAMPLE_QUESTIONS = GOLDEN / "residence_tilleuls" / QUESTIONS_FILE

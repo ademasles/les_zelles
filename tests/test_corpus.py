@@ -10,7 +10,7 @@ from typing import Any
 
 import httpx
 
-from zelles.corpus.boamp import Lot, build_where, parse_record, search, to_csv
+from zeal.corpus.boamp import Lot, build_where, parse_record, search, to_csv
 
 
 def _record(idweb: str, donnees: dict[str, Any], **extra: Any) -> dict[str, Any]:

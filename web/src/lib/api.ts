@@ -2,7 +2,7 @@
 // a session cookie lets the browser fetch downloads and page images without it.
 
 export const API = "/api/v1";
-const KEY = "zelles_api_key"; // shared with the classic page, so one sign-in serves both
+const KEY = "zeal_api_key"; // shared with the classic page, so one sign-in serves both
 
 export class ApiError extends Error {
   constructor(

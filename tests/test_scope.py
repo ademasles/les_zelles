@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from zelles.domain.documents import Chunk
-from zelles.extraction.scope import focus_on_joinery
+from zeal.domain.documents import Chunk
+from zeal.extraction.scope import focus_on_joinery
 
 
 def _chunk(i: int, lot: str | None, size: int = 400) -> Chunk:

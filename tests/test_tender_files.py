@@ -9,8 +9,8 @@ from fastapi.testclient import TestClient
 
 from tests.conftest import SERVER_KEY, SIGNED_IN
 from tests.test_dpgf import DPGF
-from zelles.api.app import create_app
-from zelles.config import Settings
+from zeal.api.app import create_app
+from zeal.config import Settings
 
 CCTP = """# LOT 02 MENUISERIES EXTERIEURES
 

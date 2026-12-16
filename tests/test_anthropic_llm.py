@@ -8,8 +8,8 @@ from pydantic import BaseModel, ValidationError
 
 pytest.importorskip("anthropic")
 
-from zelles.llm.anthropic_llm import STREAMED_MAX_TOKENS, AnthropicLLM
-from zelles.llm.base import LLMError, Message
+from zeal.llm.anthropic_llm import STREAMED_MAX_TOKENS, AnthropicLLM
+from zeal.llm.base import LLMError, Message
 
 
 class Answer(BaseModel):

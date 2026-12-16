@@ -7,13 +7,13 @@ import io
 import pytest
 from openpyxl import load_workbook
 
-from zelles.domain.items import ItemKind, build_items
-from zelles.domain.spec import FIELD_CATALOG, SpecField, SpecSheet
-from zelles.extraction.confidence import RuleRecord
-from zelles.extraction.rules import extract_with_rules
-from zelles.ingest.chunking import chunk_document
-from zelles.ingest.parsers import parse_document
-from zelles.recap import (
+from zeal.domain.items import ItemKind, build_items
+from zeal.domain.spec import FIELD_CATALOG, SpecField, SpecSheet
+from zeal.extraction.confidence import RuleRecord
+from zeal.extraction.rules import extract_with_rules
+from zeal.ingest.chunking import chunk_document
+from zeal.ingest.parsers import parse_document
+from zeal.recap import (
     DEFAULT_TEMPLATE,
     GENERAL_COLUMN,
     Recap,
@@ -69,7 +69,7 @@ def test_a_line_gives_the_page_and_marks_an_inherited_value() -> None:
 
 
 def test_a_value_said_by_a_longer_one_is_left_out() -> None:
-    from zelles.recap import _distinct
+    from zeal.recap import _distinct
 
     lines = _distinct(
         [
@@ -147,7 +147,7 @@ def test_an_item_states_its_own_value_and_inherits_the_rest() -> None:
 
 
 def test_values_no_row_takes_stay_in_their_column() -> None:
-    from zelles.recap import OTHER_VALUES
+    from zeal.recap import OTHER_VALUES
 
     book, name = _book()
     template = RecapTemplate(
@@ -185,7 +185,7 @@ def test_the_workbook_shows_values_with_their_page() -> None:
 def test_a_company_form_is_read_from_its_toml_file() -> None:
     from pathlib import Path
 
-    from zelles.recap import load_templates
+    from zeal.recap import load_templates
 
     (template,) = load_templates(Path(__file__).parents[1] / "docs/recap-template.example.toml")
     assert template.materials == ("pvc",)
@@ -205,7 +205,7 @@ def test_a_company_form_is_read_from_its_toml_file() -> None:
 
 
 def test_the_form_follows_the_material_of_most_items() -> None:
-    from zelles.recap import choose_template
+    from zeal.recap import choose_template
 
     book, _ = _book()  # a PVC window and an aluminium door: a tie goes to the first form
     pvc = RecapTemplate(name="pvc", materials=("pvc",), sections=())
@@ -218,7 +218,7 @@ def test_the_form_follows_the_material_of_most_items() -> None:
 
 
 def test_a_row_for_one_kind_of_item_is_filled_by_that_kind_only() -> None:
-    from zelles.domain.items import ItemKind
+    from zeal.domain.items import ItemKind
 
     book, name = _book()  # a window (no hardware) and a door with a 3-point lock
     template = RecapTemplate(
@@ -241,8 +241,8 @@ def test_a_row_for_one_kind_of_item_is_filled_by_that_kind_only() -> None:
 
 
 def test_the_general_clauses_state_a_field_once_on_its_first_row() -> None:
-    from zelles.domain.items import ItemBook, ItemKind
-    from zelles.domain.spec import Requirement
+    from zeal.domain.items import ItemBook, ItemKind
+    from zeal.domain.spec import Requirement
 
     book = ItemBook(general={F.HARDWARE: [Requirement(field=F.HARDWARE, value="paumelles inox")]})
     template = RecapTemplate(
@@ -262,8 +262,8 @@ def test_the_general_clauses_state_a_field_once_on_its_first_row() -> None:
 
 
 def _installation_book() -> object:
-    from zelles.domain.items import ItemBook
-    from zelles.domain.spec import Requirement
+    from zeal.domain.items import ItemBook
+    from zeal.domain.spec import Requirement
 
     values = (
         "pose en applique intérieure",
@@ -296,7 +296,7 @@ def test_rows_with_topics_split_a_field_without_repeating_values() -> None:
 
 
 def test_values_on_a_topic_no_row_takes_are_listed_at_the_end() -> None:
-    from zelles.recap import OTHER_VALUES
+    from zeal.recap import OTHER_VALUES
 
     row = RecapRow(label="Sealing", fields=(F.INSTALLATION,), topics=("sealing",))
     template = RecapTemplate(name="t", sections=(RecapSection(title="Pose", rows=(row,)),))
@@ -326,14 +326,14 @@ def test_a_form_row_names_only_topics_its_fields_have() -> None:
     ],
 )
 def test_an_installation_value_is_about_its_first_topic_word(value: str, topic: str | None) -> None:
-    from zelles.domain.topics import topic_of
+    from zeal.domain.topics import topic_of
 
     assert topic_of(F.INSTALLATION, value) == topic
 
 
 def test_a_cctp_for_every_trade_keeps_the_joinery_lots_items() -> None:
-    from zelles.extraction.scope import focus_on_joinery
-    from zelles.recap import _read_chunks
+    from zeal.extraction.scope import focus_on_joinery
+    from zeal.recap import _read_chunks
 
     text = (
         "# LOT 01 DÉMOLITION - MENUISERIES INTÉRIEURES\n\n"
@@ -465,7 +465,7 @@ def test_a_line_to_check_the_cell_already_says_is_not_offered() -> None:
 
 
 def test_a_cell_keeps_the_longer_of_two_lines_that_say_the_same() -> None:
-    from zelles.recap import _distinct
+    from zeal.recap import _distinct
 
     own = RecapValue(value="pose en tunnel", field=F.INSTALLATION)
     other = RecapValue(value="calfeutrement par mousse imprégnée", field=F.INSTALLATION)
@@ -592,7 +592,7 @@ def test_a_door_with_no_rating_of_its_own_is_offered_the_classes_to_check() -> N
 def test_a_long_value_said_with_a_few_words_put_in_is_left_out(
     short: str, long: str, kept: int
 ) -> None:
-    from zelles.recap import _distinct
+    from zeal.recap import _distinct
 
     lines = _distinct([RecapValue(value=short, page=2), RecapValue(value=long, page=3)])
     assert len(lines) == kept and lines[0].value == long

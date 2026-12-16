@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import pytest
 
-from zelles.domain.documents import Block, BlockKind, Chunk, ParsedDocument, is_price_head
-from zelles.domain.items import ItemKind, JoineryItem, build_items, code_of, kind_of
-from zelles.domain.spec import SpecField, SpecSheet
-from zelles.extraction.rules import extract_with_rules
-from zelles.ingest.chunking import chunk_document
-from zelles.ingest.parsers import parse_document
+from zeal.domain.documents import Block, BlockKind, Chunk, ParsedDocument, is_price_head
+from zeal.domain.items import ItemKind, JoineryItem, build_items, code_of, kind_of
+from zeal.domain.spec import SpecField, SpecSheet
+from zeal.extraction.rules import extract_with_rules
+from zeal.ingest.chunking import chunk_document
+from zeal.ingest.parsers import parse_document
 
 F = SpecField
 
@@ -441,8 +441,8 @@ def test_each_kind_of_item_inherits_only_what_describes_it() -> None:
     ],
 )
 def test_hardware_goes_to_the_kind_it_belongs_to(value: str, window: bool, door: bool) -> None:
-    from zelles.domain.items import _fits
-    from zelles.domain.spec import Requirement
+    from zeal.domain.items import _fits
+    from zeal.domain.spec import Requirement
 
     req = Requirement(field=F.HARDWARE, value=value)
     assert _fits(ItemKind.WINDOW, req, shutters_apart=False, ud_stated=False) is window
@@ -450,8 +450,8 @@ def test_hardware_goes_to_the_kind_it_belongs_to(value: str, window: bool, door:
 
 
 def test_a_chapter_fire_class_binds_its_doors_only() -> None:
-    from zelles.domain.items import _fits
-    from zelles.domain.spec import Requirement
+    from zeal.domain.items import _fits
+    from zeal.domain.spec import Requirement
 
     req = Requirement(field=F.FIRE_RATING, value="EI 60")
     assert _fits(ItemKind.DOOR, req, shutters_apart=False, ud_stated=False)
@@ -459,8 +459,8 @@ def test_a_chapter_fire_class_binds_its_doors_only() -> None:
 
 
 def test_a_shutter_takes_only_the_fitting_clauses_that_name_it() -> None:
-    from zelles.domain.items import _fits
-    from zelles.domain.spec import Requirement
+    from zeal.domain.items import _fits
+    from zeal.domain.spec import Requirement
 
     trim = Requirement(field=F.INSTALLATION, value="couvre-joints intérieurs en aluminium")
     box = Requirement(field=F.INSTALLATION, value="coffres posés en applique intérieure")
@@ -565,8 +565,8 @@ def test_a_solid_door_takes_no_glazing_clause() -> None:
     )
     solid, glazed = build_items(sheet, chunks).items
     assert solid.solid and not glazed.solid
-    from zelles.domain.items import _fits
-    from zelles.domain.spec import Requirement
+    from zeal.domain.items import _fits
+    from zeal.domain.spec import Requirement
 
     marking = Requirement(field=F.ACCESSIBILITY, value="repérage visuel des portes vitrées")
     assert not _fits(ItemKind.DOOR, marking, shutters_apart=False, ud_stated=False, solid=True)
@@ -620,7 +620,7 @@ def test_a_standards_reference_is_no_plan_mark() -> None:
 
 
 def test_every_heading_with_a_parent_number_heads_its_children() -> None:
-    from zelles.domain.items import _below
+    from zeal.domain.items import _below
 
     # one of the two used to be picked by set order, so the book changed between runs
     contents, article = "5.2 Menuiseries extérieures 12", "5.2 Menuiseries extérieures"
@@ -631,7 +631,7 @@ def test_every_heading_with_a_parent_number_heads_its_children() -> None:
 
 
 def test_a_heading_heads_none_of_another_lots_headings() -> None:
-    from zelles.domain.items import _below
+    from zeal.domain.items import _below
 
     window, demolition = "2.0040 Fenêtres oscillo-battantes", "2.0040.01 Dépose des cloisons"
     contents, article, child = "3.5 Verrières 14", "3.5 Verrières", "3.5.1 Verrière nord"
@@ -642,7 +642,7 @@ def test_a_heading_heads_none_of_another_lots_headings() -> None:
 
 
 def test_a_lot_is_known_by_its_number() -> None:
-    from zelles.domain.items import _lot_key
+    from zeal.domain.items import _lot_key
 
     assert (
         _lot_key("Lot 5 - Menuiserie extérieure page 14/17")
@@ -857,7 +857,7 @@ def test_an_item_with_no_material_stated_takes_none_its_text_rules_out() -> None
     ],
 )
 def test_a_sheet_steel_door_is_solid(heading: str, text: str, solid: bool) -> None:
-    from zelles.domain.items import _is_solid
+    from zeal.domain.items import _is_solid
 
     assert _is_solid(heading, [text]) is solid
 

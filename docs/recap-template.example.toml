@@ -1,11 +1,11 @@
-# A recap form for les_zelles: sections in printed order, each row with the fields it takes.
+# A recap form for Zeal: sections in printed order, each row with the fields it takes.
 # Keep your company's own form next to its data (never in this repository) and point
-# ZELLES_RECAP_TEMPLATE at it. Field names: see SpecField in src/zelles/domain/spec.py.
+# ZEAL_RECAP_TEMPLATE at it. Field names: see SpecField in src/zeal/domain/spec.py.
 # A field may sit on several rows, e.g. hardware on a window row and on a door row,
 # or installation split by topic: a row with "topics" takes only values on those
 # topics, and a row of the field without topics takes the rest, so no value shows twice.
 # Installation topics: fitting, removal, preframes, sealing, trims (sills, flashings,
-# cover strips), fixings; see src/zelles/domain/topics.py.
+# cover strips), fixings; see src/zeal/domain/topics.py.
 # Rows without fields stay empty for the estimator; values no row takes are listed
 # at the end of the recap.
 

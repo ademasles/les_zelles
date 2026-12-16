@@ -10,16 +10,16 @@ from pathlib import Path
 import pytest
 from openpyxl import load_workbook
 
-from zelles.domain.items import build_items
-from zelles.domain.spec import FIELD_CATALOG, SpecField, SpecSheet
-from zelles.extraction.confidence import RuleRecord
-from zelles.extraction.rules import extract_with_rules
-from zelles.i18n import reword, reword_note, tr
-from zelles.i18n.fr import COMPOSED, FRENCH
-from zelles.ingest.chunking import chunk_document
-from zelles.ingest.parsers import parse_document
-from zelles.insights import ProductSpec, compare_product
-from zelles.recap import (
+from zeal.domain.items import build_items
+from zeal.domain.spec import FIELD_CATALOG, SpecField, SpecSheet
+from zeal.extraction.confidence import RuleRecord
+from zeal.extraction.rules import extract_with_rules
+from zeal.i18n import reword, reword_note, tr
+from zeal.i18n.fr import COMPOSED, FRENCH
+from zeal.ingest.chunking import chunk_document
+from zeal.ingest.parsers import parse_document
+from zeal.insights import ProductSpec, compare_product
+from zeal.recap import (
     DEFAULT_TEMPLATE,
     GENERAL_COLUMN,
     KIND_LABELS,
@@ -28,7 +28,7 @@ from zelles.recap import (
     gaps,
     recap_to_xlsx,
 )
-from zelles.review import in_language, review_recap
+from zeal.review import in_language, review_recap
 
 F = SpecField
 NBSP = " "
@@ -195,7 +195,7 @@ def test_the_web_app_s_recap_says_its_notes_and_questions_in_french() -> None:
 
 
 def test_a_line_held_for_a_question_says_why_in_french() -> None:
-    from zelles.recap import _ONE_VALUE, RecapValue, _held_asked
+    from zeal.recap import _ONE_VALUE, RecapValue, _held_asked
 
     cctp = (
         "# 4 Menuiseries extérieures\n\n"
@@ -219,7 +219,7 @@ def test_a_line_held_for_a_question_says_why_in_french() -> None:
         assert reword_note(note, "fr") in FRENCH.values()
 
 
-STATIC = Path(__file__).parents[1] / "src" / "zelles" / "web" / "static"
+STATIC = Path(__file__).parents[1] / "src" / "zeal" / "web" / "static"
 # The script's literals that are no text a person reads: headers, keys, graph link types.
 _NOT_TEXT = {"CONFLICTS_WITH", "Content-Type", "EN", "Enter", "Escape", "FR", "POST", "REFERS_TO"}
 _NOT_TEXT |= {"Accept-Language", "X-API-Key", "DELETE"}

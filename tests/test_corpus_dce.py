@@ -8,7 +8,7 @@ from pathlib import Path
 
 import docx
 
-from zelles.corpus.dce import SEP, inspect_case, members, select
+from zeal.corpus.dce import SEP, inspect_case, members, select
 
 
 def _zip(files: dict[str, bytes]) -> bytes:
@@ -39,7 +39,7 @@ def test_lists_nested_archives_and_counts_a_file_once(tmp_path: Path) -> None:
 
 
 def test_picks_the_lot_cctp_then_the_only_one() -> None:
-    from zelles.corpus.dce import Member
+    from zeal.corpus.dce import Member
 
     names = ["CCTP Lot 02 Gros oeuvre.pdf", "CCTP_lot5.pdf", "DPGF lot 05.xlsx", "DPGF lot 02.xlsx"]
     found = [Member(n, 1) for n in names]
@@ -68,7 +68,7 @@ def test_unclear_cctps_are_settled_by_their_text(tmp_path: Path) -> None:
 
 
 def test_ranks_exterior_over_interior_and_metalwork() -> None:
-    from zelles.corpus.dce import Member
+    from zeal.corpus.dce import Member
 
     names = [
         "CCTP LOT 8 Menuiserie_interieure.pdf",
@@ -80,13 +80,13 @@ def test_ranks_exterior_over_interior_and_metalwork() -> None:
 
 
 def test_a_lone_cctp_of_another_trade_is_not_common() -> None:
-    from zelles.corpus.dce import Member
+    from zeal.corpus.dce import Member
 
     assert select([Member("FOIX COUV DDT-CCTP.pdf", 1)], {"4"}).how == "unclear"  # the text decides
 
 
 def test_names_from_windows_zip_tools_are_decoded() -> None:
-    from zelles.corpus.dce import Member, readable
+    from zeal.corpus.dce import Member, readable
 
     assert readable("PiΦces techniques") == "Pièces techniques"
     assert readable("CCTP g\udc82n\udc82ral.pdf") == "CCTP général.pdf"
@@ -95,7 +95,7 @@ def test_names_from_windows_zip_tools_are_decoded() -> None:
 
 
 def test_folder_names_count_when_file_names_do_not_say() -> None:
-    from zelles.corpus.dce import Member
+    from zeal.corpus.dce import Member
 
     names = [
         "DCE/Lot 09_SERR_MEN METALL/X_TVX_CCTP_Lot09.pdf",
@@ -106,7 +106,7 @@ def test_folder_names_count_when_file_names_do_not_say() -> None:
 
 
 def test_cctp_folder_general_clauses_and_descriptif() -> None:
-    from zelles.corpus.dce import Member
+    from zeal.corpus.dce import Member
 
     folder = [
         "3_Pièces écrites/CCTP/Lot 01 Gros oeuvre.pdf",
@@ -124,7 +124,7 @@ def test_cctp_folder_general_clauses_and_descriptif() -> None:
 
 
 def test_folder_cue_skips_schedules_and_finds_dpgf() -> None:
-    from zelles.corpus.dce import Member
+    from zeal.corpus.dce import Member
 
     names = [
         "3_CCTP+DPGF/Planning-Reaménagement.pdf",

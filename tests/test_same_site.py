@@ -6,9 +6,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tests.conftest import SIGNED_IN
-from zelles.api.app import create_app
-from zelles.api.security import host_name
-from zelles.config import Settings
+from zeal.api.app import create_app
+from zeal.api.security import host_name
+from zeal.config import Settings
 
 INFO = "/api/v1/info"
 
@@ -30,8 +30,8 @@ def test_a_name_the_server_is_not_known_by_is_refused(settings: Settings, host: 
 
 
 def test_the_names_set_at_install_are_answered(settings: Settings) -> None:
-    hosts = ["Zelles.Intra.Example", "*.agences.example"]
-    assert get(settings, "zelles.intra.example", allowed_hosts=hosts) == 200
+    hosts = ["Zeal.Intra.Example", "*.agences.example"]
+    assert get(settings, "zeal.intra.example", allowed_hosts=hosts) == 200
     assert get(settings, "lyon.agences.example:8443", allowed_hosts=hosts) == 200
     assert get(settings, "agences.example", allowed_hosts=hosts) == 400
     assert get(settings, "evilagences.example", allowed_hosts=hosts) == 400
