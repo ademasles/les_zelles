@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Please report vulnerabilities privately through [GitHub security advisories](https://github.com/ademasles/les_zelles/security/advisories/new), not in public issues or pull requests. Please do not test against a server you do not run, or with tender documents that are not yours.
+Please report vulnerabilities privately through [GitHub security advisories](https://github.com/ademasles/zeal/security/advisories/new), not in public issues or pull requests. Please do not test against a server you do not run, or with tender documents that are not yours.
 
 What the server defends against, and what it leaves to the people who host it, is in the [threat model](docs/threat-model.md).
 

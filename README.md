@@ -1,6 +1,6 @@
 # Zeal
 
-[![CI](https://github.com/ademasles/les_zelles/actions/workflows/ci.yml/badge.svg)](https://github.com/ademasles/les_zelles/actions/workflows/ci.yml)
+[![CI](https://github.com/ademasles/zeal/actions/workflows/ci.yml/badge.svg)](https://github.com/ademasles/zeal/actions/workflows/ci.yml)
 ![Python 3.12 | 3.13](https://img.shields.io/badge/python-3.12%20%7C%203.13-3776AB?logo=python&logoColor=white)
 [![uv](https://img.shields.io/badge/deps-uv-DE5FE9)](https://docs.astral.sh/uv/)
 [![Ruff](https://img.shields.io/badge/lint-ruff-D7FF64?logo=ruff&logoColor=black)](https://docs.astral.sh/ruff/)
@@ -94,7 +94,7 @@ flowchart LR
 Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).
 
 ```bash
-git clone https://github.com/ademasles/les_zelles && cd Zeal
+git clone https://github.com/ademasles/zeal && cd Zeal
 uv sync --extra ocr
 
 # 1. Rules only: free, offline, deterministic
@@ -150,7 +150,7 @@ Either way the app answers this machine only. To serve a team, put it behind an 
 
 ```bash
 # crontab: at 2:00, keeping two weeks
-0 2 * * *  cd /opt/les_zelles && uv run zeal backup /mnt/nas/zeal --keep 14
+0 2 * * *  cd /opt/zeal && uv run zeal backup /mnt/nas/zeal --keep 14
 ```
 
 `zeal restore ARCHIVE` puts a backup back into an empty data folder, with the server stopped. It checks every file against the archive's manifest before it writes anything, and brings a backup from an older version up to date; `--check` only checks. Both commands take `--data-dir`, the server's data folder. With Docker, run `docker compose exec app zeal backup /data/backups --keep 14`, then copy that folder off the machine with `docker compose cp`. A database other than SQLite is backed up with its own tool.

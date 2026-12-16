@@ -67,8 +67,8 @@ uv sync --extra mcp
   "mcpServers": {
     "zeal": {
       "command": "uv",
-      "args": ["--directory", "/path/to/les_zelles", "run", "zeal", "mcp"],
-      "env": { "ZEAL_DATA_DIR": "/path/to/les_zelles/data" }
+      "args": ["--directory", "/path/to/zeal", "run", "zeal", "mcp"],
+      "env": { "ZEAL_DATA_DIR": "/path/to/zeal/data" }
     }
   }
 }

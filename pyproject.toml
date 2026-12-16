@@ -53,8 +53,8 @@ all = ["zeal[anthropic,mcp,ocr]"]
 zeal = "zeal.cli:app"
 
 [project.urls]
-Repository = "https://github.com/ademasles/les_zelles"
-Issues = "https://github.com/ademasles/les_zelles/issues"
+Repository = "https://github.com/ademasles/zeal"
+Issues = "https://github.com/ademasles/zeal/issues"
 
 [dependency-groups]
 dev = [

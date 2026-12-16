@@ -21,7 +21,7 @@ signs and publishes everything; nothing is built on a laptop.
    - builds the wheel and the source archive, writes a CycloneDX SBOM of what the
      wheel installs, and signs build provenance for all three and an SBOM
      attestation for the wheel;
-   - builds and pushes the Docker image to `ghcr.io/ademasles/les_zelles` tagged
+   - builds and pushes the Docker image to `ghcr.io/ademasles/zeal` tagged
      `0.2.0` and `0.2`, with BuildKit provenance and SBOM, a CycloneDX SBOM of the
      image, and signed provenance and SBOM attestations stored with the image;
    - creates the GitHub release with the changelog section as notes and the
@@ -36,8 +36,8 @@ Anyone can check that a file or the image was built by this repository's
 workflow from the tagged commit:
 
 ```sh
-gh attestation verify les_zelles-0.2.0-py3-none-any.whl --repo ademasles/les_zelles
-gh attestation verify oci://ghcr.io/ademasles/les_zelles:0.2.0 --repo ademasles/les_zelles
+gh attestation verify les_zelles-0.2.0-py3-none-any.whl --repo ademasles/zeal
+gh attestation verify oci://ghcr.io/ademasles/zeal:0.2.0 --repo ademasles/zeal
 ```
 
 ## If a release fails
