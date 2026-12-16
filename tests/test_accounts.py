@@ -135,6 +135,29 @@ def test_only_an_administrator_deletes_a_document(tmp_path: Path) -> None:
         assert c.delete(f"/api/v1/documents/{doc}", headers=admin).status_code == 204
 
 
+def test_an_administrator_manages_people_from_the_api(tmp_path: Path) -> None:
+    with _server(tmp_path, "s3cret") as c:
+        people: Users = c.app.state.zeal.auth.users  # type: ignore[attr-defined]
+        member = {"X-API-Key": people.add("Élodie")}
+        admin = {"X-API-Key": people.add("Marc", "admin")}
+        assert c.get("/api/v1/users", headers=member).status_code == 403
+        assert c.post("/api/v1/users", json={"name": "Léa"}, headers=member).status_code == 403
+        added = c.post("/api/v1/users", json={"name": "Léa"}, headers=admin)
+        assert added.status_code == 201
+        key = {"X-API-Key": added.json()["key"]}
+        assert c.get("/api/v1/me", headers=key).json()["name"] == "Léa"
+        again = c.post("/api/v1/users", json={"name": "léa"}, headers=admin)
+        assert again.status_code == 422 and "already a user" in again.json()["detail"]
+        names = [u["name"] for u in c.get("/api/v1/users", headers=admin).json()]
+        assert names == sorted(names) and "Léa" in names
+        assert c.delete("/api/v1/users/Marc", headers=admin).status_code == 409  # not oneself
+        assert c.delete("/api/v1/users/Léa", headers=admin).status_code == 204
+        assert c.get("/api/v1/me", headers=key).status_code == 401
+        fresh = c.post("/api/v1/users/Léa/key", headers=admin)
+        assert c.get("/api/v1/me", headers={"X-API-Key": fresh.json()["key"]}).status_code == 200
+        assert c.delete("/api/v1/users/Nobody", headers=admin).status_code == 404
+
+
 def test_the_names_of_who_added_and_changed_are_kept(tmp_path: Path) -> None:
     with _server(tmp_path, "s3cret") as c:
         people: Users = c.app.state.zeal.auth.users  # type: ignore[attr-defined]
