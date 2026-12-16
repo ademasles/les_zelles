@@ -18,9 +18,9 @@ Complete rewrite as an installable Python package (`zelles`). The project is now
 - Golden-set evaluation harness, CI, Docker image and compose file.
 - The firm's hand-over sheet: its own rows and team columns, one column drafted from the recap (rows ticked from the tender's values, an acoustic ladder line picked by the figure asked), on screen, in print and first in the recap workbook with every mark's sources.
 - `Host` and `Origin` are checked on every request (`ZELLES_ALLOWED_HOSTS`), against DNS rebinding and cross-site calls.
-- The Compose file runs the app read-only, without capabilities, with memory, CPU and process limits.
 
 ### Changed
+- The Compose file now runs the app read-only, without capabilities, with memory, CPU and process limits.
 - Rules cover more real CCTP wordings (dotted AFNOR standards, SWC / TL global, facade dB apart from box and inlet ratings, plaxé and laqué finishes, "type X ou équivalent" routed by subject) and no longer emit free-text catch-alls for air inlets, caulking or profiles.
 - The evaluation matcher treats separator, dotted-abbreviation and ordinal variants as equal ("NF P 20-501" = "20.501", "D.T.U. n°39" = "DTU 39", "1er" = "1").
 - Shutter-box Dn,e,w ratings are filed under acoustic, apart from facade values and air-inlet ratings; SNFQ is a certification.
