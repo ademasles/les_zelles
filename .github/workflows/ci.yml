@@ -19,7 +19,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.12", "3.13"]
+        # 3.15 is the version the Docker image ships; 3.12 is the oldest supported.
+        python: ["3.12", "3.13", "3.15"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -35,6 +36,25 @@ jobs:
       - run: uv run pytest --cov=zelles --cov-report=term-missing:skip-covered
       - name: extraction quality gate (rules only, no model needed)
         run: uv run zelles eval evals/golden --model none --min-f1 0.85
+
+  other-systems:
+    # The server runs on Linux; developers' machines and the later desktop app do not.
+    name: tests on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.15"
+          enable-cache: true
+      - run: uv sync --locked --extra anthropic --extra mcp
+      - run: uv run pytest -q
 
   audit:
     name: known flaws in dependencies and workflows
