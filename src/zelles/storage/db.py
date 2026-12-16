@@ -4,14 +4,33 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String, Text, create_engine
+from sqlalchemy import (
+    JSON,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    create_engine,
+    event,
+    text,
+)
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 if TYPE_CHECKING:
     from alembic.config import Config
+
+
+SQLITE_PRAGMAS = (
+    "journal_mode=WAL",
+    "synchronous=NORMAL",
+    "foreign_keys=ON",
+    "busy_timeout=5000",
+)
 
 
 def _now() -> datetime:
@@ -99,8 +118,47 @@ class ReviewRow(Base):
 def make_engine(url: str) -> Engine:
     if url.startswith("sqlite:///"):
         Path(url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)
-        return create_engine(url, connect_args={"check_same_thread": False})
+        engine = create_engine(url, connect_args={"check_same_thread": False})
+        event.listen(engine, "connect", _sqlite_pragmas)
+        return engine
     return create_engine(url, pool_pre_ping=True)
+
+
+def _sqlite_pragmas(connection: Any, _record: object) -> None:
+    """Set on every new SQLite connection: SQLite forgets all but the journal mode.
+
+    Write-ahead logging lets readers go on while a job writes; foreign keys are not enforced
+    unless asked; a writer waits for another one instead of failing at once.
+    """
+    cursor = connection.cursor()
+    try:
+        for pragma in SQLITE_PRAGMAS:
+            cursor.execute(f"PRAGMA {pragma}")
+    finally:
+        cursor.close()
+
+
+class DatabaseDamagedError(RuntimeError):
+    """SQLite's own check found the database file damaged."""
+
+
+def check_integrity(engine: Engine) -> None:
+    """Refuse a damaged SQLite file at start, before anything is written to it."""
+    if engine.dialect.name != "sqlite":
+        return
+    with engine.connect() as connection:
+        found = [str(row[0]) for row in connection.execute(text("PRAGMA quick_check"))]
+        orphans = connection.execute(text("PRAGMA foreign_key_check")).fetchall()
+    if found != ["ok"]:
+        raise DatabaseDamagedError(
+            "the database file is damaged (" + "; ".join(found[:3]) + "): restore a backup "
+            "with `zelles restore`"
+        )
+    if orphans:
+        raise DatabaseDamagedError(
+            f"{len(orphans)} database rows point to a document that no longer exists: "
+            "restore a backup with `zelles restore`"
+        )
 
 
 def _alembic(url: str) -> Config:

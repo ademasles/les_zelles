@@ -377,6 +377,14 @@ def _extract(archive: zipfile.ZipFile, name: str, entry: FileEntry, target: Path
 
 
 def _check_empty(data_dir: Path, database: Path) -> None:
+    if database.is_file():
+        # In write-ahead mode a reader leaves -wal and -shm files behind. The last connection
+        # to close removes them, so they stay only while a server still holds the database.
+        with (
+            contextlib.closing(sqlite3.connect(database)) as connection,
+            contextlib.suppress(sqlite3.Error),
+        ):
+            connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     for suffix in ("-journal", "-wal", "-shm"):
         if database.with_name(database.name + suffix).exists():
             raise BackupError(f"{database.name}{suffix} exists: stop the server, then restore")

@@ -43,6 +43,7 @@ from zelles.storage.db import (
     FeedbackRow,
     JobRow,
     ReviewRow,
+    check_integrity,
     make_engine,
     migrate,
     session_factory,
@@ -78,6 +79,7 @@ class Workspace:
         url = settings.resolved_database_url
         migrate(url)
         self.engine = make_engine(url)
+        check_integrity(self.engine)
         self.sessions = session_factory(self.engine)
         self.embedder = embedder
         self._cache: OrderedDict[str, LoadedDocument] = OrderedDict()

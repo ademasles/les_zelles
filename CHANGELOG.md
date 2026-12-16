@@ -16,6 +16,7 @@ Complete rewrite as an installable Python package (`zelles`). The project is now
 - Agent tool registry shared by an agent loop, the HTTP API and an MCP server.
 - FastAPI service with background jobs and SSE progress, SQLAlchemy and Alembic storage, web UI, typer CLI.
 - Golden-set evaluation harness, CI, Docker image and compose file.
+- SQLite is opened with write-ahead logging, enforced foreign keys and a busy timeout, and a damaged database file is refused at start.
 
 ### Changed
 - Rules cover more real CCTP wordings (dotted AFNOR standards, SWC / TL global, facade dB apart from box and inlet ratings, plaxé and laqué finishes, "type X ou équivalent" routed by subject) and no longer emit free-text catch-alls for air inlets, caulking or profiles.
