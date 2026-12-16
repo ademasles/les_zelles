@@ -1,6 +1,15 @@
 # Security policy
 
-Please report vulnerabilities privately through [GitHub security advisories](https://github.com/ademasles/les_zelles/security/advisories/new), not in public issues. You should get an answer within a week.
+## Reporting a vulnerability
+
+Please report vulnerabilities privately through [GitHub security advisories](https://github.com/ademasles/les_zelles/security/advisories/new), not in public issues or pull requests.
+
+- You get an answer within 7 days, with a first assessment.
+- A confirmed critical flaw is fixed within 7 days of confirmation, other flaws in the next release.
+- The report stays private until a fixed version is out, and for at most 90 days. The advisory then names the reporter, unless they ask otherwise.
+- Good-faith research on your own installation is welcome. Do not test against a server you do not run, and do not use real tender documents that are not yours.
+
+Only the latest released version gets security fixes. What the server defends against, and what it leaves to the people who host it, is in the [threat model](docs/threat-model.md).
 
 ## Deployment notes
 
