@@ -557,7 +557,7 @@ class SpecSheet(BaseModel):
     title: str | None = Field(default=None, description="Project name from the cover page.")
     model: str
     generated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
-    app_version: str | None = Field(default=None, description="les_zelles version that read it.")
+    app_version: str | None = Field(default=None, description="Zeal version that read it.")
     rules_fingerprint: str | None = Field(default=None, description="Hash of the rule files.")
     settings_fingerprint: str | None = Field(
         default=None, description="Hash of the settings that change what an analysis finds."

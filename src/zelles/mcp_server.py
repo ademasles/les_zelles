@@ -1,6 +1,6 @@
 """MCP server: the same tools as the agent, for Claude Desktop, IDEs and other agents.
 
-Run with ``zelles mcp`` (stdio). Requires the extra: ``pip install 'les-zelles[mcp]'``.
+Run with ``zelles mcp`` (stdio). Requires the extra: ``pip install 'zeal[mcp]'``.
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ def build_server(settings: Settings) -> Any:
 
     ctx = ToolContext(load=workspace.load, list_documents=list_docs)
     server = MCPServer(
-        name="les_zelles",
+        name="zeal",
         instructions=(
             "Tools over French joinery tender specifications (CCTP): analyse a file, search it, read "
             "cited requirements, walk its knowledge graph, check a product, draft clarification "

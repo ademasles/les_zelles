@@ -1,4 +1,4 @@
-"""Anthropic adapter using the official SDK (optional extra: ``les-zelles[anthropic]``).
+"""Anthropic adapter using the official SDK (optional extra: ``zeal[anthropic]``).
 
 Uses structured outputs (``output_format`` with a Pydantic model), prompt caching
 on the system prompt (shared across every field group of an analysis), and the
@@ -50,7 +50,7 @@ class AnthropicLLM:
         try:
             import anthropic  # noqa: PLC0415
         except ImportError as exc:  # pragma: no cover - depends on extras
-            raise LLMError("install the extra: pip install 'les-zelles[anthropic]'") from exc
+            raise LLMError("install the extra: pip install 'zeal[anthropic]'") from exc
         self._anthropic = anthropic
         self.model = model
         self.name = f"anthropic:{model}"

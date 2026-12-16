@@ -1,6 +1,6 @@
 # The web interface
 
-The interface estimators use lives in `web/`: TypeScript, [Preact](https://preactjs.com) with signals, built by [Vite](https://vite.dev). The build is committed in `src/zelles/web/static/next/`, so installing and running les_zelles never needs Node. CI rebuilds it and fails if the committed files differ from the source.
+The interface estimators use lives in `web/`: TypeScript, [Preact](https://preactjs.com) with signals, built by [Vite](https://vite.dev). The build is committed in `src/zelles/web/static/next/`, so installing and running Zeal never needs Node. CI rebuilds it and fails if the committed files differ from the source.
 
 Until it covers every step of the current page, the new interface is served at `/next/` and the current one stays at `/`. The last UI step swaps them.
 

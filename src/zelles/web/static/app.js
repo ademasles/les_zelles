@@ -1,4 +1,4 @@
-// les_zelles web UI: no build step, no framework, talks to /api/v1.
+// Zeal web UI (the classic page): no build step, no framework, talks to /api/v1.
 const API = "/api/v1";
 // The API key goes in a header, never in a link: links, page images and progress events
 // are read with the session cookie the server sets once the key is checked.
@@ -39,7 +39,7 @@ async function setLanguage(chosen) {
   localStorage.setItem("zelles_lang", lang);
   headers["Accept-Language"] = lang; // the server words its refusals in it
   document.documentElement.lang = lang;
-  document.title = t("les_zelles · CCTP analysis");
+  document.title = t("Zeal · CCTP analysis");
   document.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
   for (const attr of ["title", "placeholder", "alt"]) {
     const key = `i18n${attr[0].toUpperCase()}${attr.slice(1)}`;

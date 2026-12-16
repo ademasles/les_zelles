@@ -1,9 +1,9 @@
-"""les_zelles: cited, verified analysis of joinery tender specifications (CCTP)."""
+"""Zeal: cited, verified analysis of joinery tender specifications (CCTP)."""
 
 from importlib.metadata import PackageNotFoundError, version
 
 try:
-    __version__ = version("les-zelles")
+    __version__ = version("zeal")
 except PackageNotFoundError:  # pragma: no cover - running from a source tree
     __version__ = "0.0.0"
 

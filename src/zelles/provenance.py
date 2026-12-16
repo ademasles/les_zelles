@@ -79,7 +79,7 @@ def describe(sheet: SpecSheet) -> dict[str, str]:
     """The marks of an analysis as workbook properties; an older analysis says it has none."""
     unknown = "unknown (analysed before 0.2.0)"
     return {
-        "les_zelles version": sheet.app_version or unknown,
+        "Zeal version": sheet.app_version or unknown,
         "Rules fingerprint": sheet.rules_fingerprint or unknown,
         "Settings fingerprint": sheet.settings_fingerprint or unknown,
         "Model": sheet.model,
@@ -92,7 +92,7 @@ def mark_workbook(wb: Workbook, sheet: SpecSheet | None) -> None:
     """Write the marks into the workbook's custom properties (File > Info > Properties)."""
     from openpyxl.packaging.custom import StringProperty  # noqa: PLC0415
 
-    marks = describe(sheet) if sheet is not None else {"les_zelles version": __version__}
-    marks["Exported with"] = f"les_zelles {__version__}"
+    marks = describe(sheet) if sheet is not None else {"Zeal version": __version__}
+    marks["Exported with"] = f"Zeal {__version__}"
     for name, value in marks.items():
         wb.custom_doc_props.append(StringProperty(name=name, value=value))

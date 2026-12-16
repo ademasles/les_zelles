@@ -1,5 +1,5 @@
 [project]
-name = "les-zelles"
+name = "zeal"
 version = "0.2.0"
 description = "AI analysis of French construction tender specs (CCTP) for PVC, aluminium and wood joinery: cited, verified spec sheets with local or cloud LLMs."
 readme = "README.md"
@@ -47,7 +47,7 @@ anthropic = ["anthropic>=2.0"]
 mcp = ["mcp>=2.0"]
 ocr = ["pytesseract>=0.3.13"]
 docling = ["docling>=2.15"]
-all = ["les-zelles[anthropic,mcp,ocr]"]
+all = ["zeal[anthropic,mcp,ocr]"]
 
 [project.scripts]
 zelles = "zelles.cli:app"

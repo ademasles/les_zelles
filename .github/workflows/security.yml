@@ -54,12 +54,12 @@ jobs:
           context: .
           push: false
           load: true
-          tags: les-zelles:scan
+          tags: zeal:scan
       - name: fail on a fixable high or critical flaw in the image
         id: grype
         uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
-          image: les-zelles:scan
+          image: zeal:scan
           grype-version: v0.122.1
           severity-cutoff: high
           only-fixed: "true"

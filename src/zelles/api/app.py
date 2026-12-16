@@ -83,7 +83,7 @@ class State:
 def _first_admin_banner(key: str) -> str:
     return (
         "\n"
-        "  les_zelles: no one could sign in, so a first administrator was added.\n"
+        "  Zeal: no one could sign in, so a first administrator was added.\n"
         f"  Name: admin   Key: {key}\n"
         "  The key is shown this once. Keep it in a password manager; the web page asks\n"
         "  for it. Add the others with `zelles users add NAME`; a lost key is replaced\n"
@@ -128,7 +128,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 await state.embedder.aclose()
 
     app = FastAPI(
-        title="les_zelles",
+        title="Zeal",
         version=__version__,
         description="Cited, verified analysis of joinery tender specifications (CCTP).",
         lifespan=lifespan,

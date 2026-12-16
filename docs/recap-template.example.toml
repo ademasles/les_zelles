@@ -1,4 +1,4 @@
-# A recap form for les_zelles: sections in printed order, each row with the fields it takes.
+# A recap form for Zeal: sections in printed order, each row with the fields it takes.
 # Keep your company's own form next to its data (never in this repository) and point
 # ZELLES_RECAP_TEMPLATE at it. Field names: see SpecField in src/zelles/domain/spec.py.
 # A field may sit on several rows, e.g. hardware on a window row and on a door row,

@@ -1,6 +1,6 @@
 # Architecture
 
-les_zelles is a modular monolith: one Python package, one process, no queue or vector database to operate. Every stage is a plain function or class with a typed interface, so it can be tested alone and replaced later (a Postgres database, a worker pool, Neo4j) without touching the business logic.
+Zeal is a modular monolith: one Python package, one process, no queue or vector database to operate. Every stage is a plain function or class with a typed interface, so it can be tested alone and replaced later (a Postgres database, a worker pool, Neo4j) without touching the business logic.
 
 ## Pipeline
 

@@ -11,11 +11,16 @@
   background: var(--paper);
 }
 .wordmark {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--s2);
   font-weight: 600;
   font-size: var(--fs-lg);
   letter-spacing: -0.02em;
   text-decoration: none;
 }
+.tagline { color: var(--ink-3); font-size: var(--fs-sm); font-weight: 400; letter-spacing: 0; }
+@media (max-width: 600px) { .tagline { display: none; } }
 .trail { display: flex; align-items: center; gap: var(--s2); min-width: 0; flex: 1; font-size: var(--fs-sm); }
 .trail a { color: var(--ink-2); text-decoration: none; }
 .trail a:hover { color: var(--ink); text-decoration: underline; }

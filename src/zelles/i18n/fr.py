@@ -299,7 +299,7 @@ _ERRORS = {
 
 # The web app.
 _APP = {
-    "les_zelles · CCTP analysis": "les_zelles · analyse de CCTP",
+    "Zeal · CCTP analysis": "Zeal · analyse de CCTP",
     "CCTP analysis": "analyse de CCTP",
     "Drop a CCTP": "Déposez un CCTP",
     "PDF, DOCX, TXT or MD": "PDF, DOCX, TXT ou MD",

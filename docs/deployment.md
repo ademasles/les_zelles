@@ -1,6 +1,6 @@
 # Serving a team over HTTPS
 
-`zelles serve` listens on 127.0.0.1 by default: only the computer it runs on can open it. To let colleagues use it, leave it there and put a reverse proxy in front that speaks HTTPS. The proxy holds the certificate; les_zelles never faces the network itself.
+`zelles serve` listens on 127.0.0.1 by default: only the computer it runs on can open it. To let colleagues use it, leave it there and put a reverse proxy in front that speaks HTTPS. The proxy holds the certificate; Zeal never faces the network itself.
 
 ## Before opening it
 

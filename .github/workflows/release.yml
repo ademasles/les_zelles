@@ -59,7 +59,7 @@ jobs:
         run: |
           uv sync --locked --no-dev --extra anthropic --extra mcp --extra ocr
           uvx --from cyclonedx-bom==9.0.2 cyclonedx-py environment .venv --pyproject pyproject.toml \
-            --output-format JSON --output-file "dist/les_zelles-${TAG#v}.cdx.json"
+            --output-format JSON --output-file "dist/zeal-${TAG#v}.cdx.json"
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/*
@@ -129,11 +129,11 @@ jobs:
       - name: name the SBOM after the version
         env:
           TAG: ${{ github.ref_name }}
-        run: mv image.cdx.json "les_zelles-${TAG#v}-image.cdx.json"
+        run: mv image.cdx.json "zeal-${TAG#v}-image.cdx.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: image-sbom
-          path: les_zelles-*-image.cdx.json
+          path: zeal-*-image.cdx.json
 
   release:
     name: GitHub release
@@ -152,5 +152,5 @@ jobs:
           REPO: ${{ github.repository }}
         run: >
           gh release create "$TAG" --repo "$REPO" --verify-tag
-          --title "les_zelles $TAG" --notes-file out/notes/release-notes.md
+          --title "Zeal $TAG" --notes-file out/notes/release-notes.md
           out/dist/* out/image-sbom/*

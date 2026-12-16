@@ -1,6 +1,6 @@
 # Threat model
 
-One page on what les_zelles protects, from whom, and what it leaves to the people who host it. It describes the code on `main`; a line marked *planned* is not built yet.
+One page on what Zeal protects, from whom, and what it leaves to the people who host it. It describes the code on `main`; a line marked *planned* is not built yet.
 
 ## What is protected
 

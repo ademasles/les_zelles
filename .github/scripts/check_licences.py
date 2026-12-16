@@ -37,7 +37,7 @@ ALLOWED = {
 # Name (normalised) -> the metadata licence text that was reviewed. When a new
 # version changes that text, the check fails again until someone re-reads it.
 REVIEWED: dict[str, str] = {
-    "les-zelles": "LicenseRef-Proprietary",  # the product itself
+    "zeal": "LicenseRef-Proprietary",  # the product itself
     # Own code BSD-3-Clause/Apache-2.0; the bundled PDFium build and its
     # libraries (freetype, libjpeg-turbo, zlib, ...) are permissive, listed in
     # the wheel's BUILD_LICENSES folder.

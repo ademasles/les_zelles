@@ -11,7 +11,7 @@ signs and publishes everything; nothing is built on a laptop.
 2. Merge that change, then tag the merge commit and push the tag:
 
    ```sh
-   git tag -s v0.2.0 -m "les_zelles 0.2.0"
+   git tag -s v0.2.0 -m "Zeal 0.2.0"
    git push origin v0.2.0
    ```
 

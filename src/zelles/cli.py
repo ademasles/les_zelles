@@ -916,7 +916,7 @@ def corpus_find(
 
     from zelles.corpus.boamp import search, to_csv  # noqa: PLC0415
 
-    with httpx.Client(timeout=30, headers={"User-Agent": "les-zelles-corpus"}) as client:
+    with httpx.Client(timeout=30, headers={"User-Agent": "zeal-corpus"}) as client:
         leads = list(
             search(
                 client,

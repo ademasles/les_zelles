@@ -65,7 +65,7 @@ uv sync --extra mcp
 ```json
 {
   "mcpServers": {
-    "les_zelles": {
+    "zeal": {
       "command": "uv",
       "args": ["--directory", "/path/to/les_zelles", "run", "zelles", "mcp"],
       "env": { "ZELLES_DATA_DIR": "/path/to/les_zelles/data" }

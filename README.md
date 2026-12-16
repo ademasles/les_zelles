@@ -1,4 +1,4 @@
-# les_zelles
+# Zeal
 
 [![CI](https://github.com/ademasles/les_zelles/actions/workflows/ci.yml/badge.svg)](https://github.com/ademasles/les_zelles/actions/workflows/ci.yml)
 ![Python 3.12 | 3.13](https://img.shields.io/badge/python-3.12%20%7C%203.13-3776AB?logo=python&logoColor=white)
@@ -13,7 +13,9 @@
 
 A joinery contractor answering a public tender (PVC, aluminium or wood windows, doors, curtain walls, shutters) receives a *DCE* with a 40 to 200 page *CCTP*. Before pricing, an estimator has to find every requirement that changes the cost or the product choice: frame material, Uw, glazing build-up, AEV class, acoustic Ra,tr, colours, security class, shutters, installation method, and the standards to comply with. Today that is a manual read, line by line, with a highlighter. Missing one line (an RC2 class on the ground floor, a 36 dB façade) means a wrong quote or a non-compliant delivery.
 
-les_zelles does that read and **shows its work**: every value comes with the exact quote, the page and a highlight on the page image. A value that cannot be found in the source is flagged, never silently kept.
+Zeal does that read and **shows its work**: every value comes with the exact quote, the page and a highlight on the page image. A value that cannot be found in the source is flagged, never silently kept.
+
+Zeal is the product's name. The code still says `zelles`: the Python package, the `zelles` command and the `ZELLES_*` settings keep that name, so existing installs and settings keep working.
 
 ## Results on real tenders
 
@@ -94,7 +96,7 @@ flowchart LR
 Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).
 
 ```bash
-git clone https://github.com/ademasles/les_zelles && cd les_zelles
+git clone https://github.com/ademasles/les_zelles && cd Zeal
 uv sync --extra ocr
 
 # 1. Rules only: free, offline, deterministic
