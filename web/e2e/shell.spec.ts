@@ -305,6 +305,7 @@ test("an administrator deletes a tender after saying so twice", async ({ page, i
 test("a tender comes from its folder, its files sorted by kind", async ({ page, isMobile }) => {
   test.skip(isMobile, "one project adds the folder's tender");
   await signIn(page);
+  await expect(page.getByRole("link", { name: /Résidence Les Tilleuls/ })).toBeVisible();
   const before = await page.locator("table.tenders tbody tr").count();
   // a folder of its own: the sample CCTP made different, its DPGF and two other pieces
   const cctp = Buffer.concat([readFileSync(SAMPLE), Buffer.from("\n\nDossier complet.\n")]);
