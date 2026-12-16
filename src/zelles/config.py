@@ -167,7 +167,16 @@ class Settings(BaseSettings):
         description="If set, every API call must send it as 'X-API-Key'; a browser may read "
         "with the session cookie POST /api/v1/session sets.",
     )
-    cors_origins: list[str] = Field(default_factory=list)
+    allowed_hosts: list[str] = Field(
+        default_factory=list,
+        description="Names the server is reached by, beside localhost: a request whose Host "
+        "header names another is refused. '*.example.fr' covers a domain; '*' turns the "
+        "check off.",
+    )
+    cors_origins: list[str] = Field(
+        default_factory=list,
+        description="Other sites whose pages may call the API from a browser.",
+    )
     log_level: str = "INFO"
     log_json: bool = False
     log_file: bool = Field(
