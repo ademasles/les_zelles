@@ -13,13 +13,26 @@ services:
       OLLAMA_HOST: http://ollama:11434
     volumes:
       - zelles-data:/data
+    # Tenders are untrusted files: the container can write only to its data volume and to
+    # memory-backed scratch folders, holds no Linux capability and cannot gain any.
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /home/zelles
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 512
+    mem_limit: ${ZELLES_MEMORY:-4g}
+    cpus: ${ZELLES_CPUS:-4}
     restart: unless-stopped
 
   ollama:
     image: ollama/ollama:latest
     profiles: ["local"]
+    # No published port: only the app reaches the model, over the Compose network.
     volumes:
       - ollama-models:/root/.ollama
+    security_opt: ["no-new-privileges:true"]
     # Uncomment on a host with an NVIDIA GPU and the container toolkit.
     # deploy:
     #   resources:
