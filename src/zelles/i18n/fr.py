@@ -558,9 +558,9 @@ def _typeset(text: str) -> str:
 # The new web interface (web/src), read by tests/test_i18n.py.
 _UI = {
     "About this analysis": "À propos de cette analyse",
-    "Add a CCTP": "Ajouter un CCTP",
-    "Add the CCTP of a joinery lot: each value it gives comes with the passage it comes from.": (
-        "Ajoutez le CCTP d'un lot menuiseries : chaque valeur lue vient avec le passage d'où elle sort."
+    "New tender": "Nouvel appel d'offres",
+    "Start one from the CCTP of a joinery lot: each value read comes with the passage it comes from.": (
+        "Commencez par le CCTP d'un lot menuiseries : chaque valeur lue vient avec le passage d'où elle sort."
     ),
     "Added": "Ajoutée",
     "Added by": "Ajouté par",
@@ -577,8 +577,10 @@ _UI = {
     ),
     "Corrected": "Corrigée",
     "Dismiss": "Masquer",
-    "Drop a CCTP anywhere on this page: PDF, DOCX, TXT or MD, up to {mb} MB.": (
-        "Déposez un CCTP n'importe où sur cette page : PDF, DOCX, TXT ou MD, jusqu'à {mb} Mo."
+    "For now a tender starts from the joinery lot's CCTP: drop it anywhere on this page (PDF, DOCX, TXT or MD, up to {mb} MB). Reading the whole tender folder comes next.": (
+        "Pour l'instant, un appel d'offres part du CCTP du lot menuiseries : déposez-le n'importe "
+        "où sur cette page (PDF, DOCX, TXT ou MD, jusqu'à {mb} Mo). La lecture du dossier complet "
+        "arrive ensuite."
     ),
     "Drop to analyse": "Déposez pour analyser",
     "Every value read, with its source": "Chaque valeur lue, avec sa source",

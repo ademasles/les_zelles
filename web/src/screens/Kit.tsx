@@ -42,7 +42,7 @@ export function Kit() {
         <section>
           <h2>{t("Buttons")}</h2>
           <div class="row">
-            <Button variant="primary" icon={<FilePlus2 />}>{t("Add a CCTP")}</Button>
+            <Button variant="primary" icon={<FilePlus2 />}>{t("New tender")}</Button>
             <Button>{t("Open")}</Button>
             <Button variant="ghost">{t("About this analysis")}</Button>
             <Button variant="danger" icon={<Trash2 />}>{t("Delete")}</Button>

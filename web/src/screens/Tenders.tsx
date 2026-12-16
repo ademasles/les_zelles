@@ -80,13 +80,13 @@ export function Tenders() {
           <div class="page-actions">
             <input ref={picker} type="file" accept={ACCEPT} multiple hidden onChange={(e) => take((e.currentTarget as HTMLInputElement).files)} />
             <Button variant="primary" icon={<FilePlus2 />} onClick={() => picker.current?.click()}>
-              {t("Add a CCTP")}
+              {t("New tender")}
             </Button>
           </div>
         </div>
 
         <p class="drop-line small muted">
-          {t("Drop a CCTP anywhere on this page: PDF, DOCX, TXT or MD, up to {mb} MB.", { mb: info.value?.max_upload_mb ?? 50 })}
+          {t("For now a tender starts from the joinery lot's CCTP: drop it anywhere on this page (PDF, DOCX, TXT or MD, up to {mb} MB). Reading the whole tender folder comes next.", { mb: info.value?.max_upload_mb ?? 50 })}
           {sentTo.length > 0 && (
             <strong class="sent"> {t("Its text will be sent to {where}", { where: sentTo.join(", ") })}</strong>
           )}
@@ -119,7 +119,7 @@ export function Tenders() {
         {rows && rows.length === 0 && (
           <div class="empty">
             <p>{t("No tender yet.")}</p>
-            <p class="muted small">{t("Add the CCTP of a joinery lot: each value it gives comes with the passage it comes from.")}</p>
+            <p class="muted small">{t("Start one from the CCTP of a joinery lot: each value read comes with the passage it comes from.")}</p>
           </div>
         )}
 
