@@ -49,12 +49,15 @@ class Kind(StrEnum):
 # Most specific first: "CCTP lot 05" before "CCTP"; asbestos before survey. Tokens are
 # matched on the folded name (no accents, lower case), at word edges.
 _BY_NAME: list[tuple[Kind, str]] = [
-    (Kind.DPGF, r"dpgf|d\.p\.g\.f|decomposition du prix global|bpu|dqe|bordereau des prix|"
-                r"detail quantitatif|cadre de decomposition"),
-    (Kind.CCTP, r"cctp|c\.c\.t\.p|cahier des clauses techniques|clauses techniques particulieres"),
+    (Kind.DPGF, r"c?dpgf|d\.p\.g\.f|dpg|decomposition du prix global|bpu|dqe|bqe|"
+                r"bordereau des prix|quantitatifs?|cadre de decomposition"),
+    # a joinery schedule lists the frames: it goes with the drawings, it is no spec
+    (Kind.PLAN, r"nomenclatures?|tableaux? des menuiseries|carnet des menuiseries"),
+    (Kind.CCTP, r"cctp|c\.c\.t\.p|cahier des clauses techniques|clauses techniques particulieres|"
+                r"descriptifs?"),
     (Kind.CCAP, r"ccap|c\.c\.a\.p|clauses administratives particulieres"),
     (Kind.RC, r"rc|r\.c|reglement de (la )?consultation|reglement consultation"),
-    (Kind.AE, r"ae|acte d.engagement|atri"),
+    (Kind.AE, r"ae|acte (?:d.)?engagement|atri"),
     (Kind.ASBESTOS, r"amiante|reperage|rat|dta|raat|asbestos"),
     (Kind.LEAD, r"plomb|crep"),
     (Kind.THERMAL, r"thermique|re ?2020|rt ?2012|rset|bbio|th-?bce|etude th"),
@@ -77,11 +80,20 @@ _TOOL_SUFFIX = {".db", ".shx", ".ttf", ".pcp", ".pc3", ".ctb", ".stb", ".log", "
 _JOINERY = re.compile(
     r"menuiseries?|"
     r"menuiseries? pvc|menuiseries? bois exterieures?|(?<![a-z])mext?(?![a-z])|"
+    r"(?<![a-z])men(?:ui?)? ?ext|"
     r"fermetures?|occultations?|chassis|fenetres?|vitrerie|facades? (?:legeres?|vitrees?)|"
     r"murs? rideaux?"
 )
 _OTHER_JOINERY = re.compile(r"menuiseries? int|menuiserie interieure|agencement")
-_LOT = re.compile(r"(?<![a-z0-9])lots?\s*n?[°o.]?\s*0*(\d{1,3})(?!\d)")
+# "lot 5", "lot n°05", and the pieces shared by several: "lots 01 a 06", "lot 2 et 4 a 11"
+_LOT = re.compile(
+    r"(?<![a-z0-9])lots?\s*n?[°o.]?\s*(\d{1,3}(?:\s*(?:a|au|et|,|\s)\s*\d{1,3})*)(?!\d)"
+)
+_SPREADSHEET = {".xlsx", ".xlsm", ".xls", ".ods", ".csv"}
+# a later issue of a piece: it replaces the first
+_LATER = re.compile(
+    r"(?<![a-z])(?:modif\w*|rectificatif|avenant|relance|ind(?:ice)? ?[b-z]|v[2-9])(?![a-z0-9])"
+)
 # "05-CCTP menuiseries.pdf": a lot's own pieces often start with its number
 _LOT_PREFIX = re.compile(r"^0*(\d{1,2})\s*[-_ ]")
 
@@ -133,11 +145,47 @@ def _one(found: list[DceFile]) -> DceFile | None:
     """The joinery lot's file when it is told apart, else the only one, else none. The
     same piece given twice (a PDF and its Word file) counts once: the PDF, which has pages."""
     joinery = [f for f in found if f.joinery] or found
-    readable = [f for f in joinery if f.suffix in _READABLE]
-    pieces = {PurePosixPath(f.path).with_suffix("").as_posix().lower() for f in readable}
+    # the same bytes in two places (a folder copied, a zip sent twice) are one file
+    readable = list({f.data: f for f in joinery if f.suffix in _READABLE}.values())
+    pieces = _pieces(readable)
+    if len(pieces) > 1:
+        # a piece issued again ("modificatif", "indice B") replaces the first issue
+        later = {k: v for k, v in pieces.items() if any(_LATER.search(_said(f.path)) for f in v)}
+        pieces = later if len(later) == 1 else pieces
     if len(pieces) != 1:
         return None
-    return min(readable, key=lambda f: _READABLE[f.suffix])
+    (files,) = pieces.values()
+    return min(files, key=lambda f: _READABLE[f.suffix])
+
+
+def _pieces(files: list[DceFile]) -> dict[str, list[DceFile]]:
+    pieces: dict[str, list[DceFile]] = {}
+    for f in files:
+        pieces.setdefault(PurePosixPath(f.path).with_suffix("").as_posix().lower(), []).append(f)
+    return pieces
+
+
+def lots_of(lot: str | None) -> set[str]:
+    """The lot numbers a file's lot stands for: "5", or "1,2,3" for a shared piece."""
+    return set(lot.split(",")) if lot else set()
+
+
+def _lot_numbers(said: str) -> str:
+    """ "2 et 4 a 6" -> "2,4,5,6"; numbers without their leading zeros."""
+    numbers: list[int] = []
+    for part in re.split(r"\s*(?:et|,)\s*", said):
+        ends = [int(n) for n in re.findall(r"\d+", part)]
+        if re.search(r"\d\s*au?\s*\d", part) and len(ends) == 2 and 0 <= ends[1] - ends[0] < 100:
+            numbers += range(ends[0], ends[1] + 1)
+        else:
+            numbers += ends
+    return ",".join(str(n) for n in dict.fromkeys(numbers))
+
+
+def _said(path: str) -> str:
+    """A path as words: separators to spaces, glued words split, folded, lower case."""
+    path = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", path)
+    return re.sub(r"\s+", " ", fold(re.sub(r"[_\-.+()\[\]]+", " ", path)).lower())
 
 
 # --------------------------------------------------------------------------- unpack
@@ -149,7 +197,7 @@ class DceError(ValueError):
 
 @dataclass(frozen=True)
 class Limits:
-    total_bytes: int = 500 * 1024 * 1024
+    total_bytes: int = 1000 * 1024 * 1024
     files: int = 1000
     depth: int = 3
     ratio: int = 200  # an entry's unpacked size over its packed size: more is a zip bomb
@@ -257,30 +305,32 @@ def _drop_common_root(dce: Dce) -> None:
 
 def kind_of_name(path: str) -> tuple[Kind, bool, str | None]:
     """The kind a file's path says, whether it says the joinery lot, and the lot number."""
-    said = fold(re.sub(r"[_\-.+()\[\]]+", " ", path)).lower()
-    said = re.sub(r"\s+", " ", said)
-    name = fold(re.sub(r"[_\-.+()\[\]]+", " ", PurePosixPath(path).stem)).lower()
+    said = _said(path)
+    name = _said(PurePosixPath(path).stem)
     lot = _LOT.search(said)
     joinery = bool(_JOINERY.search(said)) and not _OTHER_JOINERY.search(said)
-    number = lot.group(1) if lot else None
+    number = _lot_numbers(lot.group(1)) if lot else None
     suffix = PurePosixPath(path).suffix.lower()
+    kind = _kind(name, said, suffix)
+    if number is None and kind in {Kind.CCTP, Kind.DPGF}:
+        prefix = _LOT_PREFIX.match(name)
+        number = str(int(prefix.group(1))) if prefix else None
+    return kind, joinery, number
+
+
+def _kind(name: str, said: str, suffix: str) -> Kind:
     if suffix in _PLAN_SUFFIX:
-        return Kind.PLAN, joinery, number
+        return Kind.PLAN
     if suffix in _PHOTO_SUFFIX:
-        return Kind.PHOTO, joinery, number
-    for kind, pattern in _PATTERNS:
-        if pattern.search(name):
-            if number is None and kind in {Kind.CCTP, Kind.DPGF}:
-                prefix = _LOT_PREFIX.match(name)
-                number = prefix.group(1) if prefix else None
-            return kind, joinery, number
-    # the folder the file sits in may say it: "Plans/RDC.pdf", "DIAGNOSTICS/rapport.pdf"
-    for kind, pattern in _PATTERNS:
-        if kind in {Kind.RC, Kind.AE}:  # two letters in a folder name say too little
-            continue
-        if pattern.search(said):
-            return kind, joinery, number
-    return Kind.OTHER, joinery, number
+        return Kind.PHOTO
+    kind = next((k for k, pattern in _PATTERNS if pattern.search(name)), None)
+    # the folder the file sits in may say it: "Plans/RDC.pdf", "DIAGNOSTICS/rapport.pdf";
+    # two letters in a folder name (RC, AE) say too little
+    kind = kind or next(
+        (k for k, p in _PATTERNS if k not in {Kind.RC, Kind.AE} and p.search(said)), Kind.OTHER
+    )
+    # a spec is written, never a spreadsheet: one in the "CCTP + DPGF" folder is the prices
+    return Kind.DPGF if kind is Kind.CCTP and suffix in _SPREADSHEET else kind
 
 
 def sort(dce: Dce, first_page: Callable[[DceFile], str] | None = None) -> Dce:
@@ -307,14 +357,18 @@ def _other_lots(dce: Dce, kind: Kind, other: Kind) -> None:
     """Once a file names the joinery lot, a spec or price breakdown of another lot is set
     apart; one with the joinery lot's number is the joinery's even if it does not say so."""
     found = dce.of(kind)
-    lots = {f.lot for f in dce.files if f.joinery and f.lot and f.kind in {Kind.CCTP, Kind.DPGF}}
+    pieces = [f for f in dce.files if f.joinery and f.kind in {Kind.CCTP, Kind.DPGF}]
+    own = [lots_of(f.lot) for f in pieces if len(lots_of(f.lot)) == 1]
+    lots = set().union(*own) if own else set().union(*(lots_of(f.lot) for f in pieces))
     if len(found) <= 1 or not (lots or any(f.joinery for f in found)):
         return
     for f in found:
-        if f.joinery or (f.lot is not None and f.lot in lots):
+        if f.joinery or lots_of(f.lot) == lots:
             f.joinery = True
-            continue
-        f.kind = other
+        elif f.lot is not None and not lots_of(f.lot) & lots:
+            f.kind = other
+        # no lot named (one spec for every lot), or several with the joinery's among them:
+        # the file stays what it is, behind the joinery lot's own if there is one
 
 
 def first_page(f: DceFile) -> str:

@@ -2,7 +2,7 @@
 
 The interface estimators use lives in `web/`: TypeScript, [Preact](https://preactjs.com) with signals, built by [Vite](https://vite.dev). The build is committed in `src/zeal/web/static/app/`, so installing and running Zeal never needs Node. CI rebuilds it and fails if the committed files differ from the source.
 
-The interface is served at `/`. The previous page stays at `/classic/` for one release, for the Labs tabs, and is reached from the account menu when Labs is on; old `/next/` links lead to `/`. Administrators manage people (`#/people`, from the account menu) and delete tenders from the list.
+The interface is served at `/`. The previous page stays at `/classic/` for one release, for the Labs tabs, and is reached from the account menu when Labs is on; old `/next/` links lead to `/`. A new tender starts from its CCTP alone or from its whole folder: dropped (folders are walked in the browser), picked with "From a folder", or as a `.zip`; each file is sent with its path in the folder. If the server finds several CCTPs and none names the joinery lot, the upload row offers them as buttons. In the tender, the Documents panel shows the CCTP and DPGF, then the rest of the folder grouped by kind, each file a download. Administrators manage people (`#/people`, from the account menu) and delete tenders from the list.
 
 ## Working on it
 

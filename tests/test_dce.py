@@ -50,6 +50,14 @@ def _zip(files: dict[str, bytes]) -> bytes:
         ("Cadre de mémoire technique.docx", Kind.FORM),
         ("photos/IMG_0001.HEIC", Kind.PHOTO),
         ("rapport.pdf", Kind.OTHER),
+        ("Lot 4 CDPGF.xlsx", Kind.DPGF),
+        ("DPG lot 4.pdf", Kind.DPGF),
+        ("Cadres quantitatifs/Lot 4.pdf", Kind.DPGF),
+        ("CCTP + DPGF/Lot 4 Menuiseries.xlsx", Kind.DPGF),
+        ("ActeEngagementLot4.pdf", Kind.AE),
+        ("ReglementConsultation.pdf", Kind.RC),
+        ("Descriptif lot 4.pdf", Kind.CCTP),
+        ("CCTP/Nomenclature menuiseries.pdf", Kind.PLAN),
     ],
 )
 def test_a_file_s_kind_comes_from_its_name_or_its_folder(path: str, kind: Kind) -> None:
@@ -61,6 +69,37 @@ def test_the_joinery_lot_is_told_by_its_number_and_name_not_interior_joinery() -
     assert kind_of_name("LOT 05 MENUISERIES/DPGF.xlsx")[1:] == (True, "5")
     assert kind_of_name("Lot 08 Menuiseries intérieures/CCTP.pdf")[1] is False
     assert kind_of_name("CCTP Lot 03 Gros oeuvre.pdf")[1:] == (False, "3")
+    for short in ("CCTP Men_Ext.pdf", "DPGF Menui-Ext alu.xlsx", "CCTP MenuiseriesExt.pdf"):
+        assert kind_of_name(short)[1] is True, short
+    assert kind_of_name("CCAP lots 01 a 04.pdf")[2] == "1,2,3,4"
+    assert kind_of_name("CCTP lot 2 et 4 a 6.pdf")[2] == "2,4,5,6"
+
+
+def test_one_spec_for_every_lot_is_kept_beside_another_lot_s_named_files() -> None:
+    dce = sort(
+        unpack(
+            [
+                ("CCTP tous corps d'etat.pdf", b"%PDF-1"),
+                ("CCTP Lot 02 Gros oeuvre.pdf", b"%PDF-2"),
+                ("DPGF Lot 05 Menuiseries.xlsx", b"PK-5"),
+                ("DPGF Lots 01 a 06.xlsx", b"PK-all"),
+            ]
+        )
+    )
+    kinds = {f.path: f.kind for f in dce.files}
+    assert kinds["CCTP Lot 02 Gros oeuvre.pdf"] is Kind.CCTP_OTHER
+    assert kinds["DPGF Lots 01 a 06.xlsx"] is Kind.DPGF  # it holds the joinery lot too
+    assert dce.cctp is not None and dce.cctp.path == "CCTP tous corps d'etat.pdf"
+    assert dce.dpgf is not None and dce.dpgf.path == "DPGF Lot 05 Menuiseries.xlsx"
+
+
+def test_a_piece_given_twice_counts_once_and_a_later_issue_wins() -> None:
+    same = sort(unpack([("a/CCTP lot 5.pdf", b"%PDF-x"), ("b/CCTP lot 5.pdf", b"%PDF-x")]))
+    assert same.cctp is not None
+    later = sort(
+        unpack([("CCTP lot 5.pdf", b"%PDF-1"), ("CCTP lot 5 modificatif ind B.pdf", b"%PDF-2")])
+    )
+    assert later.cctp is not None and "modificatif" in later.cctp.path
 
 
 def test_a_zip_with_zips_inside_is_unpacked_and_its_names_kept() -> None:

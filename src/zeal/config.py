@@ -155,7 +155,7 @@ class Settings(BaseSettings):
     chunk_max_chars: int = 2400
     max_upload_mb: int = 50
     max_folder_mb: int = Field(
-        default=500, description="Largest tender folder (DCE) taken at once, unpacked."
+        default=1000, description="Largest tender folder (DCE) taken at once, unpacked."
     )
     retention_days: float | None = Field(
         default=None,
