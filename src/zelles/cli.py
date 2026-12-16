@@ -371,7 +371,11 @@ def mcp(model: ModelOpt = None) -> None:
     """Run the MCP server over stdio (for Claude Desktop, IDEs and other agents)."""
     from zelles.mcp_server import run  # noqa: PLC0415
 
-    run(_settings(model, None))
+    settings = _settings(model, None)
+    if not settings.labs:
+        console.print("[red]The MCP server is in Labs: set ZELLES_LABS=true to run it.[/red]")
+        raise typer.Exit(1)
+    run(settings)
 
 
 @app.command()

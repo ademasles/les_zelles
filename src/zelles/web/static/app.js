@@ -53,6 +53,7 @@ async function setLanguage(chosen) {
 
 function showInfo() {
   if (!info) return;
+  document.querySelectorAll("[data-labs]").forEach((el) => el.classList.toggle("hidden", !info.labs));
   $("engine").textContent = t("model: {llm} · embeddings: {embeddings} · v{version}", info);
   const where = (info.sends_text_to || []).join(", ");
   if (!where) return;
