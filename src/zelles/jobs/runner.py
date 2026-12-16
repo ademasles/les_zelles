@@ -2,8 +2,10 @@
 
 The default runner is in-process (asyncio workers): no Redis, no extra
 service, which suits one machine with one local model. Job state is persisted
-in the database so status survives restarts; a job that was running when the
-process stopped is marked failed on startup and can be resubmitted. For
+in the database and the uploaded file is on disk before a job is queued, so a
+restart loses no upload: jobs that were queued or running are queued again on
+startup. A job interrupted twice while running is marked failed instead, so a
+file that brings the server down is not retried for ever. For
 horizontal scale, the same ``submit`` interface can be backed by a queue
 (arq, Celery, Cloud Tasks) without touching the API.
 """
@@ -18,13 +20,13 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import update
+from sqlalchemy import select
 
 from zelles.config import Settings
 from zelles.llm.base import LLM, Embedder
 from zelles.pipeline import analyze
 from zelles.storage.db import JobRow
-from zelles.storage.workspace import Workspace
+from zelles.storage.workspace import DocumentNotFoundError, Workspace
 
 log = logging.getLogger(__name__)
 
@@ -33,8 +35,10 @@ log = logging.getLogger(__name__)
 class _Task:
     job_id: str
     document_id: str
-    filename: str
-    data: bytes
+
+
+RESUMED = "interrupted by a restart; queued again"
+INTERRUPTED_TWICE = "interrupted twice by a restart"
 
 
 class JobManager:
@@ -55,13 +59,36 @@ class JobManager:
         self._tasks: list[asyncio.Task[None]] = []
 
     async def start(self) -> None:
-        with self.workspace.sessions.begin() as session:
-            session.execute(
-                update(JobRow)
-                .where(JobRow.status.in_(["queued", "running"]))
-                .values(status="failed", error="interrupted by a restart")
-            )
+        for task in self._interrupted():
+            self.queue.put_nowait(task)
         self._tasks = [asyncio.create_task(self._worker()) for _ in range(self.workers)]
+
+    def _interrupted(self) -> list[_Task]:
+        """Queue again the jobs a stop left queued or running, oldest first."""
+        again: list[_Task] = []
+        given_up: list[str] = []
+        with self.workspace.sessions.begin() as session:
+            rows = session.scalars(
+                select(JobRow)
+                .where(JobRow.status.in_(["queued", "running"]))
+                .order_by(JobRow.created_at)
+            )
+            for row in rows:
+                if row.status == "running" and row.error == RESUMED:
+                    row.status, row.stage, row.message = "failed", "failed", "Failed"
+                    row.error = INTERRUPTED_TWICE
+                    given_up.append(row.document_id)
+                    continue
+                row.status, row.stage, row.progress = "queued", "queued", 0.0
+                row.message, row.error = "Queued", RESUMED
+                again.append(_Task(row.id, row.document_id))
+        for document_id in given_up:
+            self.workspace.mark_failed(document_id)
+        if again or given_up:
+            log.info(
+                "after a restart: %d job(s) queued again, %d given up", len(again), len(given_up)
+            )
+        return again
 
     async def stop(self) -> None:
         for task in self._tasks:
@@ -70,7 +97,8 @@ class JobManager:
             with contextlib.suppress(asyncio.CancelledError):
                 await task
 
-    def submit(self, document_id: str, filename: str, data: bytes) -> str:
+    def submit(self, document_id: str) -> str:
+        """Queue the analysis of a document whose file ``Workspace.register`` has stored."""
         job_id = uuid.uuid4().hex
         with self.workspace.sessions.begin() as session:
             session.add(
@@ -82,7 +110,7 @@ class JobManager:
                     message="Queued",
                 )
             )
-        self.queue.put_nowait(_Task(job_id, document_id, filename, data))
+        self.queue.put_nowait(_Task(job_id, document_id))
         return job_id
 
     def status(self, job_id: str) -> dict[str, Any] | None:
@@ -137,9 +165,13 @@ class JobManager:
             await self._emit(task.job_id, stage=stage, progress=round(fraction, 3), message=message)
 
         try:
+            try:
+                filename, data = await asyncio.to_thread(self.workspace.original, task.document_id)
+            except DocumentNotFoundError:
+                raise RuntimeError("the uploaded file is no longer on the server") from None
             analysis = await analyze(
-                task.data,
-                task.filename,
+                data,
+                filename,
                 settings=self.settings,
                 llm=self.llm,
                 embedder=self.embedder,
@@ -153,4 +185,6 @@ class JobManager:
                 task.job_id, status="failed", stage="failed", error=str(exc), message="Failed"
             )
             return
-        await self._emit(task.job_id, status="done", stage="done", progress=1.0, message="Done")
+        await self._emit(
+            task.job_id, status="done", stage="done", progress=1.0, message="Done", error=None
+        )
