@@ -40,3 +40,22 @@ def test_only_the_app_publishes_a_port_and_on_this_machine_only(services: dict[s
     for name, service in services.items():
         if name != "app":
             assert "ports" not in service, name
+
+
+def test_no_image_floats_on_a_tag(services: dict[str, Any]) -> None:
+    for name, service in services.items():
+        if "build" not in service:
+            assert "@sha256:" in service["image"], name
+
+
+def test_every_workflow_action_is_pinned_by_commit() -> None:
+    uses = [
+        line.split("uses:", 1)[1].split("#")[0].strip()
+        for workflow in (COMPOSE.parent / ".github" / "workflows").glob("*.yml")
+        for line in workflow.read_text(encoding="utf-8").splitlines()
+        if "uses:" in line
+    ]
+    assert uses
+    for action in uses:
+        commit = action.rpartition("@")[2]
+        assert len(commit) == 40 and set(commit) <= set("0123456789abcdef"), action
