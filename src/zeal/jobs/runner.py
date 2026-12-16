@@ -27,6 +27,7 @@ from zeal.llm.base import LLM, Embedder
 from zeal.pipeline import analyze
 from zeal.storage.db import JobRow
 from zeal.storage.workspace import DocumentNotFoundError, Workspace
+from zeal.terms import read_tender
 
 log = logging.getLogger(__name__)
 
@@ -156,6 +157,15 @@ class JobManager:
             finally:
                 self.queue.task_done()
 
+    async def _read_terms(self, document_id: str) -> None:
+        """The consultation rules and contract of a tender that came with its folder; a
+        failure here leaves the analysis done and the terms read when first asked for."""
+        try:
+            if await asyncio.to_thread(self.workspace.folder_files, document_id):
+                await asyncio.to_thread(read_tender, self.workspace, document_id, self.settings)
+        except Exception:
+            log.warning("the tender's terms could not be read", exc_info=True)
+
     async def _run(self, task: _Task) -> None:
         await self._emit(
             task.job_id, status="running", stage="start", progress=0.0, message="Starting"
@@ -178,6 +188,7 @@ class JobManager:
                 progress=progress,
             )
             await asyncio.to_thread(self.workspace.save, analysis)
+            await self._read_terms(task.document_id)
         except Exception as exc:
             log.exception("job %s failed", task.job_id)
             self.workspace.mark_failed(task.document_id)

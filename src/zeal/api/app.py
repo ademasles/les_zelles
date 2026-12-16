@@ -70,6 +70,7 @@ from zeal.review import ReviewAction, ReviewedRecap, in_language, keys_zip, revi
 from zeal.storage.db import FeedbackRow
 from zeal.storage.users import UserError, Users
 from zeal.storage.workspace import DocumentNotFoundError, LoadedDocument, Workspace
+from zeal.terms import read_tender
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "web" / "static"
 PURGE_EVERY_S = 3600.0
@@ -755,6 +756,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 }
             )
         return files
+
+    @app.get("/api/v1/documents/{document_id}/terms", tags=["documents"], dependencies=[api])
+    async def tender_terms(state: StateDep, document_id: str) -> dict[str, Any]:
+        """The consultation rules' and contract's terms (deadline, visit, criteria,
+        qualifications, variants, durations, penalty, price form…), each with its passage,
+        page and file; read from the tender's folder the first time they are asked for."""
+        try:
+            # read from the folder, so before the CCTP's own analysis ends too
+            if not state.workspace.path(document_id).is_dir():
+                raise HTTPException(404, "not found")
+            found = await asyncio.to_thread(state.workspace.terms, document_id)
+            if found is None:
+                found = await asyncio.to_thread(read_tender, state.workspace, document_id, settings)
+        except DocumentNotFoundError as exc:
+            raise HTTPException(404, "not found") from exc
+        return found
 
     @app.get("/api/v1/documents/{document_id}/folder/{n}", tags=["documents"], dependencies=[api])
     async def folder_file(state: StateDep, document_id: str, n: int) -> Response:

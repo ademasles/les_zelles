@@ -18,6 +18,7 @@ import { CheckStep } from "./CheckStep";
 import { HandoverStep } from "./HandoverStep";
 import { QuestionsStep } from "./QuestionsStep";
 import { RecapStep } from "./RecapStep";
+import { TermsStep } from "./TermsStep";
 import { ValuesStep } from "./ValuesStep";
 import "./Workspace.css";
 
@@ -27,6 +28,7 @@ const STEP_NAMES: Record<Step, string> = {
   handover: say("Hand-over sheet"),
   values: say("All values"),
   questions: say("Questions to the client"),
+  terms: say("Rules and contract"),
 };
 
 export function Workspace({ id, step }: { id: string; step: Step }) {
@@ -209,6 +211,8 @@ export function Workspace({ id, step }: { id: string; step: Step }) {
             <ValuesStep values={sheet.requirements} />
           ) : step === "questions" && recap ? (
             <QuestionsStep reviewed={recap} />
+          ) : step === "terms" ? (
+            <TermsStep id={id} />
           ) : (
             <section aria-labelledby="step-title">
               <h2 id="step-title">{t(STEP_NAMES[step])}</h2>

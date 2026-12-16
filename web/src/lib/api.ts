@@ -294,7 +294,28 @@ export interface Handover {
   observations: string[];
 }
 
+export interface Term {
+  field: string;
+  quote: string;
+  document: string;
+  kind: "rc" | "ccap" | "ae";
+  page: number | null;
+  code: string | null;
+  amount: number | null;
+  unit: string | null;
+  text: string | null;
+}
+
+export interface TenderTerms {
+  fields: Record<string, Term[]>;
+  read: string[];
+  unread: string[];
+  links: Record<string, string>;
+  folder: boolean;
+}
+
 export const tenders = {
+  terms: (id: string) => request<TenderTerms>(`/documents/${encodeURIComponent(id)}/terms`),
   handover: (id: string, lang: string) =>
     request<Handover>(`/documents/${encodeURIComponent(id)}/handover?lang=${encodeURIComponent(lang)}`),
   detail: (id: string) => request<DocumentDetail>(`/documents/${encodeURIComponent(id)}`),
