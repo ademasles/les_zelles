@@ -11,6 +11,8 @@ Layout, per document (content-addressed id, so no user input reaches a path)::
     data/documents/<id>/graph.json
     data/documents/<id>/dpgf.xlsx          # the tender's DPGF, when one was added
     data/documents/<id>/dpgf.json          # its name, size, who added it and when
+    data/documents/<id>/dce/NNNN.bin       # every file of the tender folder, numbered
+    data/documents/<id>/dce.json           # their paths in the folder, kinds and sizes
 
 Deleting a document removes that folder and every row about it: its jobs, its
 feedback and the review of its recap. Nothing of it is kept.
@@ -269,6 +271,33 @@ class Workspace:
         for name in ("dpgf.xlsx", "dpgf.json"):
             (folder / name).unlink(missing_ok=True)
         return found
+
+    # ------------------------------------------------------------------ tender folder
+    def keep_folder(
+        self, document_id: str, files: list[dict[str, Any]], datas: list[bytes]
+    ) -> None:
+        """Keep every file of the tender's folder beside its CCTP, each under a number (a
+        path from an archive is never used as one), with what is known of it."""
+        folder = self.path(document_id)
+        if not folder.exists():
+            raise DocumentNotFoundError(document_id)
+        kept = folder / "dce"
+        kept.mkdir(exist_ok=True)
+        for old in kept.iterdir():
+            old.unlink()
+        for n, data in enumerate(datas):
+            (kept / f"{n:04d}.bin").write_bytes(data)
+        (folder / "dce.json").write_text(json.dumps(files, ensure_ascii=False, indent=2))
+
+    def folder_files(self, document_id: str) -> list[dict[str, Any]]:
+        """The tender folder's files as they were sorted; empty for a tender started from
+        its CCTP alone."""
+        about = self.path(document_id) / "dce.json"
+        return json.loads(about.read_text()) if about.exists() else []
+
+    def folder_file(self, document_id: str, n: int) -> bytes | None:
+        found = self.path(document_id) / "dce" / f"{n:04d}.bin"
+        return found.read_bytes() if found.exists() else None
 
     # ------------------------------------------------------------------ read
     def list_documents(self) -> list[dict[str, Any]]:
