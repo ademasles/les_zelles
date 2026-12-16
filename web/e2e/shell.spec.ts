@@ -206,3 +206,52 @@ test("the line being checked shows its source on a wide screen", async ({ page, 
   const second = (await page.locator(".check-pick").nth(1).locator(".check-value").textContent())!.trim();
   await expect(pane.locator(".source-value")).toHaveText(new RegExp(second.slice(0, 12).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"));
 });
+
+test("the hand-over sheet opens each mark on its values and passages", async ({ page, isMobile }) => {
+  await signIn(page);
+  await page.getByRole("link", { name: /Résidence Les Tilleuls/ }).click();
+  await page.getByRole("link", { name: /Hand-over sheet/ }).first().click();
+  await expect(page.getByRole("heading", { name: "Hand-over sheet", level: 2 })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: /Study/ })).toBeVisible();
+  const row = page.locator(".sheet-toggle").first();
+  await row.click();
+  await expect(row).toHaveAttribute("aria-expanded", "true");
+  const value = page.locator(".sheet-detail button.sheet-value").first();
+  await value.click();
+  await expect(page.getByRole("complementary", { name: "Source" }).locator(".source-passage")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Observations (draft)" })).toBeVisible();
+  await noViolations(page);
+  if (isMobile) await noSideScroll(page);
+});
+
+test("all values are searched, and each opens its passage", async ({ page, isMobile }) => {
+  await signIn(page);
+  await page.getByRole("link", { name: /Résidence Les Tilleuls/ }).click();
+  await page.getByRole("link", { name: /All values/ }).first().click();
+  const rows = page.locator(".values-table tbody tr");
+  await expect(rows.first()).toBeVisible();
+  const all = await rows.count();
+  expect(all).toBeGreaterThan(5);
+  await page.getByRole("searchbox", { name: "Search the values" }).fill("pvc");
+  await expect.poll(() => rows.count()).toBeLessThan(all);
+  await page.locator(".values-table button.sheet-value", { hasText: /pvc/i }).first().click();
+  await expect(page.getByRole("complementary", { name: "Source" }).locator(".source-value")).toHaveText(/pvc/i);
+  await noViolations(page);
+  if (isMobile) await noSideScroll(page);
+});
+
+test("the questions step lists what to ask the client", async ({ page }) => {
+  await signIn(page);
+  await page.getByRole("link", { name: /Résidence Les Tilleuls/ }).click();
+  await page.getByRole("link", { name: /Questions to the client/ }).first().click();
+  await expect(page.getByRole("heading", { name: "Questions to the client", level: 2 })).toBeVisible();
+  await expect(page.locator(".questions li, .sheet > p.small.muted").first()).toBeVisible();
+  await noViolations(page);
+});
+
+test("the previous page is one click away, and old links land on the new one", async ({ page }) => {
+  await page.goto("/next/");
+  await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/(#.*)?$/);
+  const res = await page.request.get("/classic/");
+  expect(res.status()).toBe(200);
+});

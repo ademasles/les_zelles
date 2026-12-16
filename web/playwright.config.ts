@@ -11,7 +11,7 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: 0,
   reporter: process.env.CI ? "github" : "list",
-  use: { baseURL: `http://127.0.0.1:${PORT}/next/`, trace: "off" },
+  use: { baseURL: `http://127.0.0.1:${PORT}/`, trace: "off" },
   globalSetup: "./e2e/seed.ts",
   webServer: {
     command: `node e2e/serve.mjs ${PORT} ${KEY}`,

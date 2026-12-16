@@ -47,6 +47,7 @@ export function TopBar({ trail }: { trail?: ComponentChildren }) {
             label={who.name ?? t("Signed in")}
             caption={who.role === "admin" ? t("Administrator on this server") : t("Member on this server")}
             items={[
+              { label: t("Previous interface"), hint: t("Kept for one release, for what is not moved yet"), href: "/classic/" },
               { label: t("Sign out"), hint: t("Forget the key on this browser"), onSelect: () => void signOut() },
             ]}
           />

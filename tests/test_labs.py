@@ -63,7 +63,7 @@ def test_labs_on_says_so(settings: Settings) -> None:
 
 def test_the_web_page_hides_the_labs_tabs_until_told(settings: Settings) -> None:
     with TestClient(create_app(settings), headers=SIGNED_IN) as client:
-        page = client.get("/").text
+        page = client.get("/classic/").text
     for tab in ("ask", "product", "graph"):
         assert f'data-tab="{tab}" data-labs class="hidden"' in page
     for tab in ("sheet", "recap", "questions"):

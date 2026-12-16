@@ -15,7 +15,13 @@ from urllib.parse import quote as url_quote
 from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile, status
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+from fastapi.responses import (
+    FileResponse,
+    HTMLResponse,
+    JSONResponse,
+    RedirectResponse,
+    Response,
+)
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sse_starlette.sse import EventSourceResponse
@@ -39,7 +45,14 @@ from zeal.domain.dpgf import DpgfLine
 from zeal.domain.spec import FIELD_CATALOG
 from zeal.exports import to_csv, to_xlsx
 from zeal.extraction.confidence import rules_to_check
-from zeal.handover import choose_form, fill_form, handover_html, load_forms
+from zeal.handover import (
+    Handover,
+    choose_form,
+    fill_form,
+    handover_html,
+    handover_in,
+    load_forms,
+)
 from zeal.i18n import LANGS, Lang, reword, reword_note, tr
 from zeal.i18n.fr import FRENCH
 from zeal.ingest.dpgf import DpgfTooLargeError, read_dpgf
@@ -482,6 +495,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         handover = fill_form(reviewed.recap, form, doc.chunks, said)
         return HTMLResponse(handover_html(handover, said))
 
+    @app.get("/api/v1/documents/{document_id}/handover", tags=["recap"], dependencies=[api])
+    async def handover_sheet(state: StateDep, document_id: str, lang: LangQuery = None) -> Handover:
+        """The firm's hand-over sheet as data: its rows, the proposed column drafted from
+        the reviewed recap, and each mark's values with their pages and passages."""
+        if not forms:
+            raise HTTPException(404, "no hand-over sheet is set (ZEAL_RECAP_TEMPLATE)")
+        doc = await load(state, document_id)
+        reviewed = await reviewed_recap(state, document_id)
+        said = lang or settings.lang
+        form = choose_form(forms, reviewed.recap)
+        assert form is not None
+        return handover_in(fill_form(reviewed.recap, form, doc.chunks, said), said)
+
     @app.get("/api/v1/documents/{document_id}/recap", tags=["recap"], dependencies=[api])
     async def recap_review(
         state: StateDep, document_id: str, lang: LangQuery = None
@@ -744,8 +770,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return await agent.run(body.question, document_id=body.document_id)
 
     # ------------------------------------------------------------------ UI
-    if STATIC_DIR.exists():
-        app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="ui")
+    # the interface (built from web/), the previous page at /classic/ for one release,
+    # and the print sheet's style
+    @app.get("/next", include_in_schema=False)
+    @app.get("/next/{rest:path}", include_in_schema=False)
+    async def moved(rest: str = "") -> RedirectResponse:
+        return RedirectResponse("/", status_code=301)
+
+    @app.get("/handover.css", include_in_schema=False)
+    async def handover_style() -> FileResponse:
+        return FileResponse(STATIC_DIR / "handover.css", media_type="text/css")
+
+    if (STATIC_DIR / "classic").exists():
+        app.mount(
+            "/classic", StaticFiles(directory=STATIC_DIR / "classic", html=True), name="classic"
+        )
+    if (STATIC_DIR / "app").exists():
+        app.mount("/", StaticFiles(directory=STATIC_DIR / "app", html=True), name="ui")
 
     return app
 

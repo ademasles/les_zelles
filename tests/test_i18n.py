@@ -219,7 +219,7 @@ def test_a_line_held_for_a_question_says_why_in_french() -> None:
         assert reword_note(note, "fr") in FRENCH.values()
 
 
-STATIC = Path(__file__).parents[1] / "src" / "zeal" / "web" / "static"
+STATIC = Path(__file__).parents[1] / "src" / "zeal" / "web" / "static" / "classic"
 # The script's literals that are no text a person reads: headers, keys, graph link types.
 _NOT_TEXT = {"CONFLICTS_WITH", "Content-Type", "EN", "Enter", "Escape", "FR", "POST", "REFERS_TO"}
 _NOT_TEXT |= {"Accept-Language", "X-API-Key", "DELETE"}

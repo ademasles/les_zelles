@@ -2,13 +2,13 @@
 import preact from "@preact/preset-vite";
 import { defineConfig } from "vite";
 
-// Built into the Python package: the server serves it at /next/ while the stage UI
-// steps land, then at / (see docs/ui.md). No file is fetched from another host.
+// Built into the Python package and served at / (the previous page stays at /classic/
+// for one release; see docs/ui.md). No file is fetched from another host.
 export default defineConfig({
   plugins: [preact()],
-  base: "/next/",
+  base: "/",
   build: {
-    outDir: "../src/zeal/web/static/next",
+    outDir: "../src/zeal/web/static/app",
     emptyOutDir: true,
     assetsInlineLimit: 0,
     reportCompressedSize: true,

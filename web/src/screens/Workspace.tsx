@@ -15,7 +15,10 @@ import { STEPS, href, type Step } from "../lib/router";
 import { info } from "../lib/session";
 import { showSource, source } from "../lib/source";
 import { CheckStep } from "./CheckStep";
+import { HandoverStep } from "./HandoverStep";
+import { QuestionsStep } from "./QuestionsStep";
 import { RecapStep } from "./RecapStep";
+import { ValuesStep } from "./ValuesStep";
 import "./Workspace.css";
 
 const STEP_NAMES: Record<Step, string> = {
@@ -192,15 +195,21 @@ export function Workspace({ id, step }: { id: string; step: Step }) {
             <CheckStep id={id} reviewed={recap} onChanged={loadRecap} />
           ) : step === "recap" && recap ? (
             <RecapStep id={id} reviewed={recap} onChanged={loadRecap} />
+          ) : step === "handover" && info.value?.handover ? (
+            <HandoverStep id={id} />
+          ) : step === "values" && sheet ? (
+            <ValuesStep values={sheet.requirements} />
+          ) : step === "questions" && recap ? (
+            <QuestionsStep reviewed={recap} />
           ) : (
             <section aria-labelledby="step-title">
               <h2 id="step-title">{t(STEP_NAMES[step])}</h2>
-              {(step === "check" || step === "recap") && !recap ? (
-                <p class="muted small coming">{t("Loading…")}</p>
-              ) : (
+              {step === "handover" && info.value && !info.value.handover ? (
                 <p class="muted small coming">
-                  {t("This step is being rebuilt. Until it is, use the current page.")} <a href="/">{t("Open the current page")}</a>
+                  {t("No hand-over sheet is set for this office. Its administrator adds the firm's sheet in the settings (ZEAL_RECAP_TEMPLATE); until then, the recap is the sheet to hand over.")}
                 </p>
+              ) : (
+                <p class="muted small coming">{t("Loading…")}</p>
               )}
             </section>
           )}

@@ -101,8 +101,19 @@ export interface Sheet {
   rules_fingerprint?: string;
   settings_fingerprint?: string;
   lots: string[];
-  requirements: unknown[];
+  requirements: Requirement[];
   usage: Record<string, number>;
+}
+
+/** One value read in the CCTP, with the passage that states it. */
+export interface Requirement {
+  field: string;
+  value: string;
+  scope: string | null;
+  citation: { chunk_id: string; quote: string; page: number | null; locator: string } | null;
+  status: "verified" | "unverified" | "invalid";
+  confidence: number;
+  notes: string[];
 }
 
 export interface DocumentDetail {
@@ -216,7 +227,40 @@ export interface Job {
   error: string | null;
 }
 
+/** A value behind a mark of the hand-over sheet. */
+export interface Evidence {
+  value: string;
+  field: string | null;
+  page: number | null;
+  quote: string;
+  chunk_id: string | null;
+  items: string[];
+  check: string | null;
+}
+
+export interface HandoverRow {
+  label: string;
+  mark: "" | "X" | "value" | "?";
+  text: string;
+  evidence: Evidence[];
+  check: string[];
+  manual: boolean;
+}
+
+/** The firm's hand-over sheet, its proposed column drafted from the reviewed recap. */
+export interface Handover {
+  filename: string;
+  form: string;
+  roles: string[];
+  proposed: string;
+  header: string[];
+  sections: { title: string; rows: HandoverRow[] }[];
+  observations: string[];
+}
+
 export const tenders = {
+  handover: (id: string, lang: string) =>
+    request<Handover>(`/documents/${encodeURIComponent(id)}/handover?lang=${encodeURIComponent(lang)}`),
   detail: (id: string) => request<DocumentDetail>(`/documents/${encodeURIComponent(id)}`),
   recap: (id: string, lang: string) =>
     request<ReviewedRecap>(`/documents/${encodeURIComponent(id)}/recap?lang=${encodeURIComponent(lang)}`),

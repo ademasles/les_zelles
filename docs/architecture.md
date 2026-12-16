@@ -24,7 +24,7 @@ A firm may pass each tender from team to team on a sheet of its own: a column pe
 - `api/app.py`: FastAPI under `/api/v1`. Uploads return `202` with a job id; progress streams over Server-Sent Events. Re-uploading the same file returns the cached analysis, because the document id is the first 16 hex characters of its SHA-256.
 - `jobs/runner.py`: an asyncio job manager inside the API process, with bounded concurrency. Jobs left running by a crash are marked failed at startup.
 - `storage/`: SQLAlchemy 2 models for documents, jobs and feedback, Alembic migrations applied at startup, and a file workspace (`data/<document_id>/`) for the original, the PDF rendition, chunks and the spec sheet. Document ids are validated against `^[0-9a-f]{16}$` before any path is built. Deleting a document, on request or past `ZEAL_RETENTION_DAYS`, removes its folder and every row about it.
-- `web/static/`: a dependency-free UI served by the same app.
+- `web/static/app/`: the interface, built from `web/` and served at `/`; `web/static/classic/`: the previous dependency-free page, at `/classic/` for one release.
 - `storage/backup.py`: `zeal backup` copies the SQLite database with its online backup API, then the folders of the documents that copy lists, into one zip whose `manifest.json` gives each file's size and SHA-256; a document deleted meanwhile leaves the copy of the database too, and one being analysed keeps only its upload. `zeal restore` checks every file before it writes, only into a data folder holding no document, then runs the migrations.
 
 ## Scaling path
