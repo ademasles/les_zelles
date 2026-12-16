@@ -1,3 +1,4 @@
+import { PRODUCT } from "../lib/product";
 import { useState } from "preact/hooks";
 import { Button } from "../components/Button";
 import { Field } from "../components/Field";
@@ -21,8 +22,8 @@ export function SignIn() {
         }}
       >
         <div class="signin-head">
-          <span class="wordmark">les_zelles</span>
-          <span class="muted small">{t("Tender reading for exterior joinery")}</span>
+          <span class="wordmark">{t(PRODUCT)}</span>
+          <span class="muted small">{t("For pricing exterior joinery lots")}</span>
         </div>
         <h1>{t("Sign in")}</h1>
         <Field

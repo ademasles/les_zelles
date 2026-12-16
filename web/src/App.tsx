@@ -1,5 +1,6 @@
 import { useEffect } from "preact/hooks";
-import { lang, setLanguage } from "./lib/i18n";
+import { lang, setLanguage, t } from "./lib/i18n";
+import { PRODUCT } from "./lib/product";
 import { route } from "./lib/router";
 import { auth, info, resume } from "./lib/session";
 import { Kit } from "./screens/Kit";
@@ -17,6 +18,11 @@ export function App() {
   useEffect(() => {
     if (info.value && !localStorage.getItem("zelles_lang")) void setLanguage(info.value.lang, false);
   }, [info.value]);
+
+  // the tab says what the tool is, in the chosen language
+  useEffect(() => {
+    document.title = t(PRODUCT);
+  }, [lang.value]);
 
   const a = auth.value;
   if (a.state === "checking") return <div class="boot" aria-busy="true" />;
