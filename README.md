@@ -166,6 +166,7 @@ All settings are environment variables prefixed `ZELLES_` (or a `.env` file). Se
 | `ZELLES_LLM_MAX_COST_USD` | unset | A tender whose model calls would cost more is read by the rules alone; `zelles analyze --estimate` gives the cost without running |
 | `ZELLES_DATABASE_URL` | SQLite in `data/` | Any SQLAlchemy URL; migrations run on startup |
 | `ZELLES_API_KEY` | unset | Protects the API when set |
+| `ZELLES_LOG_FILE` | `true` | The server keeps a rotating log file in `<data dir>/logs`, with no tender text |
 | `ZELLES_RETENTION_DAYS` | unset | Deletes each document, with its analysis and review, this many days after it was added; checked at start, then hourly |
 | `ZELLES_OCR_ENABLED` | `true` | OCR for scanned pages (Tesseract, else Docling) |
 | `ZELLES_RECAP_TEMPLATE` | unset | TOML recap form, or a folder of them; one row per field when unset. See [the example](docs/recap-template.example.toml). A file with team columns is the firm's hand-over sheet ([example](docs/handover-form.example.toml)) |

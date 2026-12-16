@@ -170,6 +170,10 @@ class Settings(BaseSettings):
     cors_origins: list[str] = Field(default_factory=list)
     log_level: str = "INFO"
     log_json: bool = False
+    log_file: bool = Field(
+        default=True,
+        description="The server keeps a rotating log file in <data_dir>/logs, with no tender text.",
+    )
 
     @property
     def resolved_database_url(self) -> str:
