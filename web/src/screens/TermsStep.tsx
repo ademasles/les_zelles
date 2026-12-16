@@ -119,7 +119,10 @@ export function TermsStep({ id }: { id: string }) {
               <div class="term">
                 <dt>{t(label)}</dt>
                 <dd>
-                  <p class="term-value">{shown(found[0]!)}</p>
+                  <p class="term-value">
+                    {shown(found[0]!)}
+                    {found[0]!.lot === "other" && <span class="term-lot"> {t("(for another lot)")}</span>}
+                  </p>
                   {found.length > 1 && (
                     <p class="small sheet-why">
                       {t("The documents give more than one answer: check which applies.")}
@@ -128,7 +131,12 @@ export function TermsStep({ id }: { id: string }) {
                   <ul class="term-passages">
                     {found.map((term, i) => (
                       <li>
-                        {i > 0 && <p class="term-value">{shown(term)}</p>}
+                        {i > 0 && (
+                          <p class="term-value">
+                            {shown(term)}
+                            {term.lot === "other" && <span class="term-lot"> {t("(for another lot)")}</span>}
+                          </p>
+                        )}
                         <blockquote>{term.quote}</blockquote>
                         <p class="small muted">
                           <a href={terms!.links[term.document]} class="term-file">

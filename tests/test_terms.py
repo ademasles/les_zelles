@@ -146,3 +146,52 @@ def test_a_tender_s_terms_are_read_from_its_folder_and_served(tmp_path: Path) ->
         other = client.get(f"/api/v1/documents/{alone.json()['document_id']}/terms").json()
         assert other["folder"] is False and other["fields"] == {}
         assert client.get("/api/v1/documents/0123456789abcdef/terms").status_code == 404
+
+
+def test_wordings_from_tables_and_headings() -> None:
+    text = "\n".join(
+        [
+            "Article 7 - Critères de jugement des offres",
+            "Pondération",
+            "50 % Prix des prestations",
+            "40 % Valeur technique",
+            "10 % Performances environnementales",
+            "Article 8 - Variantes",
+            "Variantes : sans objet.",
+            "Variation des prix : révision mensuelle selon l'index BT 18a.",
+            "Une pénalité de 100 € par absence à une réunion de chantier sera appliquée.",
+            "Pour chaque jour calendaire de retard dans l'exécution, le titulaire paiera 300 euros.",
+            "Le délai d'exécution des travaux, période de préparation de 2 mois comprise, est de "
+            "10 mois.",
+            "Le délai de remise des documents d'exécution est de 6 semaines.",
+        ]
+    )
+    terms = read_terms([(1, text)], "a.pdf", "rc")
+    assert _one(terms, "criteria").text == (
+        "Prix des prestations 50 %; Valeur technique 40 %; Performances environnementales 10 %"
+    )
+    assert _one(terms, "variants").code == "not allowed"
+    assert _one(terms, "price").code == "revisable"
+    penalty = _one(terms, "penalty")
+    assert (penalty.amount, penalty.unit) == (300, "€ per day")
+    assert [t.amount for t in terms if t.field == "duration"] == []  # neither is the works'
+    assert _one(terms, "preparation").amount == 2
+
+
+def test_the_joinery_lot_s_passage_wins_and_a_later_rules_issue_too() -> None:
+    rc = "\n".join(
+        [
+            "Visite : une visite des lieux est obligatoire pour le lot 02 gros oeuvre.",
+            "Pour le lot 05, la visite du site est facultative.",
+            "Date limite de réception des offres : 10/01/2027 à 12h00.",
+        ]
+    )
+    later = "Date limite de réception des offres : 24/01/2027 à 12h00."
+    terms = read_folder(
+        [("RC.pdf", "rc", b""), ("RC modificatif.pdf", "rc", b"")],
+        lambda data, path: [(1, rc if path == "RC.pdf" else later)],
+        lots={"5"},
+    )
+    visit = terms.fields["visit"]
+    assert [(t.code, t.lot) for t in visit] == [("optional", "joinery"), ("mandatory", "other")]
+    assert terms.fields["deadline"][0].text == "2027-01-24 12:00"

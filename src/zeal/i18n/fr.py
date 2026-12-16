@@ -754,6 +754,7 @@ _UI = {
     "Copied": "Copié",
     # rules and contract (1A.3)
     "Rules and contract": "Règlement et contrat",
+    "(for another lot)": "(pour un autre lot)",
     "Award criteria": "Critères d'attribution",
     "Delay penalty": "Pénalité de retard",
     "Offers due": "Remise des offres",

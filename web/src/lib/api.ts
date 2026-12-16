@@ -304,6 +304,7 @@ export interface Term {
   amount: number | null;
   unit: string | null;
   text: string | null;
+  lot: "joinery" | "other" | null;
 }
 
 export interface TenderTerms {

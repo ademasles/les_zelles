@@ -609,13 +609,14 @@ def _style_heading_level(style: str) -> int | None:
     return None
 
 
-def docx_to_pdf(data: bytes, *, timeout_s: float = 120.0) -> bytes | None:
-    """Convert DOCX to PDF with LibreOffice headless. Returns None if unavailable."""
+def docx_to_pdf(data: bytes, *, timeout_s: float = 120.0, suffix: str = ".docx") -> bytes | None:
+    """Convert DOCX (or another word processor file: `suffix` .doc, .rtf, .odt) to PDF with
+    LibreOffice headless. Returns None if unavailable."""
     binary = shutil.which("soffice") or shutil.which("libreoffice")
     if binary is None:
         return None
     with tempfile.TemporaryDirectory() as tmp:
-        src = Path(tmp) / "input.docx"
+        src = Path(tmp) / f"input{suffix}"
         src.write_bytes(data)
         try:
             subprocess.run(  # noqa: S603 - fixed argv, no shell

@@ -14,7 +14,7 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from zeal.ingest.parsers import parse_document
+from zeal.ingest.parsers import docx_to_pdf, parse_document
 
 if TYPE_CHECKING:
     from zeal.config import Settings
@@ -45,6 +45,7 @@ class Term:
     amount: float | None = None
     unit: str | None = None
     text: str | None = None
+    lot: str | None = None  # "joinery" or "other" when its passage names a lot
 
     @property
     def value(self) -> tuple[Any, ...]:
@@ -204,6 +205,16 @@ def _visit(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]]]:
                 break
 
 
+_CRITERION_NAME = (
+    r"(prix(?: des prestations| global| de l'offre| des travaux)?|critere prix|"
+    r"valeur technique(?: de l'offre)?|qualite technique|delais?(?: d'execution)?|"
+    r"memoire technique|methodologie|planning|"
+    r"performances? (?:en matiere de )?(?:protection de l'environnement|environnementales?)|"
+    r"developpement durable|insertion (?:sociale|professionnelle)|moyens humains)"
+)
+_WEIGHT_FIRST = re.compile(
+    r"(\d{1,3}(?:[.,]\d+)?)\s*(%|points?|pts)\s*[:\-–)]?\s*(?:pour (?:le |la )?)?" + _CRITERION_NAME
+)
 _CRITERION = re.compile(
     r"(prix(?: des prestations| global| de l'offre| des travaux)?|valeur technique|"
     r"qualite technique|delais?(?: d'execution)?|memoire technique|methodologie|planning|"
@@ -216,28 +227,36 @@ _CRITERION = re.compile(
 def _criteria(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]]]:
     anchor = re.compile(
         r"criteres? (?:d'attribution|de jugement|de choix|de selection des offres|"
-        r"d'evaluation|de classement|retenus pour le jugement)|jugement des offres"
+        r"d'evaluation|de classement|retenus pour le jugement|ponderes?|de notation)|"
+        r"jugement des offres|(?:ponderation|notation) des (?:offres|criteres)"
     )
     for a in anchor.finditer(folded):
-        window = folded[a.end() : a.end() + 1400]
+        window = folded[a.end() : a.end() + 1600]
+        hits: list[tuple[int, int, str, str, str]] = []
+        for c in _CRITERION.finditer(window):
+            hits.append((c.start(), c.end(), c.group(1), c.group(2), c.group(3)))
+        for c in _WEIGHT_FIRST.finditer(window):
+            hits.append((c.start(), c.end(), c.group(3), c.group(1), c.group(2)))
+        hits.sort()
         parts: list[str] = []
         names: set[str] = set()
         total = 0.0
         end = a.end()
-        for c in _CRITERION.finditer(window):
-            name = c.group(1)
-            if name in names:
+        taken_to = -1
+        for start, stop, name, weight, unit in hits:
+            key = re.sub(r"^critere ", "", name).split(" ")[0]
+            if start < taken_to or key in names:
                 continue
-            weight = float(c.group(2).replace(",", "."))
-            names.add(name)
-            original = text[a.end() + c.start(1) : a.end() + c.end(1)]
-            unit = "%" if c.group(3) == "%" else "pts"
-            parts.append(f"{original} {c.group(2)} {unit}")
-            total += weight
-            end = a.end() + c.end()
-            if total >= 100:
+            names.add(key)
+            taken_to = stop
+            at = window.find(name, start, stop)
+            original = text[a.end() + at : a.end() + at + len(name)]
+            parts.append(f"{original} {weight} {'%' if unit == '%' else 'pts'}")
+            total += float(weight.replace(",", "."))
+            end = a.end() + stop
+            if total >= 100 or len(parts) >= 6:
                 break
-        if parts and any(p.lower().startswith("prix") for p in parts):
+        if parts and any("prix" in _fold(p) for p in parts):
             yield a.start(), end, {"text": "; ".join(parts)}
 
 
@@ -260,6 +279,16 @@ def _variants(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]
         r"variantes? (?:libres? )?(?:sont |est |seront )?(?:autorisee|admise|acceptee)|"
         r"(?:autoris|accept|admi)\w* (?:a presenter )?(?:des |les )?variantes"
     )
+    heading = re.compile(
+        r"variantes?(?: (?:a l'initiative (?:du|des) candidats?|libres?))? ?:? ?([^.]{0,60}?)"
+        r"(sans objet|non autorisees?|interdites?|autorisees?|admises?)"
+    )
+    for a in heading.finditer(folded):
+        between, answer = a.group(1), a.group(2)
+        before = folded[max(0, a.start() - 12) : a.start()]
+        negated = re.search(r"(?<![a-z])(?:ne|n'|pas|non|aucune?)(?![a-z])", before + " " + between)
+        allowed = answer.startswith(("autoris", "admis")) and not negated
+        yield a.start(), a.end(), {"code": "allowed" if allowed else "not allowed"}
     for a in no.finditer(folded):
         yield a.start(), a.end(), {"code": "not allowed"}
     for a in yes.finditer(folded):
@@ -278,54 +307,89 @@ def _options(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]]
         yield a.start(), a.end(), {"code": code}
 
 
-def _figure(pattern: str) -> Reader:
-    compiled = re.compile(pattern + r"[^.]{0,110}?" + _DURATION)
+def _figure(pattern: str, skip: str | None = None) -> Reader:
+    """A figure with its unit after a phrase; `skip` passes over a figure whose words
+    between say it is something else (the preparation inside the works' period, a
+    documents' delay)."""
+    compiled = re.compile(pattern + r"([^.]{0,110}?)" + _DURATION)
+    skipped = re.compile(skip) if skip else None
 
     def read(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]]]:
         for a in compiled.finditer(folded):
-            n, unit = a.group(1), a.group(2)
+            between, n, unit = a.group(1), a.group(2), a.group(3)
+            if skipped and skipped.search(between):
+                continue
             yield a.start(), a.end(), {"amount": float(n), "unit": _UNITS[unit]}
 
     return read
 
 
 def _penalty(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]]]:
-    anchor = re.compile(r"penalites? (?:journalieres? )?(?:de |pour |en cas de )?retards?")
+    """The penalty for finishing late, not those for a missed meeting or late documents."""
+    anchor = re.compile(
+        r"penalites? (?:journalieres? )?(?:de |pour |en cas de |du )?retards?|"
+        r"(?:par|pour chaque|chaque) jour (?:calendaire |ouvre |ouvrable )?de retard|"
+        r"retard (?:dans l'execution|d'execution|sur (?:le|les) delais?)|depassement (?:du|des) delais?"
+    )
+    other = re.compile(
+        r"absence|reunion|rendez|document|plans? d'execution|doe|dossier|remise|nettoyage|"
+        r"repli|evacuation|levee des reserves|reserves|rapport|attestation|consultation"
+    )
     amount = re.compile(
         r"(\d{1,3}(?:[ .]\d{3})*(?:,\d+)?)\s*(?:€|euros?)\s*(?:ht|h\.t\.?|ttc)?\s*"
-        r"(?:\(?[^)]{0,30}\)?\s*)?par jour"
+        r"(?:\([^)]{0,30}\)\s*)?(?:par|/)\s*(?:jour|j\b)"
+    )
+    daily = re.compile(
+        r"penalite journaliere (?:de |fixee a |egale a )?(\d{1,3}(?:[ .]\d{3})*(?:,\d+)?)\s*(?:€|euros?)"
     )
     fraction = re.compile(r"(?<!\d)1\s*/\s*(\d{3,5})\s*(?:e|eme)?")
+    money = re.compile(r"(\d{1,3}(?:[ .]\d{3})*(?:,\d+)?)\s*(?:€|euros?)")
+    seen: set[int] = set()
     for a in anchor.finditer(folded):
-        window = folded[a.end() : a.end() + 320]
-        money = amount.search(window)
-        part = fraction.search(window)
-        if money and (not part or money.start() < part.start()):
-            figure = float(money.group(1).replace(" ", "").replace(".", "").replace(",", "."))
-            yield a.start(), a.end() + money.end(), {"amount": figure, "unit": "€ per day"}
-        elif part:
-            yield (
-                a.start(),
-                a.end() + part.end(),
-                {"text": f"1/{part.group(1)}", "unit": "of the price per day"},
-            )
+        lead = folded[max(0, a.start() - 160) : a.start()]
+        cut = lead.rfind(". ")
+        begin = a.start() - len(lead) + (cut + 2 if cut >= 0 else 0)
+        window = folded[begin : a.end() + 320]
+        sentence = folded[begin : a.end() + 60]
+        if other.search(sentence):
+            continue
+        found = []
+        # "for each day late, … 300 €": the day is in the anchor, any sum in the sentence
+        per_day = [money] if "jour" in a.group(0) else []
+        for pattern in (amount, daily, *per_day):
+            if m := pattern.search(window):
+                figure = float(m.group(1).replace(" ", "").replace(".", "").replace(",", "."))
+                found.append((m, {"amount": figure, "unit": "€ per day"}))
+        if m := fraction.search(window):
+            found.append((m, {"text": f"1/{m.group(1)}", "unit": "of the price per day"}))
+        if not found:
+            continue
+        m, value = min(found, key=lambda f: abs(begin + f[0].start() - a.end()))
+        at = begin + m.start()
+        if at in seen:
+            continue
+        seen.add(at)
+        yield min(a.start(), at), max(a.end(), begin + m.end()), value
 
 
 def _price(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]]]:
-    for a in re.finditer(
-        r"prix (?:sont |seront |est |du marche sont )?(?:reputes? |traites? "
-        r"(?:a|en) prix )?(?:fermes?|actualisables?|revisables?|non revisables?)"
-        r"(?: et (?:actualisables?|non revisables?|definitifs?))?",
-        folded,
-    ):
-        said = a.group(0)
+    said = re.compile(
+        r"prix (?:sont |seront |est |du marche sont )?(?:reputes? |traites? (?:a|en) prix )?"
+        r"(?:fermes?|actualisables?|revisables?|non revisables?|revises?|actualises?)"
+        r"(?: et (?:actualisables?|non revisables?|definitifs?))?|"
+        r"(?:variation|forme|nature|modalites? de variation) des prix ?:? ?(?:les prix sont )?"
+        r"(?:fermes?|actualisables?|revisables?|revision|actualisation|prix fermes?)|"
+        r"(?:marche|offre) (?:est )?(?:conclu|traite) a prix (?:fermes?|revisables?|actualisables?)"
+    )
+    for a in said.finditer(folded):
+        words = a.group(0)
         code = (
             "firm"
-            if "non revisable" in said
+            if "non revisable" in words
             else "revisable"
-            if "revisable" in said
+            if re.search(r"revis", words)
             else "firm, updatable"
-            if "actualisable" in said
+            if "actualis" in words
             else "firm"
         )
         yield a.start(), a.end(), {"code": code}
@@ -351,8 +415,9 @@ _READERS: dict[str, Reader] = {
     "options": _options,
     "validity": _figure(r"(?:delai de )?validite des (?:offres|propositions)"),
     "duration": _figure(
-        r"(?:delai|duree) (?:global |globale |contractuel |previsionnel )?"
-        r"(?:d'execution|des travaux|de realisation|du marche)"
+        r"(?:delai|duree) (?:global |globale |contractuel |previsionnel |d'intervention )?"
+        r"(?:d'execution|des travaux|de realisation)(?: des travaux)?(?: du (?:present )?lot)?",
+        skip=r"preparation|remise|documents?|doe|plans?|garantie|reception|offres?|etudes?",
     ),
     "preparation": _figure(r"periode (?:de )?preparation"),
     "penalty": _penalty,
@@ -361,8 +426,36 @@ _READERS: dict[str, Reader] = {
 }
 
 
-def read_terms(pages: Sequence[tuple[int | None, str]], document: str, kind: str) -> list[Term]:
-    """Every term one document gives, page by page, in reading order."""
+_LOT_SAID = re.compile(r"(?<![a-z0-9])lots?\s*(?:n\s*°|no\.?|numero|n°)?\s*0*(\d{1,2})(?!\d)")
+_JOINERY_SAID = re.compile(r"menuiseries? (?:exterieures?|ext|aluminium|alu|pvc|bois exterieures?)")
+_ALL_LOTS = re.compile(r"(?:tous|chacun des|l'ensemble des|chaque) (?:les )?lots?|tous corps")
+
+
+def _lot_of(folded: str, breaks: Sequence[int], start: int, end: int, lots: set[str]) -> str | None:
+    """Whether the passage is about the joinery lot or another one: the lot it names in its
+    own lines, just before or in it. A list of lots, or every lot, says neither."""
+    line = max([0, *(b for b in breaks if b <= start)])
+    begin = max(line, start - 200)
+    after = min([len(folded), *(b for b in breaks if b > end)])
+    near = folded[begin : min(after, end + 80)]
+    if _ALL_LOTS.search(near):
+        return None
+    if _JOINERY_SAID.search(near):
+        return "joinery"
+    named = {str(int(m.group(1))) for m in _LOT_SAID.finditer(near)}
+    if len(named) != 1 or not lots:
+        return None
+    return "joinery" if named <= lots else "other"
+
+
+def read_terms(
+    pages: Sequence[tuple[int | None, str]],
+    document: str,
+    kind: str,
+    lots: set[str] | None = None,
+) -> list[Term]:
+    """Every term one document gives, page by page, in reading order; `lots` are the joinery
+    lot's numbers, to tell a passage about another lot."""
     found: list[Term] = []
     for page, raw in pages:
         text, breaks = _clean(raw)
@@ -376,10 +469,18 @@ def read_terms(pages: Sequence[tuple[int | None, str]], document: str, kind: str
                         document=document,
                         kind=kind,
                         page=page,
+                        lot=_lot_of(folded, breaks, start, end, lots or set()),
                         **value,
                     )
                 )
     return found
+
+
+# a document issued again: its terms replace the first issue's
+_LATER = re.compile(
+    r"(?<![a-z])(?:modif\w*|rectificatif|avenant|relance|ind(?:ice)? ?[b-z]|v[2-9]|"
+    r"mis(?:e)? a jour|maj|report)(?![a-z0-9])"
+)
 
 
 def gather(found: Iterable[Term]) -> dict[str, list[Term]]:
@@ -392,7 +493,16 @@ def gather(found: Iterable[Term]) -> dict[str, list[Term]]:
         fields.setdefault(term.field, []).append(term)
     for name, terms in fields.items():
         rank = contract if name in CONTRACT_FIELDS else order
-        terms.sort(key=lambda t: rank.get(t.kind, 9))  # stable: reading order kept within a file
+        # the joinery lot's own passage first, another lot's last; a later issue of a document
+        # before the first; then the document the term belongs in; reading order otherwise
+        lot = {"joinery": 0, None: 1, "other": 2}
+        terms.sort(
+            key=lambda t: (
+                lot[t.lot],
+                0 if _LATER.search(_fold(re.sub(r"[_\-.]+", " ", t.document))) else 1,
+                rank.get(t.kind, 9),
+            )
+        )
         seen: set[tuple[Any, ...]] = set()
         fields[name] = [t for t in terms if not (t.value in seen or seen.add(t.value))]  # type: ignore[func-returns-value]
     return {name: fields[name] for name in FIELDS if name in fields}
@@ -401,9 +511,11 @@ def gather(found: Iterable[Term]) -> dict[str, list[Term]]:
 Pages = Callable[[bytes, str], Sequence[tuple[int | None, str]]]
 
 
-def read_folder(files: Iterable[tuple[str, str, bytes]], pages_of: Pages) -> Terms:
+def read_folder(
+    files: Iterable[tuple[str, str, bytes]], pages_of: Pages, lots: set[str] | None = None
+) -> Terms:
     """The terms of a tender's RC, CCAP and AE: `files` gives each one's path, kind and
-    bytes; `pages_of` its text page by page."""
+    bytes; `pages_of` its text page by page; `lots` the joinery lot's numbers."""
     terms = Terms()
     found: list[Term] = []
     for path, kind, data in files:
@@ -417,9 +529,12 @@ def read_folder(files: Iterable[tuple[str, str, bytes]], pages_of: Pages) -> Ter
             terms.unread.append(path)
             continue
         terms.read.append(path)
-        found += read_terms(pages, path, kind)
+        found += read_terms(pages, path, kind, lots)
     terms.fields = gather(found)
     return terms
+
+
+_OLD_WORD = {".doc", ".rtf", ".odt"}
 
 
 def pages_with(parse: Callable[..., Any], **options: Any) -> Pages:
@@ -427,7 +542,15 @@ def pages_with(parse: Callable[..., Any], **options: Any) -> Pages:
     page with no number."""
 
     def pages_of(data: bytes, path: str) -> list[tuple[int | None, str]]:
-        doc, _ = parse(data, path.rsplit("/", 1)[-1], **options)
+        name = path.rsplit("/", 1)[-1]
+        suffix = "." + name.rsplit(".", 1)[-1].lower() if "." in name else ""
+        if suffix in _OLD_WORD:
+            # an older word processor file, read once LibreOffice has made it a PDF
+            pdf = docx_to_pdf(data, suffix=suffix)
+            if pdf is None:
+                return []
+            data, name = pdf, f"{name}.pdf"
+        doc, _ = parse(data, name, **options)
         if any(p.text.strip() for p in doc.pages):
             return [(p.number, p.text) for p in doc.pages]
         return [(None, "\n".join(b.text for b in doc.blocks))]
@@ -449,7 +572,11 @@ def read_tender(workspace: Workspace, document_id: str, settings: Settings) -> d
         ocr=settings.ocr_enabled,
         ocr_language=settings.ocr_language,
     )
-    found = read_folder(files, pages).to_json()
+    joinery = [f["lot"] for f in listing if f.get("joinery") and f.get("lot")]
+    lots = {lot for lot in joinery if "," not in lot} or {
+        n for lot in joinery for n in lot.split(",")
+    }
+    found = read_folder(files, pages, lots).to_json()
     found["links"] = {f["path"]: f"/api/v1/documents/{document_id}/folder/{n}" for n, f in wanted}
     found["folder"] = bool(listing)
     workspace.save_terms(document_id, found)
