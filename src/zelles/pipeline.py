@@ -42,6 +42,7 @@ from zelles.ingest.parsers import parse_document
 from zelles.ingest.title import detect_title
 from zelles.llm.base import LLM, Completion, Embedder, LLMError, Message
 from zelles.llm.pricing import CallPlan, planned_cost
+from zelles.provenance import stamp
 from zelles.retrieval.index import DocumentIndex
 
 log = logging.getLogger(__name__)
@@ -245,6 +246,7 @@ async def analyze(
         requirements=requirements,
         usage=usage,
         warnings=warnings,
+        **stamp(settings),
     )
 
     # An extraction model cannot write prose: the brief needs the chat reader's model.

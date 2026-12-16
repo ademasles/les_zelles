@@ -634,7 +634,7 @@ def recap_workbook(
     recap = draft_for(sheet, chunks, templates, dpgf, check)
     form = choose_form(forms, recap)
     handover = fill_form(recap, form, chunks, lang) if form else None
-    return recap_to_xlsx(recap, lang, handover)
+    return recap_to_xlsx(recap, lang, handover, sheet)
 
 
 def item_book(sheet: SpecSheet, chunks: Sequence[Chunk], check: Collection[str] = ()) -> ItemBook:
@@ -1068,7 +1068,12 @@ def _title(title: str, lang: Lang) -> str:
     return tr(title, lang) if title == GENERAL_COLUMN else title
 
 
-def recap_to_xlsx(recap: Recap, lang: Lang = "en", handover: Handover | None = None) -> bytes:
+def recap_to_xlsx(
+    recap: Recap,
+    lang: Lang = "en",
+    handover: Handover | None = None,
+    sheet: SpecSheet | None = None,
+) -> bytes:
     """The recap as a workbook: the form, every value with its quote, and what no item took.
 
     The lines to check have a sheet of their own, after the form: each with its quote and
@@ -1142,13 +1147,17 @@ def recap_to_xlsx(recap: Recap, lang: Lang = "en", handover: Handover | None = N
     if recap.has_dpgf:
         add("DPGF", lambda s: _dpgf(s, recap, lang), {"A": 30, "C": 36, "G": 70})
     _put_first(wb, handover, lang)
-    return _saved(wb)
+    return _saved(wb, sheet)
 
 
-def _saved(wb: object) -> bytes:
+def _saved(wb: object, sheet: SpecSheet | None = None) -> bytes:
+    """The workbook's bytes, marked with the version, rules and settings that made it."""
     from openpyxl import Workbook  # noqa: PLC0415
 
+    from zelles.provenance import mark_workbook  # noqa: PLC0415
+
     assert isinstance(wb, Workbook)
+    mark_workbook(wb, sheet)
     buffer = io.BytesIO()
     wb.save(buffer)
     return buffer.getvalue()
