@@ -288,6 +288,7 @@ test("an administrator adds a person, sees their key once, and stops it", async 
 test("an administrator deletes a tender after saying so twice", async ({ page, isMobile }) => {
   test.skip(isMobile, "one project changes the server's tenders");
   await signIn(page);
+  await expect(page.getByRole("link", { name: /Résidence Les Tilleuls/ })).toBeVisible();
   const before = await page.locator("table.tenders tbody tr").count();
   // a second tender, so the shared sample stays for the other tests
   await page.locator('input[type="file"]').setInputFiles({ name: "spare.md", mimeType: "text/markdown", buffer: Buffer.from("# Lot 05\n\nFenêtres en PVC blanc.\n") });
