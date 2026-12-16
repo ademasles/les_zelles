@@ -18,6 +18,7 @@ Complete rewrite as an installable Python package (`zelles`). The project is now
 - Golden-set evaluation harness, CI, Docker image and compose file.
 - The firm's hand-over sheet: its own rows and team columns, one column drafted from the recap (rows ticked from the tender's values, an acoustic ladder line picked by the figure asked), on screen, in print and first in the recap workbook with every mark's sources.
 - `Host` and `Origin` are checked on every request (`ZELLES_ALLOWED_HOSTS`), against DNS rebinding and cross-site calls.
+- SQLite is opened with write-ahead logging, enforced foreign keys and a busy timeout, and a damaged database file is refused at start.
 
 ### Changed
 - Rules cover more real CCTP wordings (dotted AFNOR standards, SWC / TL global, facade dB apart from box and inlet ratings, plaxé and laqué finishes, "type X ou équivalent" routed by subject) and no longer emit free-text catch-alls for air inlets, caulking or profiles.
