@@ -176,7 +176,9 @@ class FilledRow(BaseModel):
 
     @property
     def doubtful(self) -> bool:
-        return bool(self.check)
+        """To check: for a reason of its own, or because every value behind it is."""
+        held = bool(self.evidence) and all(ev.check for ev in self.evidence)
+        return bool(self.check) or held
 
 
 class FilledSection(BaseModel):
@@ -356,17 +358,8 @@ def _key(ev: Evidence) -> tuple[object, ...]:
     return (ev.field, comparable(ev.value), ev.page)
 
 
-def _checks(evidence: Sequence[Evidence]) -> list[str]:
-    """A mark is to check when every value behind it is."""
-    if evidence and all(ev.check for ev in evidence):
-        return list(dict.fromkeys(ev.check for ev in evidence if ev.check))
-    return []
-
-
 def _ticked(row: FormRow, evidence: list[Evidence]) -> FilledRow:
-    return FilledRow(
-        label=row.label, mark="X", text="X", evidence=evidence, check=_checks(evidence)
-    )
+    return FilledRow(label=row.label, mark="X", text="X", evidence=evidence)
 
 
 def _valued(row: FormRow, evidence: list[Evidence]) -> FilledRow:
@@ -376,7 +369,7 @@ def _valued(row: FormRow, evidence: list[Evidence]) -> FilledRow:
     text = "; ".join(shown[:_SHOWN_VALUES])
     if len(shown) > _SHOWN_VALUES:
         text += f" (+{len(shown) - _SHOWN_VALUES})"
-    check = _checks(evidence)
+    check: list[str] = []
     numeric = [f for f in row.fields if FIELD_CATALOG[f].numeric]
     if numeric and len(shown) > 1:
         check.append("the tender gives several values: say which holds")
