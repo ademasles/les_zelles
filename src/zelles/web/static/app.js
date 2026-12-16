@@ -163,6 +163,8 @@ async function openDoc(id) {
   $("doc-meta").textContent = [s.title ? s.filename : null, s.lots.join(" · ") || t("No lot detected"), t("analysed with {model}", { model: s.model })].filter(Boolean).join(" · ");
   for (const fmt of ["xlsx", "csv", "json"]) $(`x-${fmt}`).href = `${API}/documents/${id}/export.${fmt}`;
   $("x-recap").href = inLang(`${API}/documents/${id}/recap.xlsx`);
+  $("x-handover").href = inLang(`${API}/documents/${id}/handover.html`);
+  $("x-handover").classList.toggle("hidden", !info?.handover);
   $("x-keys").href = `${API}/documents/${id}/recap/keys.zip`;
   const verified = s.requirements.filter((r) => r.status === "verified").length;
   const usd = s.usage.cost_usd == null ? null : number(s.usage.cost_usd, 4);

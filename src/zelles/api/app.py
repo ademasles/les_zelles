@@ -16,7 +16,7 @@ from typing import Annotated, Any, Literal
 from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile, status
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sse_starlette.sse import EventSourceResponse
@@ -31,6 +31,7 @@ from zelles.domain.dpgf import DpgfLine
 from zelles.domain.spec import FIELD_CATALOG
 from zelles.exports import to_csv, to_xlsx
 from zelles.extraction.confidence import rules_to_check
+from zelles.handover import choose_form, fill_form, handover_html, load_forms
 from zelles.i18n import LANGS, Lang, reword, reword_note, tr
 from zelles.i18n.fr import FRENCH
 from zelles.ingest.dpgf import DpgfTooLargeError, read_dpgf
@@ -207,6 +208,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.delete_cookie(SESSION_COOKIE, path="/api/v1", httponly=True, samesite="strict")
         return response
 
+    templates = load_templates(settings.recap_template) if settings.recap_template else []
+    forms = load_forms(settings.recap_template) if settings.recap_template else []
+
     @app.get("/api/v1/info", tags=["meta"], dependencies=[api])
     async def info(state: StateDep) -> dict[str, Any]:
         return {
@@ -217,6 +221,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             # hosts outside this computer's network that receive the tender text
             "sends_text_to": text_destinations(settings),
             "lang": settings.lang,
+            "handover": bool(forms),
         }
 
     @app.get("/api/v1/i18n/{lang}", tags=["meta"])
@@ -374,7 +379,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             headers={"Content-Disposition": f'attachment; filename="{stem}.{fmt}"'},
         )
 
-    templates = load_templates(settings.recap_template) if settings.recap_template else []
     check = rules_to_check(settings.recap_check_below)
 
     async def reviewed_recap(
@@ -391,8 +395,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def recap_response(
         state: State, document_id: str, lang: Lang | None, dpgf: list[DpgfLine] | None = None
     ) -> Response:
+        doc = await load(state, document_id)
         reviewed = await reviewed_recap(state, document_id, dpgf)
-        body = await asyncio.to_thread(recap_to_xlsx, reviewed.recap, lang or settings.lang)
+        said = lang or settings.lang
+        form = choose_form(forms, reviewed.recap)
+        handover = fill_form(reviewed.recap, form, doc.chunks, said) if form else None
+        body = await asyncio.to_thread(recap_to_xlsx, reviewed.recap, said, handover)
         stem = Path(reviewed.recap.filename).stem
         return Response(
             body,
@@ -408,6 +416,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lines are in.
         """
         return await recap_response(state, document_id, lang)
+
+    @app.get("/api/v1/documents/{document_id}/handover.html", tags=["recap"], dependencies=[api])
+    async def handover_page(
+        state: StateDep, document_id: str, lang: LangQuery = None
+    ) -> HTMLResponse:
+        """The firm's hand-over sheet, its proposed column drafted from the reviewed recap:
+        a page to read and print, each mark numbered to its sources."""
+        if not forms:
+            raise HTTPException(404, "no hand-over sheet is set (ZELLES_RECAP_TEMPLATE)")
+        doc = await load(state, document_id)
+        reviewed = await reviewed_recap(state, document_id)
+        said = lang or settings.lang
+        form = choose_form(forms, reviewed.recap)
+        assert form is not None
+        handover = fill_form(reviewed.recap, form, doc.chunks, said)
+        return HTMLResponse(handover_html(handover, said))
 
     @app.get("/api/v1/documents/{document_id}/recap", tags=["recap"], dependencies=[api])
     async def recap_review(
