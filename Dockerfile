@@ -18,7 +18,9 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # ---- runtime: slim image, OCR for scanned CCTPs, optional LibreOffice for DOCX pages
 FROM python:3.15-slim AS runtime
 ARG WITH_LIBREOFFICE=false
+# upgrade first: Debian security fixes reach the image before the base image is rebuilt
 RUN apt-get update \
+    && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-fra curl \
     && if [ "$WITH_LIBREOFFICE" = "true" ]; then \
          apt-get install -y --no-install-recommends libreoffice-writer-nogui; fi \
