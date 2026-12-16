@@ -146,10 +146,13 @@ def analyze(
     if output:
         _check_target(output, (".json", ".csv", ".xlsx"), "--output")
     if recap:
+        from zelles.handover import load_forms  # noqa: PLC0415
         from zelles.recap import load_templates  # noqa: PLC0415
 
         _check_target(recap, (".xlsx",), "--recap")
-        templates = load_templates(settings.recap_template) if settings.recap_template else []
+        where = settings.recap_template
+        templates = load_templates(where) if where else []
+        forms = load_forms(where) if where else []
     lines = _read_dpgf(dpgf, recap=recap) if dpgf else None
     _say_where_text_goes(settings)
 
@@ -200,7 +203,7 @@ def analyze(
         check = rules_to_check(settings.recap_check_below)
         said = lang or settings.lang
         recap.write_bytes(
-            recap_workbook(sheet, analysis.chunks, templates, lines, check, lang=said)
+            recap_workbook(sheet, analysis.chunks, templates, lines, check, lang=said, forms=forms)
         )
         console.print(f"Wrote {recap}")
     if output:
