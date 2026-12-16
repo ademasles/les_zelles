@@ -214,7 +214,11 @@ _QUESTIONS = {
     "None was read for them": "Rien n'a été lu pour ces ouvrages",
     "{who} has {said}": "{who} indique {said}",
     " and ": " et ",
-    "This server asks for its API key": "Ce serveur demande sa clé d'API",
+    "This server asks for your key": "Ce serveur demande votre clé",
+    "Sign out": "Se déconnecter",
+    "Forget the key on this browser": "Oublier la clé sur ce navigateur",
+    "Signed in as {name}": "Connecté en tant que {name}",
+    "Signed in as {name} (administrator)": "Connecté en tant que {name} (administrateur)",
     "Use it": "L'utiliser",
     "API key needed": "Clé d'API requise",
 }

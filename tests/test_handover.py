@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from openpyxl import load_workbook
 from pydantic import ValidationError
 
+from tests.conftest import SERVER_KEY, SIGNED_IN
 from zelles.api.app import create_app
 from zelles.config import Settings
 from zelles.domain.dpgf import DpgfLine
@@ -269,10 +270,10 @@ def test_the_api_serves_the_sheet_when_the_firm_has_one(tmp_path: Path) -> None:
     def settings(template: Path | None) -> Settings:
         return Settings(
             data_dir=tmp_path / "data", llm_model="none", embedding_model="none",
-            ocr_enabled=False, recap_template=template,
+            ocr_enabled=False, recap_template=template, api_key=SERVER_KEY,
         )  # fmt: skip
 
-    with TestClient(create_app(settings(None))) as client:
+    with TestClient(create_app(settings(None)), headers=SIGNED_IN) as client:
         assert client.get("/api/v1/info").json()["handover"] is False
         res = client.post(
             "/api/v1/documents", files={"file": ("c.md", CCTP.encode(), "text/markdown")}
@@ -280,7 +281,7 @@ def test_the_api_serves_the_sheet_when_the_firm_has_one(tmp_path: Path) -> None:
         _wait(client, res.json()["job_id"])
         doc = res.json()["document_id"]
         assert client.get(f"/api/v1/documents/{doc}/handover.html").status_code == 404
-    with TestClient(create_app(settings(EXAMPLE))) as client:
+    with TestClient(create_app(settings(EXAMPLE)), headers=SIGNED_IN) as client:
         assert client.get("/api/v1/info").json()["handover"] is True
         page = client.get(f"/api/v1/documents/{doc}/handover.html?lang=fr")
         assert page.status_code == 200 and "text/html" in page.headers["content-type"]

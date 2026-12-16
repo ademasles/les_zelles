@@ -9,6 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 from openpyxl import load_workbook
 
+from tests.conftest import SERVER_KEY, SIGNED_IN
 from zelles.api.app import create_app
 from zelles.config import Settings
 from zelles.storage.db import DocumentRow, JobRow, ReviewRow
@@ -17,7 +18,7 @@ from zelles.storage.workspace import Workspace
 
 @pytest.fixture
 def client(settings: Settings):  # type: ignore[no-untyped-def]
-    with TestClient(create_app(settings)) as c:
+    with TestClient(create_app(settings), headers=SIGNED_IN) as c:
         yield c
 
 
@@ -141,7 +142,8 @@ def test_api_key(tmp_path, sample_bytes: bytes) -> None:  # type: ignore[no-unty
 
 
 def test_a_browser_session_reads_without_the_key_in_links(tmp_path: Path) -> None:
-    from zelles.api.app import SESSION_COOKIE, session_token
+    from zelles.api.auth import SESSION_COOKIE, sign
+    from zelles.storage.users import hash_key
 
     settings = Settings(data_dir=tmp_path, llm_model="none", api_key="s3cret")
     with TestClient(create_app(settings)) as c:
@@ -156,31 +158,26 @@ def test_a_browser_session_reads_without_the_key_in_links(tmp_path: Path) -> Non
         assert c.delete("/api/v1/session").status_code == 204
         assert c.get("/api/v1/documents").status_code == 401
 
-        c.cookies.set(SESSION_COOKIE, session_token(b"another key", 2**40), path="/api/v1")
+        forged = sign(b"another secret", "owner", 2**40, hash_key("s3cret"))
+        c.cookies.set(SESSION_COOKIE, forged, path="/api/v1")
         assert c.get("/api/v1/documents").status_code == 401
         c.cookies.clear()
-        c.cookies.set(SESSION_COOKIE, "1.forged", path="/api/v1")
+        c.cookies.set(SESSION_COOKIE, "owner.1.forged", path="/api/v1")
         assert c.get("/api/v1/documents").status_code == 401
 
 
 def test_an_expired_session_reads_nothing(tmp_path: Path) -> None:
-    import hashlib
-
-    from zelles.api.app import SESSION_COOKIE, session_token
+    from zelles.api.auth import SESSION_COOKIE, sign, workspace_secret
+    from zelles.storage.users import hash_key
 
     settings = Settings(data_dir=tmp_path, llm_model="none", api_key="s3cret")
-    secret = hashlib.sha256(b"zelles-session\0s3cret").digest()
     with TestClient(create_app(settings)) as c:
-        c.cookies.set(SESSION_COOKIE, session_token(secret, int(time.time()) + 60), path="/api/v1")
+        secret, key, now = workspace_secret(tmp_path), hash_key("s3cret"), int(time.time())
+        c.cookies.set(SESSION_COOKIE, sign(secret, "owner", now + 60, key), path="/api/v1")
         assert c.get("/api/v1/documents").status_code == 200
         c.cookies.clear()
-        c.cookies.set(SESSION_COOKIE, session_token(secret, int(time.time()) - 1), path="/api/v1")
+        c.cookies.set(SESSION_COOKIE, sign(secret, "owner", now - 1, key), path="/api/v1")
         assert c.get("/api/v1/documents").status_code == 401
-
-
-def test_without_a_key_the_session_sets_no_cookie(client: TestClient) -> None:
-    opened = client.post("/api/v1/session")
-    assert opened.status_code == 204 and "set-cookie" not in opened.headers
 
 
 def test_the_recap_is_reviewed_line_by_line(client: TestClient, sample_bytes: bytes) -> None:
@@ -233,8 +230,9 @@ def test_lines_to_check_are_offered_and_taken(tmp_path, sample_bytes: bytes) -> 
         embedding_model="none",
         ocr_enabled=False,
         recap_check_below=1.0,
+        api_key=SERVER_KEY,
     )
-    with TestClient(create_app(settings)) as client:
+    with TestClient(create_app(settings), headers=SIGNED_IN) as client:
         res = client.post(
             "/api/v1/documents", files={"file": ("cctp.md", sample_bytes, "text/markdown")}
         )
@@ -359,7 +357,7 @@ def test_a_document_being_analysed_is_not_deleted(client: TestClient, sample_byt
 def test_documents_past_the_retention_period_are_deleted(
     settings: Settings, sample_bytes: bytes
 ) -> None:
-    with TestClient(create_app(settings)) as c:
+    with TestClient(create_app(settings), headers=SIGNED_IN) as c:
         old = _analysed(c, sample_bytes)
         new = _analysed(c, sample_bytes + b"\nAutre lot.\n")
         workspace: Workspace = c.app.state.zelles.workspace  # type: ignore[attr-defined]
@@ -372,7 +370,9 @@ def test_documents_past_the_retention_period_are_deleted(
         _age(workspace, new, 40)
 
     # with a retention period set, the server deletes them on its own
-    with TestClient(create_app(settings.model_copy(update={"retention_days": 30}))) as c:
+    with TestClient(
+        create_app(settings.model_copy(update={"retention_days": 30})), headers=SIGNED_IN
+    ) as c:
         for _ in range(100):
             if not c.get("/api/v1/documents").json():
                 break

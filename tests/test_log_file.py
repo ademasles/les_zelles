@@ -9,6 +9,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+from tests.conftest import SIGNED_IN
 from zelles.api.app import create_app
 from zelles.config import Settings
 from zelles.observability import LOG_FILE, configure_logging
@@ -23,7 +24,7 @@ def test_an_analysis_leaves_no_passage_in_the_log(
     settings: Settings, sample_text: str, sample_bytes: bytes
 ) -> None:
     wordy = settings.model_copy(update={"log_level": "DEBUG"})
-    with TestClient(create_app(wordy)) as client:
+    with TestClient(create_app(wordy), headers=SIGNED_IN) as client:
         job = client.post(
             "/api/v1/documents", files={"file": ("cctp.md", sample_bytes, "text/markdown")}
         ).json()
@@ -53,6 +54,8 @@ def test_the_file_takes_no_debug_line_and_is_json(tmp_path: Path) -> None:
 
 
 def test_the_file_can_be_turned_off(settings: Settings) -> None:
-    with TestClient(create_app(settings.model_copy(update={"log_file": False}))) as client:
+    with TestClient(
+        create_app(settings.model_copy(update={"log_file": False})), headers=SIGNED_IN
+    ) as client:
         assert client.get("/health").status_code == 200
     assert not (settings.data_dir / "logs").exists()

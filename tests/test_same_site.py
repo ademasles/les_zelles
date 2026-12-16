@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.conftest import SIGNED_IN
 from zelles.api.app import create_app
 from zelles.api.security import host_name
 from zelles.config import Settings
@@ -14,7 +15,7 @@ INFO = "/api/v1/info"
 
 def get(settings: Settings, host: str, origin: str | None = None, **changes: object) -> int:
     headers = {"Host": host} | ({"Origin": origin} if origin is not None else {})
-    with TestClient(create_app(settings.model_copy(update=changes))) as client:
+    with TestClient(create_app(settings.model_copy(update=changes)), headers=SIGNED_IN) as client:
         return client.get(INFO, headers=headers).status_code
 
 
@@ -51,7 +52,7 @@ def test_an_allowed_origin_may_call_the_api(settings: Settings) -> None:
 
 
 def test_a_refused_upload_reaches_no_route(settings: Settings) -> None:
-    with TestClient(create_app(settings)) as client:
+    with TestClient(create_app(settings), headers=SIGNED_IN) as client:
         res = client.post(
             "/api/v1/documents",
             files={"file": ("cctp.txt", b"Lot 06 menuiseries", "text/plain")},

@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
+from tests.conftest import SIGNED_IN
 from zelles.api.app import create_app
 from zelles.cli import app as cli
 from zelles.config import Settings
@@ -29,7 +30,9 @@ def test_labs_is_off_unless_asked() -> None:
 
 @pytest.mark.parametrize(("method", "path"), IN_LABS)
 def test_a_labs_feature_is_not_there_by_default(settings: Settings, method: str, path: str) -> None:
-    with TestClient(create_app(settings.model_copy(update={"labs": False}))) as client:
+    with TestClient(
+        create_app(settings.model_copy(update={"labs": False})), headers=SIGNED_IN
+    ) as client:
         res = client.request(method, path, json={"question": "Quel Uw ?"})
         assert res.status_code == 404
         assert "ZELLES_LABS" in res.json()["detail"]
@@ -37,7 +40,9 @@ def test_a_labs_feature_is_not_there_by_default(settings: Settings, method: str,
 
 
 def test_the_proven_features_work_without_labs(settings: Settings, sample_bytes: bytes) -> None:
-    with TestClient(create_app(settings.model_copy(update={"labs": False}))) as client:
+    with TestClient(
+        create_app(settings.model_copy(update={"labs": False})), headers=SIGNED_IN
+    ) as client:
         job = client.post(
             "/api/v1/documents", files={"file": ("cctp.md", sample_bytes, "text/markdown")}
         ).json()
@@ -51,13 +56,13 @@ def test_the_proven_features_work_without_labs(settings: Settings, sample_bytes:
 
 
 def test_labs_on_says_so(settings: Settings) -> None:
-    with TestClient(create_app(settings)) as client:
+    with TestClient(create_app(settings), headers=SIGNED_IN) as client:
         assert client.get("/api/v1/info").json()["labs"] is True
         assert client.get("/api/v1/tools").status_code == 200
 
 
 def test_the_web_page_hides_the_labs_tabs_until_told(settings: Settings) -> None:
-    with TestClient(create_app(settings)) as client:
+    with TestClient(create_app(settings), headers=SIGNED_IN) as client:
         page = client.get("/").text
     for tab in ("ask", "product", "graph"):
         assert f'data-tab="{tab}" data-labs class="hidden"' in page
