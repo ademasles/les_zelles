@@ -22,6 +22,7 @@ Complete rewrite as an installable Python package (`zelles`). The project is now
 - The firm's hand-over sheet: its own rows and team columns, one column drafted from the recap (rows ticked from the tender's values, an acoustic ladder line picked by the figure asked), on screen, in print and first in the recap workbook with every mark's sources.
 - `Host` and `Origin` are checked on every request (`ZELLES_ALLOWED_HOSTS`), against DNS rebinding and cross-site calls.
 - SQLite is opened with write-ahead logging, enforced foreign keys and a busy timeout, and a damaged database file is refused at start.
+- A release workflow: pushing a version tag publishes the wheel, the source archive and the Docker image with CycloneDX SBOMs and signed build provenance, and a GitHub release (see `docs/releasing.md`).
 
 ### Changed
 - Free questions and the agent, the knowledge graph, the product check, the tool API and the MCP server are off unless `ZELLES_LABS=true`: a default install shows the spec sheet, the recap review and the questions to the client.
