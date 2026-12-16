@@ -1,0 +1,15 @@
+.source { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; }
+.source-head { display: flex; gap: var(--s2); align-items: center; height: 40px; padding: 0 var(--s2) 0 var(--s4); border-bottom: 1px solid var(--rule); color: var(--ink-2); font-weight: 500; }
+.source-head > svg { flex: none; width: 16px; height: 16px; }
+.source-where { flex: 1; min-width: 0; margin: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--ink); }
+.source-path { overflow-wrap: anywhere; padding: var(--s2) var(--s4) 0; }
+.source-page { margin: var(--s3) var(--s4) 0; }
+.source-page img { display: block; width: 100%; height: auto; border: 1px solid var(--rule); background: var(--surface); }
+.source-page figcaption { margin-top: var(--s1); }
+.source-page figcaption a { display: inline-flex; gap: var(--s1); align-items: center; }
+.source-page figcaption svg { width: 12px; height: 12px; }
+.source-text { padding: var(--s3) var(--s4) var(--s5); }
+.source-text h3 { margin: 0 0 var(--s1); font-weight: 500; }
+.source-passage { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; font-size: var(--fs-sm); color: var(--ink-2); }
+.source-quote { background: var(--fixed-bg); color: var(--ink); padding: 1px 0; }
+.source-value { background: transparent; color: var(--ink); font-weight: 600; text-decoration: underline; text-decoration-color: var(--fixed); text-underline-offset: 3px; }

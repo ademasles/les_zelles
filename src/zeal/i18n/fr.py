@@ -557,6 +557,11 @@ def _typeset(text: str) -> str:
 
 # The new web interface (web/src), read by tests/test_i18n.py.
 _UI = {
+    "Close the source": "Fermer la source",
+    "Open the page at full size": "Ouvrir la page en grand",
+    "Page {n} of the CCTP, the passage marked": "Page {n} du CCTP, le passage surligné",
+    "The passage": "Le passage",
+    "The passage could not be loaded.": "Le passage n'a pas pu être chargé.",
     "Add a line to {item}, {row}": "Ajouter une ligne à {item}, {row}",
     "Cancel": "Annuler",
     "Corrected and taken into the recap.": "Corrigée et reprise dans le récap.",

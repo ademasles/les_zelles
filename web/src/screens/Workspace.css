@@ -69,8 +69,6 @@
 .splitter:hover, .splitter:focus-visible { background: var(--ink); outline: none; }
 
 .ws-source { overflow: auto; background: var(--surface); }
-.source-head { display: flex; gap: var(--s2); align-items: center; height: 40px; padding: 0 var(--s4); border-bottom: 1px solid var(--rule); color: var(--ink-2); font-weight: 500; }
-.source-head svg { width: 16px; height: 16px; }
 .source-empty { padding: var(--s4); }
 
 /* Narrow screens: one column, steps across the top, the source opens over the step (UI.4). */
@@ -86,5 +84,7 @@
   .ws-steps ol { display: flex; gap: var(--s1); padding: var(--s2) var(--s3); overflow-x: auto; }
   .ws-steps a { grid-template-columns: auto auto auto; white-space: nowrap; padding: var(--s2) var(--s3); }
   .splitter, .ws-source { display: none; }
+  /* the source opens over the step, and closes back to it */
+  .ws-source.is-open { display: block; position: fixed; inset: var(--bar-h) 0 0; z-index: 30; overflow: auto; border-top: 1px solid var(--ink); }
   .ws-main { padding: var(--s4); }
 }

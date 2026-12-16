@@ -177,3 +177,32 @@ test("the recap's lines are corrected, removed and brought back", async ({ page,
   await edited.getByRole("button", { name: "Back to the draft" }).click();
   await expect(table.locator(".recap-line.is-edited")).toHaveCount(0);
 });
+
+test("a value shows the passage it was read in, beside the step or over it", async ({ page, isMobile }) => {
+  await signIn(page);
+  await page.getByRole("link", { name: /Résidence Les Tilleuls/ }).click();
+  await page.getByRole("link", { name: /Recap/ }).first().click();
+  const pane = page.getByRole("complementary", { name: "Source" });
+  const line = page.locator(".recap-source", { hasText: /^PVC/ }).first();
+  await line.click();
+  await expect(pane.getByRole("heading", { level: 2 })).toContainText("Frame material");
+  await expect(pane.locator(".source-passage")).toContainText("PVC");
+  await expect(pane.locator(".source-value")).toHaveText(/PVC/i);
+  await noViolations(page);
+  if (isMobile) await noSideScroll(page);
+  await pane.getByRole("button", { name: "Close the source" }).click();
+  await expect(pane.locator(".source-passage")).toHaveCount(0);
+  if (isMobile) await expect(pane).toBeHidden();
+});
+
+test("the line being checked shows its source on a wide screen", async ({ page, isMobile }) => {
+  test.skip(isMobile, "on a phone the line's passage is in the queue itself");
+  await signIn(page);
+  await page.getByRole("link", { name: /Résidence Les Tilleuls/ }).click();
+  await expect(page.locator(".check-pick").first()).toBeVisible();
+  const pane = page.getByRole("complementary", { name: "Source" });
+  await expect(pane.locator(".source-passage")).toBeVisible();
+  await page.keyboard.press("ArrowDown");
+  const second = (await page.locator(".check-pick").nth(1).locator(".check-value").textContent())!.trim();
+  await expect(pane.locator(".source-value")).toHaveText(new RegExp(second.slice(0, 12).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"));
+});

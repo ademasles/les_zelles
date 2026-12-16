@@ -94,3 +94,13 @@
   font: inherit;
 }
 .recap-edit-hint { font-size: var(--fs-xs); }
+.recap-source {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.recap-source:hover { text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 3px; }

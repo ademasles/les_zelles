@@ -1,10 +1,11 @@
 import { useEffect, useState } from "preact/hooks";
-import { Download, FileText } from "lucide-preact";
+import { Download } from "lucide-preact";
 import { Mark } from "../components/Mark";
 import { Menu, type MenuItem } from "../components/Menu";
 import { Splitter, usePaneWidth } from "../components/Splitter";
 import { DropVeil } from "../components/DropVeil";
 import { Tape } from "../components/Tape";
+import { SourcePane } from "../components/SourcePane";
 import { TenderFiles } from "../components/TenderFiles";
 import { TopBar } from "../components/TopBar";
 import { fileUrl, tenders, type DocumentDetail, type ReviewedRecap, type TenderFile } from "../lib/api";
@@ -12,6 +13,7 @@ import { useFileDrop } from "../lib/drop";
 import { count, date, lang, say, t, time } from "../lib/i18n";
 import { STEPS, href, type Step } from "../lib/router";
 import { info } from "../lib/session";
+import { showSource, source } from "../lib/source";
 import { CheckStep } from "./CheckStep";
 import { RecapStep } from "./RecapStep";
 import "./Workspace.css";
@@ -54,6 +56,9 @@ export function Workspace({ id, step }: { id: string; step: Step }) {
   useEffect(() => {
     void loadRecap();
   }, [language]);
+
+  // each step picks its own source
+  useEffect(() => showSource(null), [step]);
 
   const addDpgf = async (file: File) => {
     setFilesError(null);
@@ -203,12 +208,8 @@ export function Workspace({ id, step }: { id: string; step: Step }) {
 
         <Splitter width={pane} onWidth={setPane} />
 
-        <aside class="ws-source" aria-label={t("Source")}>
-          <div class="source-head small">
-            <FileText aria-hidden="true" />
-            <span>{t("Source")}</span>
-          </div>
-          <p class="muted small source-empty">{t("Pick a value to see the passage it comes from, on its page.")}</p>
+        <aside class={`ws-source ${source.value?.picked ? "is-open" : ""}`} aria-label={t("Source")}>
+          <SourcePane id={id} paginated={!!doc?.paginated} />
         </aside>
       </div>
       {dragging && <DropVeil label={t("Drop the DPGF to add it to this tender")} />}
