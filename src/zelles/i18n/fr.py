@@ -277,6 +277,9 @@ _ERRORS = {
     "file larger than {mb} MB": "fichier de plus de {mb} Mo",
     "unsupported file type: {name}": "type de fichier non pris en charge : {name}",
     "text file is not UTF-8": "le fichier texte n'est pas en UTF-8",
+    "no hand-over sheet is set (ZELLES_RECAP_TEMPLATE)": (
+        "aucune fiche de transmission n'est définie (ZELLES_RECAP_TEMPLATE)"
+    ),
     "an edited or added line needs its text": "une ligne corrigée ou ajoutée doit avoir un texte",
     "{name}: a DPGF is read from .xlsx or .xlsm (save an .xls as .xlsx)": (
         "{name} : un DPGF se lit en .xlsx ou .xlsm (enregistrez un .xls en .xlsx)"
@@ -496,6 +499,50 @@ _APP = {
 }
 
 
+# The firm's hand-over sheet: its page, workbook sheets, observations and reasons to check.
+_HANDOVER = {
+    "Hand-over sheet": "Fiche de transmission",
+    "The firm's hand-over sheet, its proposed column drafted: to read, correct and print": (
+        "La fiche de transmission de l'entreprise, sa colonne proposée pré-remplie : à lire,"
+        " corriger et imprimer"
+    ),
+    "Hand-over": "Transmission",
+    "Hand-over sources": "Sources transmission",
+    "Mark": "Repère",
+    "Observations (draft)": "Observations (brouillon)",
+    "Nothing found to note.": "Rien de relevé.",
+    "Sources of the proposed column": "Sources de la colonne proposée",
+    "Draft from {filename}: the {role} column is proposed by the tool, to correct. Marks with ?"
+    " are to check; each number leads to its sources.": (
+        "Brouillon d'après {filename} : la colonne {role} est proposée par l'outil, à corriger."
+        " Les repères marqués ? sont à vérifier ; chaque numéro renvoie à ses sources."
+    ),
+    "Priced apart: {item}: {why}": "Chiffré à part : {item} : {why}",
+    "Other trade (out of the lot?): {heading}": "Autre lot (hors lot ?) : {heading}",
+    "Existing joinery removed, kept or fitted: {heading}": (
+        "Menuiseries existantes déposées, conservées ou reprises : {heading}"
+    ),
+    "To ask: {question}": "À demander : {question}",
+    "CCTP and DPGF sizes differ: {item}": "Dimensions différentes entre CCTP et DPGF : {item}",
+    "{n} DPGF lines price no item of the CCTP": (
+        "{n} lignes du DPGF ne chiffrent aucun ouvrage du CCTP"
+    ),
+    "several lines of this list are ticked: keep one": (
+        "plusieurs lignes de cette liste sont cochées : n'en garder qu'une"
+    ),
+    "the tender gives several values: say which holds": (
+        "le marché donne plusieurs valeurs : dire laquelle retenir"
+    ),
+    "the tender mentions it: read the passages and answer": (
+        "le marché en parle : lire les passages et répondre"
+    ),
+    "summed from the DPGF lines linked to the items: check": (
+        "somme des lignes du DPGF liées aux ouvrages : à vérifier"
+    ),
+    "offered to check": "proposé à vérifier",
+}
+
+
 def _typeset(text: str) -> str:
     """French spacing: a non-breaking space before a colon, semicolon, question or
     exclamation mark, so that it never starts a line."""
@@ -504,7 +551,18 @@ def _typeset(text: str) -> str:
     return text
 
 
-_TABLES = (_FIELDS, _SECTIONS, _KINDS, _WORKBOOK, _NOTES, _QUESTIONS, _PROGRESS, _ERRORS, _APP)
+_TABLES = (
+    _FIELDS,
+    _SECTIONS,
+    _KINDS,
+    _WORKBOOK,
+    _NOTES,
+    _QUESTIONS,
+    _PROGRESS,
+    _ERRORS,
+    _APP,
+    _HANDOVER,
+)
 FRENCH: dict[str, str] = {
     english: _typeset(french) for table in _TABLES for english, french in table.items()
 }
