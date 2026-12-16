@@ -2,7 +2,7 @@
 
 The interface estimators use lives in `web/`: TypeScript, [Preact](https://preactjs.com) with signals, built by [Vite](https://vite.dev). The build is committed in `src/zeal/web/static/app/`, so installing and running Zeal never needs Node. CI rebuilds it and fails if the committed files differ from the source.
 
-The interface is served at `/`. The previous page stays at `/classic/` for one release, for what has not moved yet (deleting a tender, the Labs tabs), and is reached from the account menu; old `/next/` links lead to `/`.
+The interface is served at `/`. The previous page stays at `/classic/` for one release, for the Labs tabs, and is reached from the account menu when Labs is on; old `/next/` links lead to `/`. Administrators manage people (`#/people`, from the account menu) and delete tenders from the list.
 
 ## Working on it
 

@@ -692,11 +692,45 @@ _UI = {
     "{n} lines in the recap": "{n} lignes dans le récap",
     "{n} tender": "{n} appel d'offres",
     "{n} tenders": "{n} appels d'offres",
+    "Actions": "Actions",
+    "Add": "Ajouter",
+    "Administrator": "Administrateur",
+    "Administrator (also deletes tenders and manages people)": (
+        "Administrateur (supprime aussi des appels d'offres et gère les personnes)"
+    ),
+    "Can sign in": "Peut se connecter",
+    "Copy": "Copier",
+    "Delete": "Supprimer",
+    "Delete this tender, its files and its review, for good?": (
+        "Supprimer définitivement cet appel d'offres, ses fichiers et sa relecture ?"
+    ),
+    "Delete {name}": "Supprimer {name}",
+    "Each person signs in with a key of their own; what they add and change carries their name.": (
+        "Chacun se connecte avec sa propre clé ; ce qu'il ajoute et modifie porte son nom."
+    ),
+    "For the Labs tabs, kept for one release": "Pour les onglets Labs, gardée une version",
+    "Give a key again": "Redonner une clé",
+    "Give it to them now: it is shown this once and cannot be found again.": (
+        "Transmettez-la maintenant : elle n'est affichée qu'une fois et ne pourra pas être "
+        "retrouvée."
+    ),
+    "Key stopped on {date}": "Clé arrêtée le {date}",
+    "Member": "Membre",
+    "New key": "Nouvelle clé",
+    "Only an administrator manages who may sign in.": (
+        "Seul un administrateur gère qui peut se connecter."
+    ),
+    "People": "Personnes",
+    "Role": "Rôle",
+    "Stop the key": "Arrêter la clé",
+    "Stop {name}'s key now?": "Arrêter la clé de {name} maintenant ?",
+    "Who may sign in, and their keys": "Qui peut se connecter, et leurs clés",
+    "you": "vous",
+    "{name}'s key": "Clé de {name}",
+    "only an administrator manages people": "seul un administrateur gère les personnes",
+    "you cannot revoke your own key": "vous ne pouvez pas arrêter votre propre clé",
     "Copied": "Copié",
     "Previous interface": "Interface précédente",
-    "Kept for one release, for what is not moved yet": (
-        "Gardée une version, pour ce qui n'a pas encore été repris"
-    ),
     "Copy the questions": "Copier les questions",
     "No hand-over sheet is set for this office. Its administrator adds the firm's sheet in the settings (ZEAL_RECAP_TEMPLATE); until then, the recap is the sheet to hand over.": (
         "Aucune fiche de transmission n'est définie pour ce bureau. Son administrateur ajoute "

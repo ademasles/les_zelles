@@ -7,7 +7,8 @@ export const STEPS: Step[] = ["check", "recap", "handover", "values", "questions
 export type Route =
   | { name: "tenders" }
   | { name: "tender"; id: string; step: Step }
-  | { name: "kit" };
+  | { name: "kit" }
+  | { name: "people" };
 
 export function parse(hash: string): Route {
   const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean);
@@ -16,6 +17,7 @@ export function parse(hash: string): Route {
     return { name: "tender", id: decodeURIComponent(parts[1]), step };
   }
   if (parts[0] === "kit") return { name: "kit" };
+  if (parts[0] === "people") return { name: "people" };
   return { name: "tenders" };
 }
 
@@ -25,6 +27,8 @@ export function href(route: Route): string {
       return `#/t/${encodeURIComponent(route.id)}/${route.step}`;
     case "kit":
       return "#/kit";
+    case "people":
+      return "#/people";
     default:
       return "#/";
   }

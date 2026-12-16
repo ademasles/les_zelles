@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { FilePlus2, X } from "lucide-preact";
+import { FilePlus2, Trash2, X } from "lucide-preact";
 import { Button } from "../components/Button";
 import { TopBar } from "../components/TopBar";
-import { api, type DocumentRow } from "../lib/api";
+import { api, tenders, type DocumentRow } from "../lib/api";
 import { count, date, say, t, time } from "../lib/i18n";
 import { href } from "../lib/router";
-import { info } from "../lib/session";
+import { auth, info } from "../lib/session";
 import { addTender, dismiss, uploads } from "../lib/upload";
 import { DropVeil } from "../components/DropVeil";
 import { useFileDrop } from "../lib/drop";
@@ -25,6 +25,19 @@ export function Tenders() {
   const [rows, setRows] = useState<DocumentRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const admin = auth.value.state === "in" && auth.value.me.role === "admin";
+
+  const remove = async (id: string) => {
+    setError(null);
+    try {
+      await tenders.remove(id);
+      setConfirm(null);
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
 
   const load = () =>
     api.documents().then(
@@ -105,6 +118,7 @@ export function Tenders() {
                 <th scope="col">{t("Added on")}</th>
                 <th scope="col" class="num">{t("Values")}</th>
                 <th scope="col">{t("State")}</th>
+                {admin && <th scope="col"><span class="visually-hidden">{t("Actions")}</span></th>}
               </tr>
             </thead>
             <tbody>
@@ -127,6 +141,21 @@ export function Tenders() {
                   <td>
                     <span class={`status status-${doc.status}`}>{t(STATUS[doc.status] ?? doc.status)}</span>
                   </td>
+                  {admin && (
+                    <td class="tender-acts">
+                      {confirm === doc.id ? (
+                        <span class="tender-confirm">
+                          <span class="small">{t("Delete this tender, its files and its review, for good?")}</span>
+                          <Button variant="danger" onClick={() => void remove(doc.id)}>{t("Delete")}</Button>
+                          <Button variant="ghost" onClick={() => setConfirm(null)}>{t("Cancel")}</Button>
+                        </span>
+                      ) : (
+                        <button type="button" class="icon-btn" aria-label={t("Delete {name}", { name: doc.title || doc.filename })} title={t("Delete")} onClick={() => setConfirm(doc.id)}>
+                          <Trash2 />
+                        </button>
+                      )}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

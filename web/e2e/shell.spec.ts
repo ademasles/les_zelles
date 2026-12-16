@@ -93,10 +93,20 @@ test("an estimator reaches a tender in three actions after the address", async (
 });
 
 test("the tender keeps its DPGF, lists it, and lets it go", async ({ page, isMobile }) => {
-  test.skip(isMobile, "the documents panel is on wide screens until the phone step (UI.6)");
   await signIn(page);
   await page.getByRole("link", { name: /Résidence Les Tilleuls/ }).click();
   const files = page.getByRole("region", { name: "Documents" });
+  if (isMobile) {
+    // on a phone the documents fold under the steps; the DPGF itself is tried on desktop
+    const toggle = page.getByRole("button", { name: /^Documents/ });
+    await expect(files).toBeHidden();
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(files.getByText("CCTP", { exact: true })).toBeVisible();
+    await noViolations(page);
+    await noSideScroll(page);
+    return;
+  }
   await expect(files.getByText("CCTP", { exact: true })).toBeVisible();
 
   const chooser = page.waitForEvent("filechooser");
@@ -112,7 +122,7 @@ test("the tender keeps its DPGF, lists it, and lets it go", async ({ page, isMob
 });
 
 test("lines to check are taken, corrected, left out and undone from the keyboard", async ({ page, isMobile }) => {
-  test.skip(isMobile, "one project changes the shared tender's review; the phone pass is UI.6");
+  test.skip(isMobile, "one project changes the shared tender's review");
   await signIn(page);
   await page.getByRole("link", { name: /Résidence Les Tilleuls/ }).click();
   await expect(page.getByRole("heading", { name: "To check", level: 2 })).toBeVisible();
@@ -149,7 +159,7 @@ test("lines to check are taken, corrected, left out and undone from the keyboard
 });
 
 test("the recap's lines are corrected, removed and brought back", async ({ page, isMobile }) => {
-  test.skip(isMobile, "one project changes the shared tender's review; the phone pass is UI.6");
+  test.skip(isMobile, "one project changes the shared tender's review");
   await signIn(page);
   await page.getByRole("link", { name: /Résidence Les Tilleuls/ }).click();
   await page.getByRole("link", { name: /Recap/ }).first().click();
@@ -254,4 +264,38 @@ test("the previous page is one click away, and old links land on the new one", a
   await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/(#.*)?$/);
   const res = await page.request.get("/classic/");
   expect(res.status()).toBe(200);
+});
+
+test("an administrator adds a person, sees their key once, and stops it", async ({ page, isMobile }) => {
+  test.skip(isMobile, "one project changes the server's people");
+  await signIn(page);
+  await page.getByRole("button", { name: /owner/ }).click();
+  await page.getByRole("menuitem", { name: /People/ }).click();
+  await expect(page.getByRole("heading", { name: "People", level: 1 })).toBeVisible();
+  await page.getByLabel("Name").fill("Élodie");
+  await page.getByRole("button", { name: "Add" }).click();
+  const key = page.locator(".key-once code");
+  await expect(key).toHaveText(/\S{30,}/);
+  await noViolations(page);
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(key).toHaveCount(0);
+  const row = page.getByRole("row", { name: /Élodie/ });
+  await row.getByRole("button", { name: "Stop the key" }).click();
+  await row.getByRole("button", { name: "Stop the key" }).click();
+  await expect(row).toContainText(/Key stopped/);
+});
+
+test("an administrator deletes a tender after saying so twice", async ({ page, isMobile }) => {
+  test.skip(isMobile, "one project changes the server's tenders");
+  await signIn(page);
+  const before = await page.locator("table.tenders tbody tr").count();
+  // a second tender, so the shared sample stays for the other tests
+  await page.locator('input[type="file"]').setInputFiles({ name: "spare.md", mimeType: "text/markdown", buffer: Buffer.from("# Lot 05\n\nFenêtres en PVC blanc.\n") });
+  await expect(page.locator("table.tenders tbody tr")).toHaveCount(before + 1, { timeout: 20_000 });
+  await expect(page.getByRole("row", { name: /spare\.md/ })).toContainText("Analysed", { timeout: 20_000 });
+  const row = page.getByRole("row", { name: /spare\.md/ });
+  await row.getByRole("button", { name: /Delete/ }).click();
+  await noViolations(page);
+  await row.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.locator("table.tenders tbody tr")).toHaveCount(before);
 });

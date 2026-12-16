@@ -72,6 +72,8 @@
 .source-empty { padding: var(--s4); }
 
 /* Narrow screens: one column, steps across the top, the source opens over the step (UI.4). */
+.ws-files-toggle { display: none; }
+.ws-files-toggle svg { width: 16px; height: 16px; }
 @media (max-width: 900px) {
   .ws { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); }
   .ws-head { grid-template-columns: minmax(0, 1fr); gap: var(--s3); padding: var(--s3) var(--s4); }
@@ -80,7 +82,9 @@
   .tape { width: 100%; }
   .ws-actions { justify-content: space-between; }
   .ws-rail { border-right: 0; border-bottom: 1px solid var(--rule); }
-  .ws-rail .tender-files { display: none; }
+  .ws-files { display: none; }
+  .ws-files.is-open { display: block; }
+  .ws-files-toggle { display: inline-flex; margin: 0 var(--s3) var(--s2); }
   .ws-steps ol { display: flex; gap: var(--s1); padding: var(--s2) var(--s3); overflow-x: auto; }
   .ws-steps a { grid-template-columns: auto auto auto; white-space: nowrap; padding: var(--s2) var(--s3); }
   .splitter, .ws-source { display: none; }
