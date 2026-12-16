@@ -25,7 +25,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from zelles import __version__
 from zelles.agent.loop import Agent, AgentResult
 from zelles.agent.tools import ToolContext, ToolError, ToolRegistry
-from zelles.api.security import SecurityHeaders
+from zelles.api.security import SameSiteRequests, SecurityHeaders
 from zelles.config import Settings, get_settings
 from zelles.domain.dpgf import DpgfLine
 from zelles.domain.spec import FIELD_CATALOG
@@ -126,6 +126,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             allow_methods=["*"],
             allow_headers=["*"],
         )
+    # Added last, so it runs first: a refused request reaches no route and no other middleware.
+    app.add_middleware(
+        SameSiteRequests, hosts=settings.allowed_hosts, origins=settings.cors_origins
+    )
 
     expected = settings.api_key.get_secret_value() if settings.api_key else None
     secret = hashlib.sha256(b"zelles-session\0" + expected.encode()).digest() if expected else b""
