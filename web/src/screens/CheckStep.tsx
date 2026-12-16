@@ -5,10 +5,11 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { Check, Pencil, Undo2, X } from "lucide-preact";
 import { Button } from "../components/Button";
 import { Kbd, Mark } from "../components/Mark";
-import { tenders, type ReviewChange, type ReviewedRecap } from "../lib/api";
+import { tenders, type RecapValue, type ReviewChange, type ReviewedRecap } from "../lib/api";
 import { count, fieldLabels, say, t } from "../lib/i18n";
 import { GENERAL, answers, queueOf, undo, type Entry } from "../lib/queue";
 import { href } from "../lib/router";
+import { showSource, type Source } from "../lib/source";
 import "./CheckStep.css";
 
 type Answer = "take" | "correct" | "leave";
@@ -30,6 +31,12 @@ const typing = (target: EventTarget | null) =>
 
 export function columnName(title: string): string {
   return title === GENERAL ? t(GENERAL) : title;
+}
+
+/** Where a recap line was read, for the source pane; null for a line read nowhere. */
+export function sourceOf(v: RecapValue, column: string, row: string): Source | null {
+  if (!v.chunk_id) return null;
+  return { chunk_id: v.chunk_id, page: v.page, quote: v.quote, value: v.value, where: `${columnName(column)}, ${t(row)}` };
 }
 
 /** The value, marked where the passage says it. */
@@ -58,6 +65,10 @@ export function CheckStep({ id, reviewed, onChanged }: { id: string; reviewed: R
 
   const index = Math.min(at, Math.max(queue.length - 1, 0));
   const entry = queue[index];
+
+  useEffect(() => {
+    showSource(entry ? sourceOf(entry.value, entry.column, entry.row) : null);
+  }, [entry?.column, entry?.row, entry?.value.value, entry?.value.chunk_id]);
 
   useEffect(() => {
     if (editing !== null) editor.current?.select();
@@ -105,22 +116,26 @@ export function CheckStep({ id, reviewed, onChanged }: { id: string; reviewed: R
     picks.current[next]?.focus();
   };
 
+  // the keys act on this render's state: the listener is added once and reads the latest
+  const onKey = useRef<(e: KeyboardEvent) => void>(() => {});
+  onKey.current = (e: KeyboardEvent) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return;
+    const key = e.key.toLowerCase();
+    if (key === "k") void answer("take");
+    else if (key === "x") void answer("leave");
+    else if (key === "c" && entry) setEditing(entry.value.value);
+    else if (key === "u") void takeBack();
+    else if (e.key === "ArrowDown") move(1);
+    else if (e.key === "ArrowUp") move(-1);
+    else return;
+    e.preventDefault();
+  };
+
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return;
-      const key = e.key.toLowerCase();
-      if (key === "k") void answer("take");
-      else if (key === "x") void answer("leave");
-      else if (key === "c" && entry) setEditing(entry.value.value);
-      else if (key === "u") void takeBack();
-      else if (e.key === "ArrowDown") move(1);
-      else if (e.key === "ArrowUp") move(-1);
-      else return;
-      e.preventDefault();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  });
+    const listen = (e: KeyboardEvent) => onKey.current(e);
+    document.addEventListener("keydown", listen);
+    return () => document.removeEventListener("keydown", listen);
+  }, []);
 
   const heading = (
     <div class="check-head">

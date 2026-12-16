@@ -34,3 +34,10 @@
 }
 .lang button + button { border-left: 1px solid var(--rule-strong); }
 .lang button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+
+/* Phones: the wordmark leads home, so the trail gives way to it. */
+@media (max-width: 600px) {
+  .topbar { gap: var(--s3); padding: 0 var(--s3); }
+  .wordmark { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--fs-md); }
+  .trail { display: none; }
+}
