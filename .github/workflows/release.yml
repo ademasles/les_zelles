@@ -54,19 +54,22 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv build
       - name: SBOM of what the wheel installs
+        id: sbom
         env:
           TAG: ${{ github.ref_name }}
         run: |
           uv sync --locked --no-dev --extra anthropic --extra mcp --extra ocr
           uvx --from cyclonedx-bom==9.0.2 cyclonedx-py environment .venv --pyproject pyproject.toml \
             --output-format JSON --output-file "dist/zeal-${TAG#v}.cdx.json"
+          echo "path=dist/zeal-${TAG#v}.cdx.json" >> "$GITHUB_OUTPUT"
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/*
       - uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
         with:
           subject-path: dist/*.whl
-          sbom-path: dist/*.cdx.json
+          # one file, named: this action takes no pattern
+          sbom-path: ${{ steps.sbom.outputs.path }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
