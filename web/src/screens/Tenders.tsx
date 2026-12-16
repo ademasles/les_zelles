@@ -7,6 +7,8 @@ import { count, date, say, t, time } from "../lib/i18n";
 import { href } from "../lib/router";
 import { info } from "../lib/session";
 import { addTender, dismiss, uploads } from "../lib/upload";
+import { DropVeil } from "../components/DropVeil";
+import { useFileDrop } from "../lib/drop";
 import "./Tenders.css";
 
 const ACCEPT = ".pdf,.docx,.txt,.md";
@@ -22,7 +24,6 @@ const STATUS: Record<string, string> = {
 export function Tenders() {
   const [rows, setRows] = useState<DocumentRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [dragging, setDragging] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
 
   const load = () =>
@@ -36,36 +37,8 @@ export function Tenders() {
     for (const file of Array.from(files ?? [])) void addTender(file, load);
   };
 
-  useEffect(() => {
-    let depth = 0;
-    const enter = (e: DragEvent) => {
-      if (!e.dataTransfer?.types.includes("Files")) return;
-      depth += 1;
-      setDragging(true);
-    };
-    const leave = () => {
-      depth = Math.max(0, depth - 1);
-      if (!depth) setDragging(false);
-    };
-    const over = (e: DragEvent) => e.preventDefault();
-    const drop = (e: DragEvent) => {
-      e.preventDefault();
-      depth = 0;
-      setDragging(false);
-      take(e.dataTransfer?.files ?? null);
-    };
-    addEventListener("dragenter", enter);
-    addEventListener("dragleave", leave);
-    addEventListener("dragover", over);
-    addEventListener("drop", drop);
-    return () => {
-      removeEventListener("dragenter", enter);
-      removeEventListener("dragleave", leave);
-      removeEventListener("dragover", over);
-      removeEventListener("drop", drop);
-    };
-  }, []);
 
+  const dragging = useFileDrop((files) => take(files));
   const sentTo = info.value?.sends_text_to ?? [];
 
   return (
@@ -160,11 +133,7 @@ export function Tenders() {
           </table>
         )}
       </main>
-      {dragging && (
-        <div class="drop-veil" aria-hidden="true">
-          <p>{t("Drop to analyse")}</p>
-        </div>
-      )}
+      {dragging && <DropVeil label={t("Drop to analyse")} />}
     </>
   );
 }

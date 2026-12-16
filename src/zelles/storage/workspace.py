@@ -9,6 +9,8 @@ Layout, per document (content-addressed id, so no user input reaches a path)::
     data/documents/<id>/vectors.npy        # only with an embedding model
     data/documents/<id>/sheet.json
     data/documents/<id>/graph.json
+    data/documents/<id>/dpgf.xlsx          # the tender's DPGF, when one was added
+    data/documents/<id>/dpgf.json          # its name, size, who added it and when
 
 Deleting a document removes that folder and every row about it: its jobs, its
 feedback and the review of its recap. Nothing of it is kept.
@@ -231,6 +233,42 @@ class Workspace:
             row = session.get(DocumentRow, document_id)
             if row is not None:
                 row.status = "failed"
+
+    # ------------------------------------------------------------------ attached files
+    def attach_dpgf(
+        self, document_id: str, filename: str, data: bytes, *, by: str | None = None
+    ) -> dict[str, Any]:
+        """Keep the tender's DPGF beside its CCTP, replacing any earlier one."""
+        folder = self.path(document_id)
+        if not folder.exists():
+            raise DocumentNotFoundError(document_id)
+        part = folder / "dpgf.xlsx.part"
+        part.write_bytes(data)
+        part.replace(folder / "dpgf.xlsx")
+        about = {
+            "filename": filename,
+            "size": len(data),
+            "added_by": by,
+            "added_at": datetime.now(UTC).isoformat(),
+        }
+        (folder / "dpgf.json").write_text(json.dumps(about, ensure_ascii=False))
+        return about
+
+    def dpgf(self, document_id: str) -> tuple[dict[str, Any], bytes] | None:
+        """The tender's DPGF, if one was added: what is known of it and its bytes."""
+        folder = self.path(document_id)
+        book, about = folder / "dpgf.xlsx", folder / "dpgf.json"
+        if not (book.exists() and about.exists()):
+            return None
+        return json.loads(about.read_text()), book.read_bytes()
+
+    def detach_dpgf(self, document_id: str) -> bool:
+        """Remove the tender's DPGF. False if it had none."""
+        folder = self.path(document_id)
+        found = (folder / "dpgf.xlsx").exists()
+        for name in ("dpgf.xlsx", "dpgf.json"):
+            (folder / name).unlink(missing_ok=True)
+        return found
 
     # ------------------------------------------------------------------ read
     def list_documents(self) -> list[dict[str, Any]]:

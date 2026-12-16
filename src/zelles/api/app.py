@@ -10,6 +10,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Any, Literal
+from urllib.parse import quote as url_quote
 
 from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile, status
 from fastapi.exception_handlers import http_exception_handler
@@ -403,11 +404,37 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     check = rules_to_check(settings.recap_check_below)
 
+    async def stored_dpgf(state: State, document_id: str) -> list[DpgfLine] | None:
+        """The priced lines of the DPGF kept with the tender, or None when it has none."""
+        kept = await asyncio.to_thread(state.workspace.dpgf, document_id)
+        if kept is None:
+            return None
+        about, data = kept
+        return await asyncio.to_thread(read_dpgf, data, about["filename"])
+
+    async def read_upload_dpgf(upload: UploadFile) -> tuple[bytes, list[DpgfLine]]:
+        limit = settings.max_upload_mb * 1024 * 1024
+        data = await upload.read(limit + 1)
+        if len(data) > limit:
+            raise HTTPException(413, f"file larger than {settings.max_upload_mb} MB")
+        try:
+            lines = await asyncio.to_thread(read_dpgf, data, Path(upload.filename or "dpgf").name)
+        except DpgfTooLargeError as exc:
+            raise HTTPException(413, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(415, str(exc)) from exc
+        except Exception as exc:  # a corrupt or password-protected workbook
+            raise HTTPException(422, f"could not read the DPGF: {exc}") from exc
+        return data, lines
+
     async def reviewed_recap(
         state: State, document_id: str, dpgf: list[DpgfLine] | None = None
     ) -> ReviewedRecap:
         doc = await load(state, document_id)
         changes = state.workspace.review(document_id)
+
+        if dpgf is None:
+            dpgf = await stored_dpgf(state, document_id)
 
         def build() -> ReviewedRecap:
             return review_recap(draft_for(doc.sheet, doc.chunks, templates, dpgf, check), changes)
@@ -502,20 +529,96 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         dpgf: Annotated[UploadFile, File()],
         lang: LangQuery = None,
     ) -> Response:
-        """The recap with the tender's DPGF (.xlsx): each item also lists its priced lines."""
-        limit = settings.max_upload_mb * 1024 * 1024
-        data = await dpgf.read(limit + 1)
-        if len(data) > limit:
-            raise HTTPException(413, f"file larger than {settings.max_upload_mb} MB")
-        try:
-            lines = await asyncio.to_thread(read_dpgf, data, Path(dpgf.filename or "dpgf").name)
-        except DpgfTooLargeError as exc:
-            raise HTTPException(413, str(exc)) from exc
-        except ValueError as exc:
-            raise HTTPException(415, str(exc)) from exc
-        except Exception as exc:  # a corrupt or password-protected workbook
-            raise HTTPException(422, f"could not read the DPGF: {exc}") from exc
+        """The recap with a DPGF (.xlsx) sent with the request, without keeping it."""
+        _, lines = await read_upload_dpgf(dpgf)
         return await recap_response(state, document_id, lang, lines)
+
+    # ------------------------------------------------------------------ the tender's files
+    @app.get("/api/v1/documents/{document_id}/files", tags=["documents"], dependencies=[api])
+    async def tender_files(state: StateDep, document_id: str) -> list[dict[str, Any]]:
+        """The tender's files, each with its kind and what was read from it."""
+        doc = await load(state, document_id)
+        try:
+            folder = state.workspace.path(document_id)
+        except DocumentNotFoundError as exc:
+            raise HTTPException(404, "document not found") from exc
+        originals = sorted(folder.glob("original.*"))
+        files: list[dict[str, Any]] = [
+            {
+                "kind": "cctp",
+                "filename": doc.sheet.filename,
+                "size": originals[0].stat().st_size if originals else None,
+                "pages": doc.document.page_count,
+                "read": len(doc.sheet.requirements),
+                "url": f"/api/v1/documents/{document_id}/original",
+            }
+        ]
+        kept = await asyncio.to_thread(state.workspace.dpgf, document_id)
+        if kept is not None:
+            about, data = kept
+            try:
+                lines: int | None = len(await asyncio.to_thread(read_dpgf, data, about["filename"]))
+            except Exception:  # read when added; a later reader may refuse it
+                lines = None
+            files.append(
+                {
+                    "kind": "dpgf",
+                    "filename": about["filename"],
+                    "size": about["size"],
+                    "read": lines,
+                    "added_by": about.get("added_by"),
+                    "added_at": about.get("added_at"),
+                    "url": f"/api/v1/documents/{document_id}/dpgf",
+                }
+            )
+        return files
+
+    @app.put("/api/v1/documents/{document_id}/dpgf", tags=["documents"])
+    async def add_dpgf(
+        state: StateDep, who: Who, document_id: str, file: Annotated[UploadFile, File()]
+    ) -> dict[str, Any]:
+        """Keep the tender's DPGF (.xlsx): the recap, its workbook and the hand-over sheet use
+        it from then on. A second one replaces the first."""
+        if not state.workspace.exists(document_id):
+            raise HTTPException(404, "document not found")
+        data, lines = await read_upload_dpgf(file)
+        name = Path(file.filename or "dpgf.xlsx").name
+        about = await asyncio.to_thread(
+            state.workspace.attach_dpgf, document_id, name, data, by=who.name
+        )
+        return {**about, "read": len(lines)}
+
+    @app.get("/api/v1/documents/{document_id}/dpgf", tags=["documents"], dependencies=[api])
+    async def get_dpgf(state: StateDep, document_id: str) -> Response:
+        try:
+            kept = await asyncio.to_thread(state.workspace.dpgf, document_id)
+        except DocumentNotFoundError as exc:
+            raise HTTPException(404, "not found") from exc
+        if kept is None:
+            raise HTTPException(404, "this tender has no DPGF")
+        about, data = kept
+        return Response(
+            data,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={
+                "Content-Disposition": f"attachment; filename*=UTF-8''{url_quote(about['filename'])}"
+            },
+        )
+
+    @app.delete(
+        "/api/v1/documents/{document_id}/dpgf",
+        tags=["documents"],
+        status_code=204,
+        dependencies=[api],
+    )
+    async def remove_dpgf(state: StateDep, document_id: str) -> Response:
+        try:
+            found = await asyncio.to_thread(state.workspace.detach_dpgf, document_id)
+        except DocumentNotFoundError as exc:
+            raise HTTPException(404, "not found") from exc
+        if not found:
+            raise HTTPException(404, "this tender has no DPGF")
+        return Response(status_code=204)
 
     # ------------------------------------------------------------------ analysis
     class AskBody(BaseModel):

@@ -557,6 +557,28 @@ def _typeset(text: str) -> str:
 
 # The new web interface (web/src), read by tests/test_i18n.py.
 _UI = {
+    "Add the DPGF": "Ajouter le DPGF",
+    "An .xlsx file, or drop it on the page. Its priced lines go into the recap.": (
+        "Un fichier .xlsx, ou déposez-le sur la page. Ses lignes chiffrées vont dans le récap."
+    ),
+    "Drop the DPGF to add it to this tender": "Déposez le DPGF pour l'ajouter à cet appel d'offres",
+    "Keep": "Garder",
+    "Not read": "Non lu",
+    "One column per joinery item, with the DPGF's priced lines": (
+        "Une colonne par ouvrage de menuiserie, avec les lignes chiffrées du DPGF"
+    ),
+    "Only the DPGF, as an .xlsx file, can be added to a tender for now.": (
+        "Pour l'instant, seul le DPGF, en fichier .xlsx, peut être ajouté à un appel d'offres."
+    ),
+    "Reading the DPGF…": "Lecture du DPGF…",
+    "Remove the DPGF": "Retirer le DPGF",
+    "The other documents of the tender folder come with folder reading.": (
+        "Les autres pièces du dossier viendront avec la lecture du dossier complet."
+    ),
+    "{n} priced line read": "{n} ligne chiffrée lue",
+    "{n} priced lines read": "{n} lignes chiffrées lues",
+    "{n} value read": "{n} valeur lue",
+    "{n} values read": "{n} valeurs lues",
     "About this analysis": "À propos de cette analyse",
     "New tender": "Nouvel appel d'offres",
     "Start one from the CCTP of a joinery lot: each value read comes with the passage it comes from.": (
