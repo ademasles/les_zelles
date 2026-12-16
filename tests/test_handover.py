@@ -114,6 +114,17 @@ def test_without_a_joinery_figure_the_facade_s_picks_the_line() -> None:
     assert ticked == ["33 dB  31 dB  6/16/4"]  # facade 32 dB: the 33 dB line
 
 
+def test_a_shutter_box_s_rating_is_no_rung() -> None:
+    text = CCTP.replace(
+        "Affaiblissement acoustique des menuiseries Ra,tr ≥ 30 dB.\n\n",
+        "Affaiblissement acoustique des menuiseries Ra,tr ≥ 30 dB.\n\n"
+        "Les coffres de volets auront un Dn,e,w + Ctr ≥ 44 dB.\n\n",
+    )
+    sheet = _filled(text)
+    ticked = [r.label for r in sheet.sections[5].rows if r.text == "X"]
+    assert ticked == ["33 dB  31 dB  6/16/4"]
+
+
 def test_a_figure_above_the_ladder_goes_to_its_other_line() -> None:
     text = CCTP.replace("Ra,tr ≥ 30 dB", "Ra,tr ≥ 40 dB").replace("≥ 32 dB", "≥ 42 dB")
     sheet = _filled(text)

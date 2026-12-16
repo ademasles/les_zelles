@@ -201,6 +201,9 @@ _FACADE = re.compile(r"\bdnt\b|\bd\s*n\s*t\b|isolement|fa[cç]ade|\bd2m", re.IGN
 _JOINERY = re.compile(
     r"\br\s*a\s*,?\s*tr\b|\brw\b|affaiblissement|menuiseries?|ch[aâ]ssis", re.IGNORECASE
 )
+_ELEMENT = re.compile(
+    r"\bd\s*n\s*,?\s*e\b|coffres?\b|entr[ée]es?\s+d.air|grilles?\b|bouches?\b", re.IGNORECASE
+)
 _COUNTED_UNITS = re.compile(
     r"^(u|un|unit[eé]?s?|nb|nbre|nombre|ens|ensembles?|pces?|pi[eè]ces?|p)\.?$", re.IGNORECASE
 )
@@ -262,6 +265,13 @@ def _decibels(value: Evidence) -> float | None:
     return float(m.group(1).replace(",", ".")) if m else None
 
 
+def _element(value: Evidence) -> bool:
+    """Whether a figure is a small element's own rating (Dn,e,w of a box or an inlet)."""
+    at = value.quote.find(value.value)
+    before = value.quote[max(0, at - 60) : at] if at >= 0 else ""
+    return bool(_ELEMENT.search(value.value) or _ELEMENT.search(before))
+
+
 def _indicator(value: Evidence) -> str:
     """Whether a figure is the facade's or the joinery's own: by its own words, else by the
     words just before it in its sentence; the joinery's when nothing says."""
@@ -304,8 +314,8 @@ def _fill_section(recap: Recap, section: FormSection, chunks: Sequence[Chunk]) -
         need: dict[str, float] = {}
         for ev in values:
             db = _decibels(ev)
-            if db is None:
-                continue
+            if db is None or (not only_value and _element(ev)):
+                continue  # a shutter box's or an air inlet's own rating is no rung
             indicator = "value" if only_value else _indicator(ev)
             if db > need.get(indicator, 0):
                 need[indicator] = db
