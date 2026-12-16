@@ -1,0 +1,197 @@
+"""The consultation rules and contract terms reader. Every passage here is made up, in the
+way such documents are usually worded."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from tests.test_dce import _wait, _zip
+from tests.test_tender_files import CCTP, _client
+from zeal.terms import Term, gather, read_folder, read_terms
+
+RC = """ARTICLE 4 - VISITE DU SITE
+Une visite des lieux est obligatoire. Elle aura lieu le 8 janvier 2027 à 10h00.
+ARTICLE 5 - VARIANTES
+Les variantes ne sont pas autorisées. Le marché comporte une prestation supplémentaire
+éventuelle (PSE n°1 : volets roulants motorisés).
+ARTICLE 6 - QUALIFICATIONS
+Les candidats justifieront d'une qualification Qualibat 3511 ou 3521, ou équivalent.
+ARTICLE 7 - CRITERES D'ATTRIBUTION
+Le jugement des offres se fera selon les critères pondérés suivants :
+- Prix des prestations : 60 %
+- Valeur technique : 40 % décomposée en méthodologie (20 points) et planning (20 points)
+ARTICLE 8 - DELAI DE VALIDITE DES OFFRES
+Le délai de validité des offres est fixé à 120 jours à compter de la date limite.
+ARTICLE 9 - REMISE DES OFFRES
+Date et heure limites de réception des offres : 15/01/2027 à 12 h 00.
+"""
+
+CCAP = """3.1 Délai d'exécution
+Le délai global d'exécution des travaux est de 8 mois, période de préparation de 1 mois
+non comprise.
+4.2 Forme des prix
+Les prix sont révisables mensuellement.
+4.5 Retenue de garantie
+Une retenue de garantie de 5 % est appliquée sur chaque acompte.
+6.1 Pénalités de retard
+En cas de retard, le titulaire encourt une pénalité. Les pénalités de retard sont fixées à
+250 € HT par jour calendaire de retard.
+"""
+
+
+def _one(terms: list[Term], name: str) -> Term:
+    found = [t for t in terms if t.field == name]
+    assert found, name
+    return found[0]
+
+
+def test_the_consultation_rules_give_each_term_with_its_passage_and_page() -> None:
+    terms = read_terms([(3, RC)], "RC.pdf", "rc")
+    assert _one(terms, "deadline").text == "2027-01-15 12:00"
+    assert _one(terms, "visit").code == "mandatory"
+    assert _one(terms, "variants").code == "not allowed"
+    assert _one(terms, "options").code == "yes"
+    assert _one(terms, "qualifications").text == "Qualibat 3511, 3521"
+    criteria = _one(terms, "criteria")
+    assert criteria.text == "Prix des prestations 60 %; Valeur technique 40 %"
+    validity = _one(terms, "validity")
+    assert (validity.amount, validity.unit) == (120, "days")
+    for term in terms:
+        assert term.page == 3 and term.document == "RC.pdf"
+        assert term.quote and term.quote.replace("…", "") in " ".join(RC.split())
+
+
+def test_the_contract_gives_its_period_price_form_retention_and_penalty() -> None:
+    terms = read_terms([(5, CCAP)], "CCAP.pdf", "ccap")
+    duration = _one(terms, "duration")
+    assert (duration.amount, duration.unit) == (8, "months")
+    preparation = _one(terms, "preparation")
+    assert (preparation.amount, preparation.unit) == (1, "months")
+    assert _one(terms, "price").code == "revisable"
+    assert _one(terms, "retention").amount == 5
+    penalty = _one(terms, "penalty")
+    assert (penalty.amount, penalty.unit) == (250, "€ per day")
+
+
+def test_other_wordings() -> None:
+    text = (
+        "La visite du site est facultative mais conseillée. Aucune variante n'est admise. "
+        "Les pénalités pour retard sont calculées par application de la formule P = V x R / "
+        "1/3000e du montant. Les prix sont fermes et actualisables. Il n'est pas prévu de "
+        "prestations supplémentaires éventuelles : sans objet. Date limite de remise des plis : "
+        "le 3 février 2027 avant 16:30."
+    )
+    terms = read_terms([(1, text)], "a.pdf", "rc")
+    assert _one(terms, "visit").code == "optional"
+    assert _one(terms, "variants").code == "not allowed"
+    assert _one(terms, "penalty").text == "1/3000"
+    assert _one(terms, "price").code == "firm, updatable"
+    assert _one(terms, "options").code == "none"
+    assert _one(terms, "deadline").text == "2027-02-03 16:30"
+
+
+def test_nothing_is_read_from_a_passage_that_does_not_give_it() -> None:
+    text = "Le candidat devra prendre connaissance des lieux. Les offres seront jugées."
+    assert read_terms([(1, text)], "a.pdf", "rc") == []
+
+
+def test_the_folder_s_rc_comes_first_for_its_terms_and_disagreements_show() -> None:
+    other = "Le délai d'exécution est de 6 mois. Une visite des lieux est obligatoire."
+    pages = {"RC.pdf": [(1, RC + " " + other)], "CCAP.pdf": [(2, CCAP)], "scan.pdf": [(1, " ")]}
+    terms = read_folder(
+        [
+            ("CCAP.pdf", "ccap", b""),
+            ("RC.pdf", "rc", b""),
+            ("scan.pdf", "rc", b""),
+            ("plan.pdf", "plan", b""),
+        ],
+        lambda data, path: pages[path],
+    )
+    assert terms.read == ["CCAP.pdf", "RC.pdf"] and terms.unread == ["scan.pdf"]
+    duration = terms.fields["duration"]
+    assert [(t.document, t.amount) for t in duration] == [("CCAP.pdf", 8), ("RC.pdf", 6)]
+    assert len(terms.fields["visit"]) == 1  # the same answer twice shows once
+    assert terms.fields["deadline"][0].document == "RC.pdf"
+
+
+def test_gather_keeps_the_field_order() -> None:
+    terms = read_terms([(1, CCAP + RC)], "x.pdf", "rc")
+    assert next(iter(gather(terms))) == "deadline"
+
+
+def test_a_tender_s_terms_are_read_from_its_folder_and_served(tmp_path: Path) -> None:
+    folder = _zip(
+        {
+            "DCE/01 RC.md": RC.encode(),
+            "DCE/02 CCAP.md": CCAP.encode(),
+            "DCE/CCTP Lot 02 Menuiseries exterieures.md": CCTP.encode(),
+            "DCE/plan.pdf": b"%PDF-1.4 plan",
+        }
+    )
+    with _client(tmp_path) as client:
+        sent = client.post("/api/v1/tenders", files=[("files", ("dce.zip", folder))])
+        assert sent.status_code == 202, sent.text
+        doc = sent.json()["document_id"]
+        _wait(client, sent.json()["job_id"])
+        got = client.get(f"/api/v1/documents/{doc}/terms")
+        assert got.status_code == 200, got.text
+        body = got.json()
+        assert sorted(body["read"]) == ["01 RC.md", "02 CCAP.md"]
+        assert body["fields"]["deadline"][0]["text"] == "2027-01-15 12:00"
+        assert body["fields"]["duration"][0]["document"] == "02 CCAP.md"
+        link = body["links"]["01 RC.md"]
+        assert client.get(link).content == RC.encode()
+        # a tender from its CCTP alone has no folder, so nothing to read
+        alone = client.post("/api/v1/documents", files={"file": ("c.md", b"# CCTP\n\nAutre.\n")})
+        other = client.get(f"/api/v1/documents/{alone.json()['document_id']}/terms").json()
+        assert other["folder"] is False and other["fields"] == {}
+        assert client.get("/api/v1/documents/0123456789abcdef/terms").status_code == 404
+
+
+def test_wordings_from_tables_and_headings() -> None:
+    text = "\n".join(
+        [
+            "Article 7 - Critères de jugement des offres",
+            "Pondération",
+            "50 % Prix des prestations",
+            "40 % Valeur technique",
+            "10 % Performances environnementales",
+            "Article 8 - Variantes",
+            "Variantes : sans objet.",
+            "Variation des prix : révision mensuelle selon l'index BT 18a.",
+            "Une pénalité de 100 € par absence à une réunion de chantier sera appliquée.",
+            "Pour chaque jour calendaire de retard dans l'exécution, le titulaire paiera 300 euros.",
+            "Le délai d'exécution des travaux, période de préparation de 2 mois comprise, est de "
+            "10 mois.",
+            "Le délai de remise des documents d'exécution est de 6 semaines.",
+        ]
+    )
+    terms = read_terms([(1, text)], "a.pdf", "rc")
+    assert _one(terms, "criteria").text == (
+        "Prix des prestations 50 %; Valeur technique 40 %; Performances environnementales 10 %"
+    )
+    assert _one(terms, "variants").code == "not allowed"
+    assert _one(terms, "price").code == "revisable"
+    penalty = _one(terms, "penalty")
+    assert (penalty.amount, penalty.unit) == (300, "€ per day")
+    assert [t.amount for t in terms if t.field == "duration"] == []  # neither is the works'
+    assert _one(terms, "preparation").amount == 2
+
+
+def test_the_joinery_lot_s_passage_wins_and_a_later_rules_issue_too() -> None:
+    rc = "\n".join(
+        [
+            "Visite : une visite des lieux est obligatoire pour le lot 02 gros oeuvre.",
+            "Pour le lot 05, la visite du site est facultative.",
+            "Date limite de réception des offres : 10/01/2027 à 12h00.",
+        ]
+    )
+    later = "Date limite de réception des offres : 24/01/2027 à 12h00."
+    terms = read_folder(
+        [("RC.pdf", "rc", b""), ("RC modificatif.pdf", "rc", b"")],
+        lambda data, path: [(1, rc if path == "RC.pdf" else later)],
+        lots={"5"},
+    )
+    visit = terms.fields["visit"]
+    assert [(t.code, t.lot) for t in visit] == [("optional", "joinery"), ("mandatory", "other")]
+    assert terms.fields["deadline"][0].text == "2027-01-24 12:00"

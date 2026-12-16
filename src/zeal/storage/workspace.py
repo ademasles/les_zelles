@@ -13,6 +13,7 @@ Layout, per document (content-addressed id, so no user input reaches a path)::
     data/documents/<id>/dpgf.json          # its name, size, who added it and when
     data/documents/<id>/dce/NNNN.bin       # every file of the tender folder, numbered
     data/documents/<id>/dce.json           # their paths in the folder, kinds and sizes
+    data/documents/<id>/terms.json         # the RC's and contract's terms read from them
 
 Deleting a document removes that folder and every row about it: its jobs, its
 feedback and the review of its recap. Nothing of it is kept.
@@ -288,12 +289,26 @@ class Workspace:
         for n, data in enumerate(datas):
             (kept / f"{n:04d}.bin").write_bytes(data)
         (folder / "dce.json").write_text(json.dumps(files, ensure_ascii=False, indent=2))
+        (folder / "terms.json").unlink(missing_ok=True)
 
     def folder_files(self, document_id: str) -> list[dict[str, Any]]:
         """The tender folder's files as they were sorted; empty for a tender started from
         its CCTP alone."""
         about = self.path(document_id) / "dce.json"
         return json.loads(about.read_text()) if about.exists() else []
+
+    def terms(self, document_id: str) -> dict[str, Any] | None:
+        """The consultation rules' and contract's terms, once read."""
+        found = self.path(document_id) / "terms.json"
+        return json.loads(found.read_text()) if found.exists() else None
+
+    def save_terms(self, document_id: str, terms: dict[str, Any]) -> None:
+        folder = self.path(document_id)
+        if not folder.exists():
+            raise DocumentNotFoundError(document_id)
+        part = folder / "terms.json.part"
+        part.write_text(json.dumps(terms, ensure_ascii=False, indent=2))
+        part.replace(folder / "terms.json")
 
     def folder_file(self, document_id: str, n: int) -> bytes | None:
         found = self.path(document_id) / "dce" / f"{n:04d}.bin"

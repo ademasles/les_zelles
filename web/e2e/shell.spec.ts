@@ -302,6 +302,14 @@ test("an administrator deletes a tender after saying so twice", async ({ page, i
   await expect(page.locator("table.tenders tbody tr")).toHaveCount(before);
 });
 
+const RC = [
+  "Article 4 - Visite du site",
+  "Une visite des lieux est obligatoire.",
+  "Article 5 - Variantes",
+  "Les variantes ne sont pas autorisées.",
+  "Date et heure limites de réception des offres : 15/01/2027 à 12 h 00.",
+].join("\n\n");
+
 test("a tender comes from its folder, its files sorted by kind", async ({ page, isMobile }) => {
   test.skip(isMobile, "one project adds the folder's tender");
   await signIn(page);
@@ -312,7 +320,7 @@ test("a tender comes from its folder, its files sorted by kind", async ({ page, 
   await page.locator('input[type="file"][accept]').setInputFiles([
     { name: "CCTP Lot 05 Menuiseries exterieures.md", mimeType: "text/markdown", buffer: cctp },
     { name: "DPGF Lot 05 Menuiseries exterieures.xlsx", mimeType: "application/octet-stream", buffer: readFileSync(DPGF) },
-    { name: "01 RC.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 rc") },
+    { name: "01 RC.md", mimeType: "text/markdown", buffer: Buffer.from(RC) },
     { name: "Reperage amiante.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 amiante") },
   ]);
   await expect(page.locator(".upload").filter({ hasText: "4 files" })).toContainText("Analysed", { timeout: 30_000 });
@@ -323,5 +331,12 @@ test("a tender comes from its folder, its files sorted by kind", async ({ page, 
   await expect(files.getByText("Consultation rules")).toBeVisible();
   await files.getByText("Asbestos surveys").click();
   await expect(files.getByRole("link", { name: "Reperage amiante.pdf" })).toBeVisible();
+  await noViolations(page);
+  // what the consultation rules say, each answer with its passage and file
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("link", { name: /Rules and contract/ }).click();
+  const terms = page.locator(".terms");
+  await expect(terms.locator(".term").filter({ hasText: "Site visit" })).toContainText("mandatory");
+  await expect(terms.locator(".term").filter({ hasText: "Variants" })).toContainText("not allowed");
+  await expect(terms.getByRole("link", { name: "01 RC.md" }).first()).toBeVisible();
   await noViolations(page);
 });

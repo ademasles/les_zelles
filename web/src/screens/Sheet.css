@@ -114,3 +114,20 @@
 .questions { margin-top: var(--s6); max-width: 80ch; }
 .questions ol { margin: var(--s2) 0 0; padding-left: var(--s6); display: grid; gap: var(--s4); }
 .questions li p + p { margin-top: 2px; }
+
+/* Rules and contract: one term per row, its answer, then the passages that give it */
+.terms { margin: var(--s4) 0 0; max-width: 90ch; display: grid; gap: 0; }
+.term { display: grid; grid-template-columns: minmax(160px, 14rem) 1fr; gap: var(--s4); padding: var(--s3) 0; border-top: 1px solid var(--rule); }
+.term dt { color: var(--ink-2); font-weight: 500; }
+.term dd { margin: 0; min-width: 0; }
+.term-value { font-weight: 600; overflow-wrap: anywhere; }
+.term-lot { font-weight: 400; color: var(--ink-3); }
+.term-passages { margin: var(--s1) 0 0; padding: 0; list-style: none; display: grid; gap: var(--s2); }
+.term-passages blockquote { margin: 0; padding-left: var(--s3); border-left: 2px solid var(--rule-strong); color: var(--ink-2); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.term-passages li + li { padding-top: var(--s2); }
+.term-file { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; }
+.term-file svg { width: 14px; height: 14px; }
+.terms-missing { margin-top: var(--s4); max-width: 80ch; }
+@media (max-width: 640px) {
+  .term { grid-template-columns: 1fr; gap: var(--s1); }
+}

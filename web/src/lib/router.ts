@@ -1,8 +1,8 @@
 // Hash routes, so a link to a tender and a step can be shared and works behind any proxy.
 import { signal } from "@preact/signals";
 
-export type Step = "check" | "recap" | "handover" | "values" | "questions";
-export const STEPS: Step[] = ["check", "recap", "handover", "values", "questions"];
+export type Step = "check" | "recap" | "handover" | "values" | "questions" | "terms";
+export const STEPS: Step[] = ["check", "recap", "handover", "values", "questions", "terms"];
 
 export type Route =
   | { name: "tenders" }
