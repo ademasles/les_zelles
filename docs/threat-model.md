@@ -16,7 +16,7 @@ One server per firm, inside the firm's network, opened in a browser. It listens 
 
 | Threat | What stops it today | Left open |
 | --- | --- | --- |
-| Someone on the office network reads tenders | An API key on every call (`ZELLES_API_KEY`), the server bound to this machine, HTTPS at the proxy. | The key is shared, and without one the API is open. *Planned*: sign-in always on, personal accounts. |
+| Someone on the office network reads tenders | Sign-in always on with a personal key per person (stored as SHA-256, revocable), administrator and member roles, the server bound to this machine, HTTPS at the proxy. | Keys are bearer secrets with no second factor, and everyone signed in sees every tender (one workspace). *Planned*: company sign-in (OIDC) and teams. |
 | A web page a user visits calls the server (DNS rebinding, cross-site upload) | The `Host` header must be a known name and a request from another site is refused. The session cookie is `SameSite=Strict` and opens reads only. | |
 | A crafted PDF, DOCX, XLSX or other upload attacks a parser | Size limit, type checked from the bytes, `defusedxml` for XML. In Docker: read-only file system, no Linux capability, memory, CPU and process limits. | Parsing runs in the server process, so a file that hangs a parser holds a worker. *Planned*: parsing in a child process with time and memory limits. |
 | A file brings the server down again and again | An analysis interrupted twice by a restart is marked failed and not retried. | |

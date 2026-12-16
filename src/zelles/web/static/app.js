@@ -625,6 +625,7 @@ $("key-form").addEventListener("submit", (e) => {
 
 $("lang").addEventListener("click", async () => {
   await setLanguage(lang === "fr" ? "en" : "fr");
+  showWho();
   showInfo();
   refreshDocs().catch(() => {});
   if (!current) return;

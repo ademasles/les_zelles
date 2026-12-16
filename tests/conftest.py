@@ -38,6 +38,10 @@ def sample_bytes() -> bytes:
     return SAMPLE.read_bytes()
 
 
+SERVER_KEY = "test-server-key"
+SIGNED_IN = {"X-API-Key": SERVER_KEY}
+
+
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
     return Settings(
@@ -46,6 +50,7 @@ def settings(tmp_path: Path) -> Settings:
         embedding_model="none",
         ocr_enabled=False,
         labs=True,  # the tests cover every feature; test_labs.py covers the default
+        api_key=SERVER_KEY,  # sign-in is always on; test_accounts.py covers the first admin
     )
 
 

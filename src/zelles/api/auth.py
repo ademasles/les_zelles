@@ -2,9 +2,9 @@
 
 The server's key (``ZELLES_API_KEY``) signs in as the owner, an administrator. Each
 person added with ``zelles users add`` has a key of their own and a role: a member
-reads, uploads and reviews; an administrator also deletes documents. With no server
-key and no user ever added, the server is open, as on one's own computer; revoking
-every user does not open it again.
+reads, uploads and reviews; an administrator also deletes documents. Sign-in is always
+on: a server started with no server key and no user adds a first administrator,
+``admin``, and prints their key once (see ``first_admin``).
 
 A key is read from the ``X-API-Key`` header only, never from a URL, where server logs
 and browser history would keep it. A browser opens a session with its key and gets a
@@ -28,7 +28,7 @@ from pathlib import Path
 
 from fastapi import Request
 
-from zelles.storage.users import OWNER, Role, User, Users, hash_key
+from zelles.storage.users import OWNER, Role, User, UserError, Users, hash_key
 
 SESSION_COOKIE = "zelles_session"
 SESSION_S = 12 * 3600
@@ -130,6 +130,24 @@ class Authenticator:
         if subject.startswith("u") and subject[1:].isdigit():
             user = self.users.by_id(int(subject[1:]))
             return _principal(user) if user is not None else None
+        return None
+
+
+FIRST_ADMIN = "admin"
+
+
+def first_admin(auth: Authenticator) -> str | None:
+    """Add the first administrator when no one could sign in, and return their key.
+
+    None when the server already has its own key or a user. The key is shown this once:
+    the caller prints it to the console, never to the log file. A lost key is replaced
+    with ``zelles users key admin``.
+    """
+    if not auth.is_open():
+        return None
+    try:
+        return auth.users.add(FIRST_ADMIN, "admin")
+    except UserError:  # another worker of the same server added it first
         return None
 
 

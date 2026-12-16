@@ -4,6 +4,7 @@ import asyncio
 import contextlib
 import json
 import logging
+import sys
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -28,6 +29,7 @@ from zelles.api.auth import (
     SESSION_S,
     Authenticator,
     Principal,
+    first_admin,
     workspace_secret,
 )
 from zelles.api.security import SameSiteRequests, SecurityHeaders
@@ -77,6 +79,17 @@ class State:
         return self.workspace.list_documents()
 
 
+def _first_admin_banner(key: str) -> str:
+    return (
+        "\n"
+        "  les_zelles: no one could sign in, so a first administrator was added.\n"
+        f"  Name: admin   Key: {key}\n"
+        "  The key is shown this once. Keep it in a password manager; the web page asks\n"
+        "  for it. Add the others with `zelles users add NAME`; a lost key is replaced\n"
+        "  with `zelles users key admin`.\n"
+    )
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(
@@ -89,6 +102,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         state = State(settings)
         app.state.zelles = state
+        key = first_admin(state.auth)
+        if key is not None:
+            # the console only: the log file must never hold a key
+            print(_first_admin_banner(key), file=sys.stderr, flush=True)
         await state.jobs.start()
         purger = (
             asyncio.create_task(_purge_every(state.workspace, settings.retention_days))

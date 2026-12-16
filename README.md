@@ -130,6 +130,8 @@ docker compose --profile local up --build      # plus an Ollama container
 docker compose exec ollama ollama pull qwen3:8b
 ```
 
+The first start prints a key for a first administrator, `admin` (with Docker: `docker compose logs app`). The web page asks for it once; keep it in a password manager, add the others with `zelles users add NAME`, and replace a lost key with `zelles users key admin`. There is no way to run the app without signing in.
+
 Either way the app answers this machine only. To serve a team, put it behind an HTTPS proxy: see [docs/deployment.md](docs/deployment.md).
 
 ## Using it
@@ -165,7 +167,7 @@ All settings are environment variables prefixed `ZELLES_` (or a `.env` file). Se
 | `ZELLES_LLM_READER` | `groups` | `articles` has a small extraction model read each joinery article; see [docs/models.md](docs/models.md) |
 | `ZELLES_LLM_MAX_COST_USD` | unset | A tender whose model calls would cost more is read by the rules alone; `zelles analyze --estimate` gives the cost without running |
 | `ZELLES_DATABASE_URL` | SQLite in `data/` | Any SQLAlchemy URL; migrations run on startup |
-| `ZELLES_API_KEY` | unset | Protects the API when set; it signs in as `owner`, an administrator. Users added with `zelles users add` have keys of their own |
+| `ZELLES_API_KEY` | unset | A key for scripts that signs in as `owner`, an administrator. People sign in with keys of their own (`zelles users add`); with neither, the first start adds `admin` and prints their key |
 | `ZELLES_LABS` | `false` | Shows the features still being proven: free questions and the agent, knowledge graph, product check, tool API, MCP server |
 | `ZELLES_ALLOWED_HOSTS` | `[]` | Names the server is reached by, beside `localhost`; other `Host` headers get a 400 |
 | `ZELLES_LOG_FILE` | `true` | The server keeps a rotating log file in `<data dir>/logs`, with no tender text |

@@ -4,7 +4,7 @@
 
 ## Before opening it
 
-1. Set `ZELLES_API_KEY` to a long random value, such as the output of `python -c "import secrets; print(secrets.token_urlsafe(32))"`, and give it only to the people who may read the tenders. Without it, anyone who reaches the proxy reads everything.
+1. Give each person who may read the tenders a key of their own with `zelles users add NAME` (`--admin` for those who may delete), and keep the first administrator's key, printed at the first start, in a password manager. Set `ZELLES_API_KEY` only for scripts, to a long random value such as the output of `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
 2. Keep the server on 127.0.0.1, the default, so that the proxy is the only way in.
 3. Back up the data folder every night, and decide how long tenders are kept: see [Backups](../README.md#backups) and `ZELLES_RETENTION_DAYS`.
 
