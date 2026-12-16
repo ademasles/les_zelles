@@ -16,6 +16,7 @@ Complete rewrite as an installable Python package (`zelles`). The project is now
 - Agent tool registry shared by an agent loop, the HTTP API and an MCP server.
 - FastAPI service with background jobs and SSE progress, SQLAlchemy and Alembic storage, web UI, typer CLI.
 - Golden-set evaluation harness, CI, Docker image and compose file.
+- The firm's hand-over sheet: its own rows and team columns, one column drafted from the recap (rows ticked from the tender's values, an acoustic ladder line picked by the figure asked), on screen, in print and first in the recap workbook with every mark's sources.
 - SQLite is opened with write-ahead logging, enforced foreign keys and a busy timeout, and a damaged database file is refused at start.
 
 ### Changed

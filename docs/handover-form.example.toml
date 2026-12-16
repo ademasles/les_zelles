@@ -1,0 +1,96 @@
+# A hand-over sheet for les_zelles: the sheet a tender passes on from team to team, one
+# column per team, rows that are mostly the firm's own option list. Keep your firm's own
+# sheet next to its data (never in this repository), in the folder ZELLES_RECAP_TEMPLATE
+# points at: a file with "roles" is a hand-over sheet, one without a recap form.
+# The draft fills the "proposed" column; the others stay for each team.
+#
+# How a row is filled (one way per row):
+#   fields = [...]             the values of these fields ("Uw =")
+#   tick = ["word", ...]       X when a value of its fields says one of the words
+#   ladder = { joinery = 35, facade = 37 }   X on the first line of the section's ladder
+#                              that meets the figure read (joinery's own first, else the
+#                              facade's); ladder = { value = 39 } for a one-figure ladder
+#   other = true               the values of its fields no other row of the section took
+#   mentions = ["word", ...]   ? with the passages when the tender says a word: to answer
+#   count = ["window", ...]    the DPGF quantities of the items of these kinds, summed
+#   (nothing)                  the estimator's row: a product choice the tender cannot give
+# kinds = [...] and topics = [...] narrow a row as on a recap form.
+# A section with one = true is a one-choice list: two ticks there are flagged to check.
+
+name = "Hand-over sheet (example)"
+materials = ["pvc"]
+roles = ["Study", "Survey", "Sales", "Works", "Design office"]
+proposed = "Study"
+header = ["Town:", "Street:", "Quote number:", "Branch:"]
+
+[[sections]]
+title = "Quantities"
+rows = [
+  { label = "Number of frames", count = ["window", "door", "facade"] },
+  { label = "Number of shutters", count = ["shutter"] },
+]
+
+[[sections]]
+title = "Colours"
+one = true
+rows = [
+  { label = "White RAL 9016", fields = ["color"], tick = ["9016", "blanc"] },
+  { label = "Light grey RAL 7035", fields = ["color"], tick = ["7035"] },
+  { label = "Anthracite RAL 7016", fields = ["color"], tick = ["7016"] },
+  { label = "Other:", fields = ["color"], other = true },
+]
+
+[[sections]]
+title = "Frame profiles"
+rows = [
+  # the firm's choice for a lining depth: no field, the estimator ticks it
+  { label = "New-build frame, 100 mm lining" },
+  { label = "New-build frame, 120 mm lining" },
+  { label = "Renovation frame" },
+]
+
+[[sections]]
+title = "Fitting"
+one = true
+rows = [
+  { label = "New build, inside insulation", fields = ["installation"], tick = ["applique interieure", "isolation interieure"] },
+  { label = "New build, outside insulation", fields = ["installation"], tick = ["ITE", "isolation exterieure", "applique exterieure"] },
+  { label = "Renovation, frame kept", fields = ["installation"], tick = ["dormant conserve", "sur dormant existant"] },
+  { label = "Renovation, frame removed", fields = ["installation"], tick = ["depose totale", "arrachage"] },
+]
+
+[[sections]]
+title = "Weather tightness"
+rows = [
+  { label = "AEV class asked", fields = ["aev"] },
+]
+
+[[sections]]
+title = "Acoustics (facade, joinery, glazing)"
+rows = [
+  { label = "30 dB  28 dB  4/16/4", fields = ["acoustic"], ladder = { facade = 30, joinery = 28 } },
+  { label = "33 dB  31 dB  6/16/4", fields = ["acoustic"], ladder = { facade = 33, joinery = 31 } },
+  { label = "36 dB  34 dB  10/12/4", fields = ["acoustic"], ladder = { facade = 36, joinery = 34 } },
+  { label = "Other:", fields = ["acoustic"], other = true },
+]
+
+[[sections]]
+title = "Thermal"
+rows = [
+  { label = "Uw =", fields = ["uw"] },
+  { label = "Sw =", fields = ["sw"] },
+  { label = "Warm edge", fields = ["spacer"], tick = ["warm edge", "intercalaire isolant"] },
+]
+
+[[sections]]
+title = "Hardware"
+rows = [
+  { label = "Door locks", fields = ["hardware"], kinds = ["door"] },
+  { label = "Opening limiter", fields = ["hardware"], tick = ["limiteur"] },
+]
+
+[[sections]]
+title = "Site"
+rows = [
+  { label = "Asbestos on site (yes or no)", mentions = ["amiante"] },
+]
