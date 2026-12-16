@@ -22,6 +22,7 @@ Complete rewrite as an installable Python package (`zelles`). The project is now
 - SQLite is opened with write-ahead logging, enforced foreign keys and a busy timeout, and a damaged database file is refused at start.
 
 ### Changed
+- Free questions and the agent, the knowledge graph, the product check, the tool API and the MCP server are off unless `ZELLES_LABS=true`: a default install shows the spec sheet, the recap review and the questions to the client.
 - Analyses that were queued or running when the server stopped are queued again at the next start, from the file kept on disk, instead of being marked failed.
 - The Compose file now runs the app read-only, without capabilities, with memory, CPU and process limits.
 - Rules cover more real CCTP wordings (dotted AFNOR standards, SWC / TL global, facade dB apart from box and inlet ratings, plaxé and laqué finishes, "type X ou équivalent" routed by subject) and no longer emit free-text catch-alls for air inlets, caulking or profiles.

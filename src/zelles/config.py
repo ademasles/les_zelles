@@ -173,6 +173,11 @@ class Settings(BaseSettings):
         "header names another is refused. '*.example.fr' covers a domain; '*' turns the "
         "check off.",
     )
+    labs: bool = Field(
+        default=False,
+        description="Show the features still being proven: free questions and the agent, "
+        "the knowledge graph, the product check, the tool API and the MCP server.",
+    )
     cors_origins: list[str] = Field(
         default_factory=list,
         description="Other sites whose pages may call the API from a browser.",

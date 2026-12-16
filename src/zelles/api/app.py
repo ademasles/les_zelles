@@ -215,6 +215,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     templates = load_templates(settings.recap_template) if settings.recap_template else []
     forms = load_forms(settings.recap_template) if settings.recap_template else []
 
+    def in_labs() -> None:
+        """Features still being proven answer only when the administrator turned Labs on."""
+        if not settings.labs:
+            raise HTTPException(404, "this feature is in Labs: set ZELLES_LABS=true to use it")
+
+    labs = Depends(in_labs)
+
     @app.get("/api/v1/info", tags=["meta"], dependencies=[api])
     async def info(state: StateDep) -> dict[str, Any]:
         return {
@@ -226,6 +233,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "sends_text_to": text_destinations(settings),
             "lang": settings.lang,
             "handover": bool(forms),
+            "labs": settings.labs,
         }
 
     @app.get("/api/v1/i18n/{lang}", tags=["meta"])
@@ -317,7 +325,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 return {**chunk.model_dump(mode="json"), "locator": chunk.locator()}
         raise HTTPException(404, "chunk not found")
 
-    @app.get("/api/v1/documents/{document_id}/graph", tags=["documents"], dependencies=[api])
+    @app.get("/api/v1/documents/{document_id}/graph", tags=["documents"], dependencies=[api, labs])
     async def get_graph(
         state: StateDep, document_id: str, fmt: Literal["json", "cypher"] = "json"
     ) -> Response:
@@ -501,7 +509,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     class AskBody(BaseModel):
         question: str = Field(min_length=3, max_length=2000)
 
-    @app.post("/api/v1/documents/{document_id}/ask", tags=["analysis"], dependencies=[api])
+    @app.post("/api/v1/documents/{document_id}/ask", tags=["analysis"], dependencies=[api, labs])
     async def ask(state: StateDep, document_id: str, body: AskBody) -> Answer:
         doc = await load(state, document_id)
         return await answer_question(
@@ -509,7 +517,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     @app.post(
-        "/api/v1/documents/{document_id}/check-product", tags=["analysis"], dependencies=[api]
+        "/api/v1/documents/{document_id}/check-product", tags=["analysis"], dependencies=[api, labs]
     )
     async def check_product(
         state: StateDep, document_id: str, product: ProductSpec, lang: LangQuery = None
@@ -590,14 +598,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return EventSourceResponse(stream(), ping=15)
 
     # ------------------------------------------------------------------ agent and tools
-    @app.get("/api/v1/tools", tags=["agent"], dependencies=[api])
+    @app.get("/api/v1/tools", tags=["agent"], dependencies=[api, labs])
     async def tools(state: StateDep) -> list[dict[str, Any]]:
         return [
             {"name": t.name, "description": t.description, "input_schema": t.schema()}
             for t in state.tools.tools.values()
         ]
 
-    @app.post("/api/v1/tools/{name}", tags=["agent"], dependencies=[api])
+    @app.post("/api/v1/tools/{name}", tags=["agent"], dependencies=[api, labs])
     async def call_tool(state: StateDep, name: str, arguments: dict[str, Any]) -> Any:
         try:
             return await state.tools.call(state.tool_ctx, name, arguments)
@@ -611,7 +619,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         document_id: str | None = None
         max_steps: int = Field(default=8, ge=1, le=20)
 
-    @app.post("/api/v1/agent", tags=["agent"], dependencies=[api])
+    @app.post("/api/v1/agent", tags=["agent"], dependencies=[api, labs])
     async def run_agent(state: StateDep, body: AgentBody) -> AgentResult:
         if state.llm is None:
             raise HTTPException(409, "the agent needs an LLM: set ZELLES_LLM_MODEL")

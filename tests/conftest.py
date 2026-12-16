@@ -41,7 +41,11 @@ def sample_bytes() -> bytes:
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
     return Settings(
-        data_dir=tmp_path / "data", llm_model="none", embedding_model="none", ocr_enabled=False
+        data_dir=tmp_path / "data",
+        llm_model="none",
+        embedding_model="none",
+        ocr_enabled=False,
+        labs=True,  # the tests cover every feature; test_labs.py covers the default
     )
 
 
