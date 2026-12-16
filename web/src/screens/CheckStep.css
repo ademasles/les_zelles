@@ -71,3 +71,7 @@
 }
 
 .check-done { display: grid; justify-items: start; gap: var(--s3); margin-top: var(--s4); padding: var(--s5); border: 1px solid var(--rule); background: var(--surface); }
+/* keys mean nothing without a keyboard */
+@media (hover: none) and (pointer: coarse) {
+  .check-keys, .kbd { display: none; }
+}

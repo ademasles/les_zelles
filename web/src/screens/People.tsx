@@ -141,7 +141,8 @@ export function People() {
                         <span class="status status-done">{t("Can sign in")}</span>
                       )}
                     </td>
-                    <td class="people-acts">
+                    <td>
+                      <div class="people-acts">
                       {confirm === p.name ? (
                         <>
                           <span class="small">{t("Stop {name}'s key now?", { name: p.name })}</span>
@@ -162,6 +163,7 @@ export function People() {
                           )}
                         </>
                       )}
+                      </div>
                     </td>
                   </tr>
                 );
