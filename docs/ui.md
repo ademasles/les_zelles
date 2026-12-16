@@ -1,16 +1,16 @@
 # The web interface
 
-The interface estimators use lives in `web/`: TypeScript, [Preact](https://preactjs.com) with signals, built by [Vite](https://vite.dev). The build is committed in `src/zeal/web/static/next/`, so installing and running Zeal never needs Node. CI rebuilds it and fails if the committed files differ from the source.
+The interface estimators use lives in `web/`: TypeScript, [Preact](https://preactjs.com) with signals, built by [Vite](https://vite.dev). The build is committed in `src/zeal/web/static/app/`, so installing and running Zeal never needs Node. CI rebuilds it and fails if the committed files differ from the source.
 
-Until it covers every step of the current page, the new interface is served at `/next/` and the current one stays at `/`. The last UI step swaps them.
+The interface is served at `/`. The previous page stays at `/classic/` for one release, for what has not moved yet (deleting a tender, the Labs tabs), and is reached from the account menu; old `/next/` links lead to `/`.
 
 ## Working on it
 
 ```bash
 cd web
 npm ci
-npm run dev      # http://localhost:5173/next/, the API proxied to a server on :8000
-npm run build    # types, then the build into src/zeal/web/static/next
+npm run dev      # http://localhost:5173/, the API proxied to a server on :8000
+npm run build    # types, then the build into src/zeal/web/static/app
 npm test         # unit tests (Vitest)
 npm run e2e      # browser and accessibility tests (Playwright, axe-core): starts its own server
 ```

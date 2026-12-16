@@ -63,8 +63,8 @@ jobs:
       - run: npm run build
       - name: the committed build is the build of this source
         run: |
-          git status --porcelain -- ../src/zeal/web/static/next
-          test -z "$(git status --porcelain -- ../src/zeal/web/static/next)"
+          git status --porcelain -- ../src/zeal/web/static/app
+          test -z "$(git status --porcelain -- ../src/zeal/web/static/app)"
       - run: npm test
       - run: uv sync --locked
       - run: npx playwright install --with-deps chromium
