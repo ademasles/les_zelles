@@ -14,10 +14,10 @@ import respx
 from pydantic import BaseModel
 from typer.testing import CliRunner
 
-from zelles.cli import app
-from zelles.config import Settings
-from zelles.domain.documents import Chunk
-from zelles.domain.spec import (
+from zeal.cli import app
+from zeal.config import Settings
+from zeal.domain.documents import Chunk
+from zeal.domain.spec import (
     Citation,
     Requirement,
     RequirementSource,
@@ -25,8 +25,8 @@ from zelles.domain.spec import (
     SpecField,
     Usage,
 )
-from zelles.evaluation.harness import reader_label
-from zelles.extraction.article_reader import (
+from zeal.evaluation.harness import reader_label
+from zeal.extraction.article_reader import (
     READER_FIELDS,
     STOP,
     ArticleReader,
@@ -39,11 +39,11 @@ from zelles.extraction.article_reader import (
     render_prompt,
     spans_to_requirements,
 )
-from zelles.llm.base import Completion, LLMError, Message
-from zelles.llm.fake import FakeLLM
-from zelles.llm.ollama import OllamaLLM
-from zelles.llm.openai_compat import OpenAICompatibleLLM
-from zelles.pipeline import analyze
+from zeal.llm.base import Completion, LLMError, Message
+from zeal.llm.fake import FakeLLM
+from zeal.llm.ollama import OllamaLLM
+from zeal.llm.openai_compat import OpenAICompatibleLLM
+from zeal.pipeline import analyze
 
 F = SpecField
 
@@ -434,7 +434,7 @@ def _train_case(root: Path, name: str, text: str, key: list[dict[str, str]]) -> 
 
 
 def _corpus_examples(*args: str) -> tuple[int, str]:
-    env = {"ZELLES_LLM_MODEL": "none", "ZELLES_OCR_ENABLED": "false", "COLUMNS": "200"}
+    env = {"ZEAL_LLM_MODEL": "none", "ZEAL_OCR_ENABLED": "false", "COLUMNS": "200"}
     result = CliRunner().invoke(app, ["corpus", "examples", *args], env=env)
     # CI forces colour: the words of a message are split by ANSI codes
     return result.exit_code, re.sub(r"\x1b\[[0-9;]*m", "", result.output)

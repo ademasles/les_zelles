@@ -10,14 +10,14 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from openpyxl import load_workbook
 
-from zelles.domain.items import build_items
-from zelles.domain.spec import SpecField, SpecSheet
-from zelles.extraction.confidence import RuleRecord
-from zelles.extraction.rules import extract_with_rules
-from zelles.ingest.chunking import chunk_document
-from zelles.ingest.parsers import parse_document
-from zelles.recap import GENERAL_COLUMN, Recap, draft_recap, offered_once, recap_to_xlsx
-from zelles.review import (
+from zeal.domain.items import build_items
+from zeal.domain.spec import SpecField, SpecSheet
+from zeal.extraction.confidence import RuleRecord
+from zeal.extraction.rules import extract_with_rules
+from zeal.ingest.chunking import chunk_document
+from zeal.ingest.parsers import parse_document
+from zeal.recap import GENERAL_COLUMN, Recap, draft_recap, offered_once, recap_to_xlsx
+from zeal.review import (
     EXPECTED_DRAFT,
     ITEMS_DRAFT,
     ReviewAction,

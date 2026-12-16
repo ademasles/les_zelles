@@ -50,7 +50,7 @@ docling = ["docling>=2.15"]
 all = ["zeal[anthropic,mcp,ocr]"]
 
 [project.scripts]
-zelles = "zelles.cli:app"
+zeal = "zeal.cli:app"
 
 [project.urls]
 Repository = "https://github.com/ademasles/les_zelles"
@@ -73,7 +73,7 @@ requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/zelles"]
+packages = ["src/zeal"]
 
 # --------------------------------------------------------------------------- ruff
 [tool.ruff]
@@ -100,8 +100,8 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S", "PLR", "PLC0415", "N802"]
-"src/zelles/api/app.py" = ["PLR0915"]  # routes are declared inside the app factory
-"src/zelles/storage/migrations/**" = ["N999", "E501"]
+"src/zeal/api/app.py" = ["PLR0915"]  # routes are declared inside the app factory
+"src/zeal/storage/migrations/**" = ["N999", "E501"]
 
 # --------------------------------------------------------------------------- mypy
 [tool.mypy]
@@ -109,8 +109,8 @@ python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
 mypy_path = "src"
-packages = ["zelles"]
-exclude = ["src/zelles/storage/migrations/"]
+packages = ["zeal"]
+exclude = ["src/zeal/storage/migrations/"]
 
 [[tool.mypy.overrides]]
 module = ["pypdfium2.*", "docx.*", "pytesseract.*", "docling.*", "openpyxl.*", "sse_starlette.*", "mcp.*", "anthropic.*"]
@@ -125,6 +125,6 @@ addopts = "-ra --strict-markers"
 markers = ["live: needs a running model server (skipped by default)"]
 
 [tool.coverage.run]
-source = ["zelles"]
+source = ["zeal"]
 branch = true
-omit = ["src/zelles/storage/migrations/*"]
+omit = ["src/zeal/storage/migrations/*"]

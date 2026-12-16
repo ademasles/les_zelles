@@ -1,6 +1,6 @@
 # Models and cost
 
-Set the model with `ZELLES_LLM_MODEL` (or `-m` on the CLI) as `provider:model`.
+Set the model with `ZEAL_LLM_MODEL` (or `-m` on the CLI) as `provider:model`.
 
 | Provider | Example | Notes |
 |---|---|---|
@@ -10,19 +10,19 @@ Set the model with `ZELLES_LLM_MODEL` (or `-m` on the CLI) as `provider:model`.
 | vLLM, LM Studio | `vllm:<model>`, `lmstudio:<model>` | Local or self-hosted GPU. |
 | Anthropic | `anthropic:claude-sonnet-5-5` | Official SDK, structured outputs, prompt caching. |
 | OpenAI, Mistral, Gemini, OpenRouter | `mistral:<model>` | OpenAI-compatible presets. |
-| Any OpenAI-compatible server | `openai-compatible:<model>` + `ZELLES_LLM_BASE_URL` | |
+| Any OpenAI-compatible server | `openai-compatible:<model>` + `ZEAL_LLM_BASE_URL` | |
 
-Embeddings (`ZELLES_EMBEDDING_MODEL`) use any OpenAI-compatible `/embeddings` endpoint; `ollama:bge-m3` is a good multilingual default.
+Embeddings (`ZEAL_EMBEDDING_MODEL`) use any OpenAI-compatible `/embeddings` endpoint; `ollama:bge-m3` is a good multilingual default.
 
-**Where the tender text goes.** A model or an embedding endpoint outside this computer's network receives the tender text: the lot it reads, the passages a question retrieves. The web app says so in its top bar and on the upload box, with the host (`api.anthropic.com`, `openrouter.ai`), and the CLI says it before `analyze`, `ask`, `agent` and `serve` start; `GET /api/v1/info` lists the hosts in `sends_text_to`. Local means a loopback or private address, or a host name with no domain or a local one (`.local`, `.lan`, `.internal`), so an Ollama server on another machine of the same network stays local. Anthropic models always count as sent, whatever `ZELLES_LLM_BASE_URL` says.
+**Where the tender text goes.** A model or an embedding endpoint outside this computer's network receives the tender text: the lot it reads, the passages a question retrieves. The web app says so in its top bar and on the upload box, with the host (`api.anthropic.com`, `openrouter.ai`), and the CLI says it before `analyze`, `ask`, `agent` and `serve` start; `GET /api/v1/info` lists the hosts in `sends_text_to`. Local means a loopback or private address, or a host name with no domain or a local one (`.local`, `.lan`, `.internal`), so an Ollama server on another machine of the same network stays local. Anthropic models always count as sent, whatever `ZEAL_LLM_BASE_URL` says.
 
 ## Which one to choose
 
 - **Getting started, or confidential documents with no GPU:** `none`. The rules cover the fields estimators check first.
-- **Local, private, free per document:** an 8B to 14B instruct model through Ollama with `ZELLES_LLM_CONCURRENCY=1` on a single GPU. Verification filters most of what a small model gets wrong.
+- **Local, private, free per document:** an 8B to 14B instruct model through Ollama with `ZEAL_LLM_CONCURRENCY=1` on a single GPU. Verification filters most of what a small model gets wrong.
 - **Best quality:** `anthropic:claude-sonnet-5-5`, or `anthropic:claude-opus-5-5` for long, messy CCTPs.
 
-Use `zelles eval -m <model>` on your own golden cases to decide; the report includes cost.
+Use `zeal eval -m <model>` on your own golden cases to decide; the report includes cost.
 
 ## Measured: does a local LLM add anything over the rules?
 
@@ -43,33 +43,33 @@ Worth re-measuring when the rules plateau on new, unseen tenders, with a stronge
 
 ## How much the model reads
 
-The extractor reads the joinery lot, or the whole CCTP when no joinery lot is found. When the model's context window is known and the lot fits, the lot goes whole into the system prompt, which the provider caches, and each call asks for a few fields: ten calls when the window holds 64k tokens or more, five otherwise. Anthropic models declare a 200k window; for another cloud model set `ZELLES_LLM_CONTEXT_TOKENS`. The first call runs alone so that it writes the cache and the others read it.
+The extractor reads the joinery lot, or the whole CCTP when no joinery lot is found. When the model's context window is known and the lot fits, the lot goes whole into the system prompt, which the provider caches, and each call asks for a few fields: ten calls when the window holds 64k tokens or more, five otherwise. Anthropic models declare a 200k window; for another cloud model set `ZEAL_LLM_CONTEXT_TOKENS`. The first call runs alone so that it writes the cache and the others read it.
 
 When the window is unknown, only a document of up to about 24k characters is read whole. A longer one falls back to retrieval: each group gets its best passages, capped at about 14k characters, which is a small part of a long CCTP. Extraction has to be exhaustive, so retrieval is only the fallback for small local windows.
 
-`ZELLES_RULES_ENABLED=false` (or `zelles eval --no-rules`) runs the model alone, to measure what it finds without the rules.
+`ZEAL_RULES_ENABLED=false` (or `zeal eval --no-rules`) runs the model alone, to measure what it finds without the rules.
 
 ## Reading article by article with a small extraction model
 
-`ZELLES_LLM_READER=articles` changes how the model reads. A small extraction model reads each joinery article that uses the vocabulary of a free-text field (hardware, shutters, installation, finish, profile system, regulation, glazing type, safety glazing, accessibility, opening type, air inlets) and copies the values it states. The rules still give every other field. `ZELLES_READER_FIELDS=hardware,shutters` narrows the fields read.
+`ZEAL_LLM_READER=articles` changes how the model reads. A small extraction model reads each joinery article that uses the vocabulary of a free-text field (hardware, shutters, installation, finish, profile system, regulation, glazing type, safety glazing, accessibility, opening type, air inlets) and copies the values it states. The rules still give every other field. `ZEAL_READER_FIELDS=hardware,shutters` narrows the fields read.
 
 - The model is [NuExtract3](https://huggingface.co/numind/NuExtract3) (4B, Apache 2.0), trained to fill a JSON template from a document. Each article goes with a template of the fields, the [annotation guide](annotation.md)'s convention for each field as instructions, and a few worked examples, written in the model's own prompt format with reasoning off.
-- Every value must be a span of its article: one the article does not contain is dropped, so the reader can miss a value but not invent one. A span must also name a value of its field: a standard's code (the `standards` field's), the field's bare name (`entrées d'air`) and a value the guide files elsewhere (an opening type under `profile_system`, safety glass under `glazing_type`, PMR under `regulation`) are dropped. A rule value that a span restates gives way to the span; the other rule values stay. With `ZELLES_READER_KEEPS_RULES=false` the reader alone answers for its fields.
+- Every value must be a span of its article: one the article does not contain is dropped, so the reader can miss a value but not invent one. A span must also name a value of its field: a standard's code (the `standards` field's), the field's bare name (`entrées d'air`) and a value the guide files elsewhere (an opening type under `profile_system`, safety glass under `glazing_type`, PMR under `regulation`) are dropped. A rule value that a span restates gives way to the span; the other rule values stay. With `ZEAL_READER_KEEPS_RULES=false` the reader alone answers for its fields.
 - The prompt goes to the server as written, with no chat template around it: Ollama's `/api/generate` with `raw`, or the `/v1/completions` endpoint of llama.cpp, vLLM or LM Studio. A chat-only provider such as Anthropic is refused. Temperature is 0 so that a run can be repeated (NuMind suggests 0.2).
-- Examples are dropped from the end when the prompt would not fit the context window (`ZELLES_OLLAMA_NUM_CTX`): a local server cuts an overlong prompt from the start, which would lose the template.
+- Examples are dropped from the end when the prompt would not fit the context window (`ZEAL_OLLAMA_NUM_CTX`): a local server cuts an overlong prompt from the start, which would lose the template.
 - An extraction model writes no prose, so this mode writes no estimator brief.
 
 ```bash
 ollama pull hf.co/numind/NuExtract3-GGUF:Q4_K_M        # 2.8 GB; or llama-server -m NuExtract3-Q4_K_M.gguf
-zelles corpus examples corpus/train -o reader_examples.json
-export ZELLES_LLM_READER=articles ZELLES_READER_EXAMPLES=reader_examples.json
-export ZELLES_OLLAMA_NUM_CTX=8192 ZELLES_LLM_CONCURRENCY=1
-zelles eval corpus/train -m ollama:hf.co/numind/NuExtract3-GGUF:Q4_K_M --json reader_train.json
+zeal corpus examples corpus/train -o reader_examples.json
+export ZEAL_LLM_READER=articles ZEAL_READER_EXAMPLES=reader_examples.json
+export ZEAL_OLLAMA_NUM_CTX=8192 ZEAL_LLM_CONCURRENCY=1
+zeal eval corpus/train -m ollama:hf.co/numind/NuExtract3-GGUF:Q4_K_M --json reader_train.json
 ```
 
-`zelles corpus examples` picks the examples from keyed train tenders: articles of at most `--max-chars` characters (1200) that state values of their key, covering the most fields from as many tenders as possible (`--count`, 4). It refuses a validation or test folder, since an example puts its key into the prompt, and when the reader reads the tender an example comes from, that example is left out. The file holds tender text: keep it out of any repository. The eval report's manifest names the reader and the hash of its examples file.
+`zeal corpus examples` picks the examples from keyed train tenders: articles of at most `--max-chars` characters (1200) that state values of their key, covering the most fields from as many tenders as possible (`--count`, 4). It refuses a validation or test folder, since an example puts its key into the prompt, and when the reader reads the tender an example comes from, that example is left out. The file holds tender text: keep it out of any repository. The eval report's manifest names the reader and the hash of its examples file.
 
-Not measured yet. It is kept only if, on blind validation, it beats the rules by a paired interval above zero (`zelles compare`), reaches a strict F1 of 0.50 with a precision no lower than the rules', and reads a tender in under ten minutes.
+Not measured yet. It is kept only if, on blind validation, it beats the rules by a paired interval above zero (`zeal compare`), reaches a strict F1 of 0.50 with a precision no lower than the rules', and reads a tender in under ten minutes.
 
 ## Cost per document
 
@@ -83,17 +83,17 @@ Reading a 40-page lot whole is about 25k input tokens written once to the cache 
 | claude-haiku-5-5 | 0.10 / 0.50 / 0.125 / 0.01 | $0.01 to $0.03 |
 | any local model | 0 | electricity only |
 
-`ZELLES_LLM_EFFORT` (`low` to `max`) sets how much an Anthropic model thinks; unset keeps the model's default.
+`ZEAL_LLM_EFFORT` (`low` to `max`) sets how much an Anthropic model thinks; unset keeps the model's default.
 
-Prices are [Anthropic's](https://platform.claude.com/docs/en/about-claude/pricing) as of December 2026. They change: override them with `ZELLES_LLM_PRICE_INPUT_PER_MTOK` and `ZELLES_LLM_PRICE_OUTPUT_PER_MTOK`.
+Prices are [Anthropic's](https://platform.claude.com/docs/en/about-claude/pricing) as of December 2026. They change: override them with `ZEAL_LLM_PRICE_INPUT_PER_MTOK` and `ZEAL_LLM_PRICE_OUTPUT_PER_MTOK`.
 
-**Before the model reads.** An analysis counts the calls it is about to make, and says what they will cost before the first one: `Reading the specification with anthropic:claude-haiku-5-5: 11 calls, about 23,700 tokens of prompt, under $0.01`. The command line prints that line, and the web app shows it while the job runs. `zelles analyze <cctp> -m <model> --estimate` stops there and sends nothing. The prompts are counted as they will be sent, at three characters a token, with the lot written to the provider's cache once and read back by the other calls: on the two tenders above, that came out 5 % and 21 % over the provider's count. Answers are counted at the measured length, the high end of the table, so the estimate errs high for a model that answers briefly. A model with no price in the table shows "cost unknown": give it one with the two variables above. OpenRouter's free variants (model ids ending in `:free`) cost nothing.
+**Before the model reads.** An analysis counts the calls it is about to make, and says what they will cost before the first one: `Reading the specification with anthropic:claude-haiku-5-5: 11 calls, about 23,700 tokens of prompt, under $0.01`. The command line prints that line, and the web app shows it while the job runs. `zeal analyze <cctp> -m <model> --estimate` stops there and sends nothing. The prompts are counted as they will be sent, at three characters a token, with the lot written to the provider's cache once and read back by the other calls: on the two tenders above, that came out 5 % and 21 % over the provider's count. Answers are counted at the measured length, the high end of the table, so the estimate errs high for a model that answers briefly. A model with no price in the table shows "cost unknown": give it one with the two variables above. OpenRouter's free variants (model ids ending in `:free`) cost nothing.
 
-`ZELLES_LLM_MAX_COST_USD` sets a limit per tender. A tender planned above it, or read by a model whose price is unknown, is left to the rules, and its spec sheet says why.
+`ZEAL_LLM_MAX_COST_USD` sets a limit per tender. A tender planned above it, or read by a model whose price is unknown, is left to the rules, and its spec sheet says why.
 
 ## How a provider is called
 
-- **Ollama adapter:** uses the native `/api/chat` endpoint so it can set the context window (`ZELLES_OLLAMA_NUM_CTX`, default 6144, which keeps an 8B model fully on an 8 GB GPU; Ollama's own default is often 4096 and silently cuts the start of long prompts) and turn reasoning off (`ZELLES_OLLAMA_THINK=false`). Thinking models such as granite4 or qwen3 otherwise spend the whole output budget reasoning and return no JSON. Passages sent to the model are sized to fit the window. A prompt already in the model's own format goes to `/api/generate` with `raw` set.
-- **Timeouts:** 600 s per reply (`ZELLES_LLM_TIMEOUT_S`): a local GPU, or a cloud model writing out the values of a whole lot, can take minutes. A timeout is reported as such and not retried.
+- **Ollama adapter:** uses the native `/api/chat` endpoint so it can set the context window (`ZEAL_OLLAMA_NUM_CTX`, default 6144, which keeps an 8B model fully on an 8 GB GPU; Ollama's own default is often 4096 and silently cuts the start of long prompts) and turn reasoning off (`ZEAL_OLLAMA_THINK=false`). Thinking models such as granite4 or qwen3 otherwise spend the whole output budget reasoning and return no JSON. Passages sent to the model are sized to fit the window. A prompt already in the model's own format goes to `/api/generate` with `raw` set.
+- **Timeouts:** 600 s per reply (`ZEAL_LLM_TIMEOUT_S`): a local GPU, or a cloud model writing out the values of a whole lot, can take minutes. A timeout is reported as such and not retried.
 - **OpenAI-compatible adapter:** sends a JSON schema in `response_format`; falls back to `json_object` if the server rejects it (older llama.cpp or Ollama builds), then validates with Pydantic and asks once for a repair if needed. Retries with exponential backoff on 429 and 5xx. A prompt already in the model's own format goes to `/completions`.
-- **Anthropic adapter:** streams structured answers with the Pydantic schema as `output_format` and a 64k-token cap: current models think before they answer, and only the tokens written are billed or rate-limited. It marks the system prompt (instructions plus the document) with `cache_control`, sends `output_config.effort` when `ZELLES_LLM_EFFORT` is set, enables server-side model fallbacks for the models that support them, and treats a `refusal`, or an answer that does not parse, as a failed group instead of stopping the analysis.
+- **Anthropic adapter:** streams structured answers with the Pydantic schema as `output_format` and a 64k-token cap: current models think before they answer, and only the tokens written are billed or rate-limited. It marks the system prompt (instructions plus the document) with `cache_control`, sends `output_config.effort` when `ZEAL_LLM_EFFORT` is set, enables server-side model fallbacks for the models that support them, and treats a `refusal`, or an answer that does not parse, as a failed group instead of stopping the analysis.

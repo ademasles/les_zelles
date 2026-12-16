@@ -3,10 +3,10 @@ from pathlib import Path
 
 from typer.testing import CliRunner
 
-from zelles.cli import app
-from zelles.config import Settings
-from zelles.evaluation.harness import load_sheet, run_eval, save_sheet
-from zelles.pipeline import failed_groups
+from zeal.cli import app
+from zeal.config import Settings
+from zeal.evaluation.harness import load_sheet, run_eval, save_sheet
+from zeal.pipeline import failed_groups
 
 from .conftest import ROOT
 

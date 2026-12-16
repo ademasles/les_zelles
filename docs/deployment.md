@@ -1,19 +1,19 @@
 # Serving a team over HTTPS
 
-`zelles serve` listens on 127.0.0.1 by default: only the computer it runs on can open it. To let colleagues use it, leave it there and put a reverse proxy in front that speaks HTTPS. The proxy holds the certificate; Zeal never faces the network itself.
+`zeal serve` listens on 127.0.0.1 by default: only the computer it runs on can open it. To let colleagues use it, leave it there and put a reverse proxy in front that speaks HTTPS. The proxy holds the certificate; Zeal never faces the network itself.
 
 ## Before opening it
 
-1. Give each person who may read the tenders a key of their own with `zelles users add NAME` (`--admin` for those who may delete), and keep the first administrator's key, printed at the first start, in a password manager. Set `ZELLES_API_KEY` only for scripts, to a long random value such as the output of `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
+1. Give each person who may read the tenders a key of their own with `zeal users add NAME` (`--admin` for those who may delete), and keep the first administrator's key, printed at the first start, in a password manager. Set `ZEAL_API_KEY` only for scripts, to a long random value such as the output of `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
 2. Keep the server on 127.0.0.1, the default, so that the proxy is the only way in.
-3. Back up the data folder every night, and decide how long tenders are kept: see [Backups](../README.md#backups) and `ZELLES_RETENTION_DAYS`.
+3. Back up the data folder every night, and decide how long tenders are kept: see [Backups](../README.md#backups) and `ZEAL_RETENTION_DAYS`.
 
 ## Caddy
 
 [Caddy](https://caddyserver.com) gets and renews its certificates by itself. With a public DNS name that points at this machine, and ports 80 and 443 open to the internet:
 
 ```caddyfile
-zelles.example.com {
+zeal.example.com {
 	reverse_proxy 127.0.0.1:8000
 }
 ```
@@ -21,7 +21,7 @@ zelles.example.com {
 On an office network, with a name only the office DNS knows, Caddy signs the certificate with its own local authority:
 
 ```caddyfile
-zelles.office.lan {
+zeal.office.lan {
 	tls internal
 	reverse_proxy 127.0.0.1:8000
 }
@@ -36,11 +36,11 @@ Caddy needs nothing more: it passes progress events on at once, sends `X-Forward
 ```nginx
 server {
     listen 443 ssl;
-    server_name zelles.example.com;
-    ssl_certificate     /etc/ssl/zelles/fullchain.pem;
-    ssl_certificate_key /etc/ssl/zelles/privkey.pem;
+    server_name zeal.example.com;
+    ssl_certificate     /etc/ssl/zeal/fullchain.pem;
+    ssl_certificate_key /etc/ssl/zeal/privkey.pem;
 
-    client_max_body_size 60m;  # nginx takes 1 MB by default; uploads go up to ZELLES_MAX_UPLOAD_MB (50)
+    client_max_body_size 60m;  # nginx takes 1 MB by default; uploads go up to ZEAL_MAX_UPLOAD_MB (50)
     proxy_read_timeout 600s;   # a local model can take minutes to answer
 
     location / {
@@ -53,7 +53,7 @@ server {
 
 server {
     listen 80;
-    server_name zelles.example.com;
+    server_name zeal.example.com;
     return 301 https://$host$request_uri;
 }
 ```
@@ -62,11 +62,11 @@ Progress events pass unbuffered: the server marks them `X-Accel-Buffering: no`.
 
 ## A proxy elsewhere, or Docker
 
-The server answers only requests whose `Host` header is a name it is known by: `localhost`, `127.0.0.1` and `::1` always, plus the names in `ZELLES_ALLOWED_HOSTS`. Behind a proxy, or when users reach the server by a network name or address, set it to what they type, for example `ZELLES_ALLOWED_HOSTS='["zelles.intra.example"]'`; without it every request through the proxy gets a 400. This stops a web page from reaching the server through a domain name of its own (DNS rebinding). A browser request that comes from another site's page is refused too, unless that site is in `ZELLES_CORS_ORIGINS`.
+The server answers only requests whose `Host` header is a name it is known by: `localhost`, `127.0.0.1` and `::1` always, plus the names in `ZEAL_ALLOWED_HOSTS`. Behind a proxy, or when users reach the server by a network name or address, set it to what they type, for example `ZEAL_ALLOWED_HOSTS='["zeal.intra.example"]'`; without it every request through the proxy gets a 400. This stops a web page from reaching the server through a domain name of its own (DNS rebinding). A browser request that comes from another site's page is refused too, unless that site is in `ZEAL_CORS_ORIGINS`.
 
-The server trusts `X-Forwarded-*` headers only from 127.0.0.1 and ::1. When the proxy runs on another machine, run `zelles serve --host 0.0.0.0` behind a firewall that lets only the proxy reach port 8000, and set `FORWARDED_ALLOW_IPS` to the proxy's address.
+The server trusts `X-Forwarded-*` headers only from 127.0.0.1 and ::1. When the proxy runs on another machine, run `zeal serve --host 0.0.0.0` behind a firewall that lets only the proxy reach port 8000, and set `FORWARDED_ALLOW_IPS` to the proxy's address.
 
-The Compose file runs the app with a read-only file system (only the data volume and two memory-backed scratch folders are writable), no Linux capability, no way to gain one, and limits on memory, CPU and processes. Set `ZELLES_MEMORY` (default `4g`) and `ZELLES_CPUS` (default `4`) in `.env` to fit the machine. The Ollama container publishes no port.
+The Compose file runs the app with a read-only file system (only the data volume and two memory-backed scratch folders are writable), no Linux capability, no way to gain one, and limits on memory, CPU and processes. Set `ZEAL_MEMORY` (default `4g`) and `ZEAL_CPUS` (default `4`) in `.env` to fit the machine. The Ollama container publishes no port.
 
 In Docker, `compose.yaml` publishes the port on 127.0.0.1 only, and a proxy on the host reaches the container from a Docker network address. Put `FORWARDED_ALLOW_IPS=*` in `.env`: only this machine can reach that port.
 

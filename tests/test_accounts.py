@@ -11,12 +11,12 @@ import pytest
 from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
-from zelles.api.app import create_app
-from zelles.api.auth import SESSION_COOKIE, sign, workspace_secret
-from zelles.cli import app as cli
-from zelles.config import Settings
-from zelles.storage.users import KEY_PREFIX, UserError, Users, hash_key
-from zelles.storage.workspace import Workspace
+from zeal.api.app import create_app
+from zeal.api.auth import SESSION_COOKIE, sign, workspace_secret
+from zeal.cli import app as cli
+from zeal.config import Settings
+from zeal.storage.users import KEY_PREFIX, UserError, Users, hash_key
+from zeal.storage.workspace import Workspace
 
 DOC = b"# Lot 05 Menuiseries\n\nFenetres en aluminium.\n"
 
@@ -67,7 +67,7 @@ def _server(tmp_path: Path, api_key: str | None = None) -> TestClient:
 
 def test_each_person_signs_in_with_their_own_key(tmp_path: Path) -> None:
     with _server(tmp_path, "s3cret") as c:
-        people: Users = c.app.state.zelles.auth.users  # type: ignore[attr-defined]
+        people: Users = c.app.state.zeal.auth.users  # type: ignore[attr-defined]
         key = people.add("Élodie")
         assert c.get("/api/v1/me").status_code == 401
         me = c.get("/api/v1/me", headers={"X-API-Key": key}).json()
@@ -88,13 +88,13 @@ def test_a_server_with_no_key_adds_a_first_admin(
         assert c.get("/api/v1/documents").status_code == 401  # sign-in is always on
         me = c.get("/api/v1/me", headers={"X-API-Key": key[1]}).json()
         assert me == {"name": "admin", "role": "admin", "open": False}
-        people: Users = c.app.state.zelles.auth.users  # type: ignore[attr-defined]
+        people: Users = c.app.state.zeal.auth.users  # type: ignore[attr-defined]
         people.revoke("admin")  # revoking everyone does not open it again
         assert c.get("/api/v1/documents").status_code == 401
     with _server(tmp_path) as c:  # nor does the next start add another administrator
         assert "Key:" not in capsys.readouterr().err
         assert [u["name"] for u in people.listing()] == ["admin"]
-    log = (tmp_path / "logs" / "zelles.log").read_text(encoding="utf-8")
+    log = (tmp_path / "logs" / "zeal.log").read_text(encoding="utf-8")
     assert key[1] not in log  # the key goes to the console only
 
 
@@ -103,12 +103,12 @@ def test_a_server_with_its_own_key_adds_no_one(
 ) -> None:
     with _server(tmp_path, "s3cret") as c:
         assert "Key:" not in capsys.readouterr().err
-        assert not c.app.state.zelles.auth.users.any_user()  # type: ignore[attr-defined]
+        assert not c.app.state.zeal.auth.users.any_user()  # type: ignore[attr-defined]
 
 
 def test_a_session_ends_with_its_holders_key(tmp_path: Path) -> None:
     with _server(tmp_path, "s3cret") as c:
-        people: Users = c.app.state.zelles.auth.users  # type: ignore[attr-defined]
+        people: Users = c.app.state.zeal.auth.users  # type: ignore[attr-defined]
         key = people.add("Élodie")
         assert c.post("/api/v1/session", headers={"X-API-Key": key}).status_code == 204
         assert c.get("/api/v1/me").json()["name"] == "Élodie"  # the cookie reads
@@ -125,7 +125,7 @@ def test_a_session_ends_with_its_holders_key(tmp_path: Path) -> None:
 
 def test_only_an_administrator_deletes_a_document(tmp_path: Path) -> None:
     with _server(tmp_path, "s3cret") as c:
-        people: Users = c.app.state.zelles.auth.users  # type: ignore[attr-defined]
+        people: Users = c.app.state.zeal.auth.users  # type: ignore[attr-defined]
         member = {"X-API-Key": people.add("Élodie")}
         admin = {"X-API-Key": people.add("Marc", "admin")}
         added = c.post("/api/v1/documents", files={"file": ("cctp.md", DOC)}, headers=member)
@@ -137,7 +137,7 @@ def test_only_an_administrator_deletes_a_document(tmp_path: Path) -> None:
 
 def test_the_names_of_who_added_and_changed_are_kept(tmp_path: Path) -> None:
     with _server(tmp_path, "s3cret") as c:
-        people: Users = c.app.state.zelles.auth.users  # type: ignore[attr-defined]
+        people: Users = c.app.state.zeal.auth.users  # type: ignore[attr-defined]
         member = {"X-API-Key": people.add("Élodie")}
         added = c.post("/api/v1/documents", files={"file": ("cctp.md", DOC)}, headers=member)
         doc = added.json()["document_id"]

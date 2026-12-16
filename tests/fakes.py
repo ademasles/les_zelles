@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from zelles.llm.base import Message
+from zeal.llm.base import Message
 
 
 def extraction_responder(system: str, messages: list[Message], schema: type[Any] | None) -> Any:

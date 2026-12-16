@@ -10,10 +10,10 @@ from fastapi.testclient import TestClient
 from openpyxl import load_workbook
 
 from tests.conftest import SERVER_KEY, SIGNED_IN
-from zelles.api.app import create_app
-from zelles.config import Settings
-from zelles.storage.db import DocumentRow, JobRow, ReviewRow
-from zelles.storage.workspace import Workspace
+from zeal.api.app import create_app
+from zeal.config import Settings
+from zeal.storage.db import DocumentRow, JobRow, ReviewRow
+from zeal.storage.workspace import Workspace
 
 
 @pytest.fixture
@@ -142,8 +142,8 @@ def test_api_key(tmp_path, sample_bytes: bytes) -> None:  # type: ignore[no-unty
 
 
 def test_a_browser_session_reads_without_the_key_in_links(tmp_path: Path) -> None:
-    from zelles.api.auth import SESSION_COOKIE, sign
-    from zelles.storage.users import hash_key
+    from zeal.api.auth import SESSION_COOKIE, sign
+    from zeal.storage.users import hash_key
 
     settings = Settings(data_dir=tmp_path, llm_model="none", api_key="s3cret")
     with TestClient(create_app(settings)) as c:
@@ -167,8 +167,8 @@ def test_a_browser_session_reads_without_the_key_in_links(tmp_path: Path) -> Non
 
 
 def test_an_expired_session_reads_nothing(tmp_path: Path) -> None:
-    from zelles.api.auth import SESSION_COOKIE, sign, workspace_secret
-    from zelles.storage.users import hash_key
+    from zeal.api.auth import SESSION_COOKIE, sign, workspace_secret
+    from zeal.storage.users import hash_key
 
     settings = Settings(data_dir=tmp_path, llm_model="none", api_key="s3cret")
     with TestClient(create_app(settings)) as c:
@@ -333,7 +333,7 @@ def test_a_document_is_deleted_with_its_files_and_review(
     assert not folder.exists()
     assert client.get(f"/api/v1/documents/{doc}").status_code == 404
     assert client.get("/api/v1/documents").json() == []
-    workspace: Workspace = client.app.state.zelles.workspace  # type: ignore[attr-defined]
+    workspace: Workspace = client.app.state.zeal.workspace  # type: ignore[attr-defined]
     with workspace.sessions() as session:
         for table in (ReviewRow, JobRow):
             assert session.query(table).filter(table.document_id == doc).count() == 0
@@ -347,7 +347,7 @@ def test_a_document_is_deleted_with_its_files_and_review(
 
 def test_a_document_being_analysed_is_not_deleted(client: TestClient, sample_bytes: bytes) -> None:
     doc = _analysed(client, sample_bytes)
-    workspace: Workspace = client.app.state.zelles.workspace  # type: ignore[attr-defined]
+    workspace: Workspace = client.app.state.zeal.workspace  # type: ignore[attr-defined]
     with workspace.sessions.begin() as session:
         session.add(JobRow(id="0" * 32, document_id=doc, status="running"))
     res = client.delete(f"/api/v1/documents/{doc}")
@@ -362,7 +362,7 @@ def test_documents_past_the_retention_period_are_deleted(
     with TestClient(create_app(settings), headers=SIGNED_IN) as c:
         old = _analysed(c, sample_bytes)
         new = _analysed(c, sample_bytes + b"\nAutre lot.\n")
-        workspace: Workspace = c.app.state.zelles.workspace  # type: ignore[attr-defined]
+        workspace: Workspace = c.app.state.zeal.workspace  # type: ignore[attr-defined]
         _age(workspace, old, 40)
         assert workspace.purge(30, dry_run=True) == [old]
         assert (settings.data_dir / "documents" / old).exists()

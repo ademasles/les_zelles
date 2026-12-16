@@ -11,7 +11,7 @@ import pytest
 from openpyxl import load_workbook
 from typer.testing import CliRunner
 
-from zelles.cli import app
+from zeal.cli import app
 
 CCTP = (
     "# 2 Menuiseries extérieures\n\n"
@@ -23,7 +23,7 @@ CCTP = (
 def _run(tmp_path: Path, *args: str) -> tuple[int, str]:
     source = tmp_path / "cctp.md"
     source.write_text(CCTP, encoding="utf-8")
-    env = {"ZELLES_LLM_MODEL": "none", "ZELLES_EMBEDDING_MODEL": "none", "COLUMNS": "200"}
+    env = {"ZEAL_LLM_MODEL": "none", "ZEAL_EMBEDDING_MODEL": "none", "COLUMNS": "200"}
     result = CliRunner().invoke(app, ["analyze", str(source), "--no-save", *args], env=env)
     # CI forces colour: the words of a message are split by ANSI codes
     return result.exit_code, re.sub(r"\x1b\[[0-9;]*m", "", result.output)
@@ -85,8 +85,8 @@ def test_a_dpgf_without_a_recap_fails_before_the_analysis(tmp_path: Path) -> Non
 
 
 def test_a_run_says_first_where_the_tender_text_goes() -> None:
-    from zelles.cli import _say_where_text_goes, console
-    from zelles.config import Settings
+    from zeal.cli import _say_where_text_goes, console
+    from zeal.config import Settings
 
     with console.capture() as cloud:
         _say_where_text_goes(Settings(llm_model="anthropic:claude-sonnet-5-5"))
@@ -99,9 +99,9 @@ def test_a_run_says_first_where_the_tender_text_goes() -> None:
 def test_purge_deletes_the_documents_past_an_age(tmp_path: Path) -> None:
     from datetime import UTC, datetime, timedelta
 
-    from zelles.config import Settings
-    from zelles.storage.db import DocumentRow
-    from zelles.storage.workspace import Workspace
+    from zeal.config import Settings
+    from zeal.storage.db import DocumentRow
+    from zeal.storage.workspace import Workspace
 
     data = tmp_path / "data"
     workspace = Workspace(Settings(data_dir=data, llm_model="none", embedding_model="none"))
@@ -112,7 +112,7 @@ def test_purge_deletes_the_documents_past_an_age(tmp_path: Path) -> None:
         assert row is not None
         row.created_at = datetime.now(UTC) - timedelta(days=40)
     workspace.close()
-    env = {"ZELLES_LLM_MODEL": "none", "ZELLES_EMBEDDING_MODEL": "none", "COLUMNS": "200"}
+    env = {"ZEAL_LLM_MODEL": "none", "ZEAL_EMBEDDING_MODEL": "none", "COLUMNS": "200"}
     args = ["purge", "--older-than", "30", "--data-dir", str(data)]
 
     listed = CliRunner().invoke(app, [*args, "--dry-run"], env=env)
@@ -127,10 +127,10 @@ def test_purge_deletes_the_documents_past_an_age(tmp_path: Path) -> None:
 
 
 def test_every_command_runs_as_a_module() -> None:
-    # `python -m zelles.cli` builds the app when the module ends: every command must
+    # `python -m zeal.cli` builds the app when the module ends: every command must
     # be declared by then
     run = subprocess.run(
-        [sys.executable, "-m", "zelles.cli", "corpus", "manifest", "--help"],
+        [sys.executable, "-m", "zeal.cli", "corpus", "manifest", "--help"],
         capture_output=True,
         text=True,
         check=False,

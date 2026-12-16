@@ -16,14 +16,14 @@ from openpyxl import load_workbook
 from pydantic import ValidationError
 
 from tests.conftest import SERVER_KEY, SIGNED_IN
-from zelles.api.app import create_app
-from zelles.config import Settings
-from zelles.domain.dpgf import DpgfLine
-from zelles.domain.items import build_items
-from zelles.domain.spec import SpecSheet
-from zelles.extraction.confidence import RuleRecord
-from zelles.extraction.rules import extract_with_rules
-from zelles.handover import (
+from zeal.api.app import create_app
+from zeal.config import Settings
+from zeal.domain.dpgf import DpgfLine
+from zeal.domain.items import build_items
+from zeal.domain.spec import SpecSheet
+from zeal.extraction.confidence import RuleRecord
+from zeal.extraction.rules import extract_with_rules
+from zeal.handover import (
     FormRow,
     Handover,
     HandoverForm,
@@ -33,9 +33,9 @@ from zelles.handover import (
     handover_xlsx,
     load_forms,
 )
-from zelles.ingest.chunking import chunk_document
-from zelles.ingest.parsers import parse_document
-from zelles.recap import draft_recap, load_templates, recap_to_xlsx
+from zeal.ingest.chunking import chunk_document
+from zeal.ingest.parsers import parse_document
+from zeal.recap import draft_recap, load_templates, recap_to_xlsx
 
 EXAMPLE = Path(__file__).parents[1] / "docs/handover-form.example.toml"
 

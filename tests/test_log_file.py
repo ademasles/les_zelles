@@ -10,9 +10,9 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from tests.conftest import SIGNED_IN
-from zelles.api.app import create_app
-from zelles.config import Settings
-from zelles.observability import LOG_FILE, configure_logging
+from zeal.api.app import create_app
+from zeal.config import Settings
+from zeal.observability import LOG_FILE, configure_logging
 
 
 def _flush() -> None:
@@ -33,7 +33,7 @@ def test_an_analysis_leaves_no_passage_in_the_log(
                 break
             time.sleep(0.05)
         client.get(f"/api/v1/documents/{job['document_id']}/recap.xlsx")
-        logging.getLogger("zelles.test").info("analysis done")
+        logging.getLogger("zeal.test").info("analysis done")
     _flush()
     kept = (settings.data_dir / "logs" / LOG_FILE).read_text(encoding="utf-8")
     assert "analysis done" in kept
@@ -44,7 +44,7 @@ def test_an_analysis_leaves_no_passage_in_the_log(
 
 def test_the_file_takes_no_debug_line_and_is_json(tmp_path: Path) -> None:
     configure_logging("DEBUG", folder=tmp_path)
-    log = logging.getLogger("zelles.test")
+    log = logging.getLogger("zeal.test")
     log.debug("dropped %s = %r", "uw", "1,3 W/m2.K")
     log.warning("group %s failed", "thermal")
     _flush()

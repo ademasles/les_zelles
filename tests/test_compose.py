@@ -21,8 +21,8 @@ def services() -> dict[str, Any]:
 def test_the_app_can_write_only_to_its_data_and_scratch_folders(services: dict[str, Any]) -> None:
     app = services["app"]
     assert app["read_only"] is True
-    assert set(app["tmpfs"]) == {"/tmp", "/home/zelles"}
-    assert app["volumes"] == ["zelles-data:/data"]
+    assert set(app["tmpfs"]) == {"/tmp", "/home/zeal"}
+    assert app["volumes"] == ["zeal-data:/data"]
 
 
 def test_the_app_holds_no_privilege_and_has_limits(services: dict[str, Any]) -> None:

@@ -2,10 +2,10 @@ from pathlib import Path
 
 import pytest
 
-from zelles.config import Settings
-from zelles.domain.items import ItemBook, ItemKind, ItemValue, JoineryItem
-from zelles.domain.spec import Citation, Requirement, SpecField
-from zelles.evaluation.harness import (
+from zeal.config import Settings
+from zeal.domain.items import ItemBook, ItemKind, ItemValue, JoineryItem
+from zeal.domain.spec import Citation, Requirement, SpecField
+from zeal.evaluation.harness import (
     CaseReport,
     Expected,
     bootstrap_f1,
@@ -18,7 +18,7 @@ from zelles.evaluation.harness import (
     run_eval,
     score,
 )
-from zelles.evaluation.items import ItemKey, pair_items, score_items
+from zeal.evaluation.items import ItemKey, pair_items, score_items
 
 from .conftest import ROOT
 
@@ -177,8 +177,8 @@ def test_bootstrap_interval_spans_the_case_spread() -> None:
 
 async def test_mcp_server_exposes_tools(settings: Settings) -> None:
     pytest.importorskip("mcp")
-    from zelles.agent.tools import REQUIREMENTS_DESCRIPTION
-    from zelles.mcp_server import build_server
+    from zeal.agent.tools import REQUIREMENTS_DESCRIPTION
+    from zeal.mcp_server import build_server
 
     server = build_server(settings)
     tools = {t.name: t for t in await server.list_tools()}
@@ -189,11 +189,11 @@ async def test_mcp_server_exposes_tools(settings: Settings) -> None:
 def test_cli_analyze(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from typer.testing import CliRunner
 
-    from zelles.cli import app
-    from zelles.config import get_settings
+    from zeal.cli import app
+    from zeal.config import get_settings
 
-    monkeypatch.setenv("ZELLES_DATA_DIR", str(tmp_path / "data"))
-    monkeypatch.setenv("ZELLES_OCR_ENABLED", "false")
+    monkeypatch.setenv("ZEAL_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("ZEAL_OCR_ENABLED", "false")
     get_settings.cache_clear()
     out = tmp_path / "sheet.xlsx"
     result = CliRunner().invoke(
@@ -211,11 +211,11 @@ def test_cli_eval_on_a_sealed_set_logs_each_look_and_hides_names(
 
     from typer.testing import CliRunner
 
-    from zelles.cli import app
-    from zelles.config import get_settings
+    from zeal.cli import app
+    from zeal.config import get_settings
 
-    monkeypatch.setenv("ZELLES_DATA_DIR", str(tmp_path / "data"))
-    monkeypatch.setenv("ZELLES_OCR_ENABLED", "false")
+    monkeypatch.setenv("ZEAL_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("ZEAL_OCR_ENABLED", "false")
     get_settings.cache_clear()
     sealed = tmp_path / "test"
     shutil.copytree(ROOT / "evals/golden", sealed)
@@ -286,7 +286,7 @@ def test_cli_eval_never_saves_a_sealed_set(tmp_path: Path) -> None:
 
     from typer.testing import CliRunner
 
-    from zelles.cli import app
+    from zeal.cli import app
 
     sealed = tmp_path / "test"
     shutil.copytree(ROOT / "evals/golden", sealed)
@@ -522,7 +522,7 @@ async def test_a_dpgf_that_cannot_be_read_leaves_the_case_s_other_scores(
 
 
 def test_agreement_scores_each_key_against_the_other() -> None:
-    from zelles.evaluation.agreement import agreement
+    from zeal.evaluation.agreement import agreement
 
     first = [
         Expected(field=SpecField.FRAME_MATERIAL, value="PVC"),
@@ -552,7 +552,7 @@ def test_cli_agree_prints_counts_and_scores_only(tmp_path: Path) -> None:
 
     from typer.testing import CliRunner
 
-    from zelles.cli import app
+    from zeal.cli import app
 
     for name, value in (("first", "PVC"), ("second", "aluminium")):
         (tmp_path / name).mkdir()

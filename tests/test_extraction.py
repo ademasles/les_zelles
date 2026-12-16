@@ -1,19 +1,19 @@
-from zelles.domain.documents import Chunk
-from zelles.domain.spec import (
+from zeal.domain.documents import Chunk
+from zeal.domain.spec import (
     Citation,
     Requirement,
     RequirementSource,
     RequirementStatus,
     SpecField,
 )
-from zelles.extraction.llm_extractor import LLMExtractor
-from zelles.extraction.merge import merge_requirements
-from zelles.extraction.rules import RULES, extract_with_rules
-from zelles.extraction.rules.catalog import FAMILIES
-from zelles.extraction.verify import locate_quote, mentions_field, verify_requirement
-from zelles.ingest.chunking import chunk_document
-from zelles.ingest.parsers import parse_document
-from zelles.llm.fake import FakeLLM
+from zeal.extraction.llm_extractor import LLMExtractor
+from zeal.extraction.merge import merge_requirements
+from zeal.extraction.rules import RULES, extract_with_rules
+from zeal.extraction.rules.catalog import FAMILIES
+from zeal.extraction.verify import locate_quote, mentions_field, verify_requirement
+from zeal.ingest.chunking import chunk_document
+from zeal.ingest.parsers import parse_document
+from zeal.llm.fake import FakeLLM
 
 
 def _chunks(sample_bytes: bytes) -> list[Chunk]:
@@ -136,8 +136,8 @@ def test_llm_extractor_fits_the_context_window() -> None:
 
 
 def test_every_field_has_a_writing_convention() -> None:
-    from zelles.domain.spec import FIELD_CATALOG
-    from zelles.extraction.prompts import FIELD_CONVENTIONS, extraction_task
+    from zeal.domain.spec import FIELD_CATALOG
+    from zeal.extraction.prompts import FIELD_CONVENTIONS, extraction_task
 
     assert set(FIELD_CONVENTIONS) == set(FIELD_CATALOG)
     task = extraction_task([SpecField.HARDWARE], [])

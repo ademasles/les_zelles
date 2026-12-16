@@ -9,9 +9,9 @@ from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
 from tests.conftest import SIGNED_IN
-from zelles.api.app import create_app
-from zelles.cli import app as cli
-from zelles.config import Settings
+from zeal.api.app import create_app
+from zeal.cli import app as cli
+from zeal.config import Settings
 
 DOC = "0123456789abcdef"
 IN_LABS = [
@@ -35,7 +35,7 @@ def test_a_labs_feature_is_not_there_by_default(settings: Settings, method: str,
     ) as client:
         res = client.request(method, path, json={"question": "Quel Uw ?"})
         assert res.status_code == 404
-        assert "ZELLES_LABS" in res.json()["detail"]
+        assert "ZEAL_LABS" in res.json()["detail"]
         assert client.get("/api/v1/info").json()["labs"] is False
 
 
@@ -73,4 +73,4 @@ def test_the_web_page_hides_the_labs_tabs_until_told(settings: Settings) -> None
 def test_the_mcp_server_does_not_start_without_labs() -> None:
     result = CliRunner().invoke(cli, ["mcp"])
     assert result.exit_code == 1
-    assert "ZELLES_LABS" in result.output
+    assert "ZEAL_LABS" in result.output

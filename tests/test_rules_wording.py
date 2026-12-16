@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import pytest
 
-from zelles.domain.spec import Citation, Requirement, SpecField
-from zelles.evaluation.harness import Expected, _comparable, matches
-from zelles.extraction.rules import extract_with_rules
-from zelles.ingest.chunking import chunk_document
-from zelles.ingest.parsers import parse_document
+from zeal.domain.spec import Citation, Requirement, SpecField
+from zeal.evaluation.harness import Expected, _comparable, matches
+from zeal.extraction.rules import extract_with_rules
+from zeal.ingest.chunking import chunk_document
+from zeal.ingest.parsers import parse_document
 
 F = SpecField
 

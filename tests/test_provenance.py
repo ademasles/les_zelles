@@ -7,12 +7,12 @@ import io
 
 from openpyxl import load_workbook
 
-from zelles import __version__
-from zelles.config import Settings
-from zelles.exports import to_xlsx
-from zelles.pipeline import analyze
-from zelles.provenance import rules_fingerprint, settings_fingerprint
-from zelles.recap import recap_workbook
+from zeal import __version__
+from zeal.config import Settings
+from zeal.exports import to_xlsx
+from zeal.pipeline import analyze
+from zeal.provenance import rules_fingerprint, settings_fingerprint
+from zeal.recap import recap_workbook
 
 
 def _properties(data: bytes) -> dict[str, str]:

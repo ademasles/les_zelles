@@ -7,11 +7,11 @@ from pathlib import Path
 
 import pytest
 
-from zelles.config import Settings
-from zelles.jobs.runner import INTERRUPTED_TWICE, RESUMED, JobManager
-from zelles.pipeline import document_id_for
-from zelles.storage.db import JobRow
-from zelles.storage.workspace import Workspace
+from zeal.config import Settings
+from zeal.jobs.runner import INTERRUPTED_TWICE, RESUMED, JobManager
+from zeal.pipeline import document_id_for
+from zeal.storage.db import JobRow
+from zeal.storage.workspace import Workspace
 
 
 def _manager(settings: Settings) -> tuple[Workspace, JobManager]:

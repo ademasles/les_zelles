@@ -16,7 +16,7 @@ export function App() {
 
   // the server's language is the default until the person picks one
   useEffect(() => {
-    if (info.value && !localStorage.getItem("zelles_lang")) void setLanguage(info.value.lang, false);
+    if (info.value && !localStorage.getItem("zeal_lang")) void setLanguage(info.value.lang, false);
   }, [info.value]);
 
   // the tab says what the tool is, in the chosen language

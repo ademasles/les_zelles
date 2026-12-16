@@ -1,7 +1,7 @@
 import pytest
 
-from zelles.domain.spec import SpecField
-from zelles.domain.validators import parse_aev, parse_comparator, parse_number, validate
+from zeal.domain.spec import SpecField
+from zeal.domain.validators import parse_aev, parse_comparator, parse_number, validate
 
 
 def test_parse_number_french_decimal() -> None:

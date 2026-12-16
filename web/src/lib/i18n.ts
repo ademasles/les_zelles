@@ -4,7 +4,7 @@ import { computed, signal } from "@preact/signals";
 import { api } from "./api";
 
 export type Lang = "fr" | "en";
-const STORE = "zelles_lang";
+const STORE = "zeal_lang";
 
 export const lang = signal<Lang>((localStorage.getItem(STORE) as Lang | null) ?? "fr");
 const texts = signal<Record<string, string>>({});

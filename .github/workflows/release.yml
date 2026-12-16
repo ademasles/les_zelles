@@ -33,7 +33,7 @@ jobs:
         run: python3 .github/scripts/release_notes.py "$TAG" > release-notes.md
       - run: uv sync --locked --extra anthropic --extra mcp
       - run: uv run pytest -q
-      - run: uv run zelles eval evals/golden --model none --min-f1 0.85
+      - run: uv run zeal eval evals/golden --model none --min-f1 0.85
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: notes

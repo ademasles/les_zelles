@@ -5,8 +5,8 @@ import pytest
 import respx
 from pydantic import BaseModel
 
-from zelles.config import Settings
-from zelles.llm.base import (
+from zeal.config import Settings
+from zeal.llm.base import (
     AssistantTurn,
     LLMError,
     Message,
@@ -15,9 +15,9 @@ from zelles.llm.base import (
     ToolResult,
     ToolSpec,
 )
-from zelles.llm.ollama import OllamaLLM
-from zelles.llm.openai_compat import OpenAICompatibleLLM, extract_json
-from zelles.llm.registry import create_llm, sends_text_to, split_spec, text_destinations
+from zeal.llm.ollama import OllamaLLM
+from zeal.llm.openai_compat import OpenAICompatibleLLM, extract_json
+from zeal.llm.registry import create_llm, sends_text_to, split_spec, text_destinations
 
 URL = "http://llm.test/v1/chat/completions"
 
@@ -156,7 +156,7 @@ async def test_ollama_falls_back_to_json_format() -> None:
 
 
 def test_cache_writes_and_reads_are_priced_apart() -> None:
-    from zelles.llm.pricing import cost_usd, price_for
+    from zeal.llm.pricing import cost_usd, price_for
 
     price = price_for("anthropic", "claude-opus-5-5")
     assert price is not None
@@ -167,7 +167,7 @@ def test_cache_writes_and_reads_are_priced_apart() -> None:
 
 
 def test_planned_calls_are_priced_like_made_ones() -> None:
-    from zelles.llm.pricing import CallPlan, Price, cost_usd, planned_cost, price_for
+    from zeal.llm.pricing import CallPlan, Price, cost_usd, planned_cost, price_for
 
     assert price_for("openrouter", "vendor/model:free") == Price(0.0, 0.0, 0.0)
     assert price_for("openrouter", "vendor/model") is None

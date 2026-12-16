@@ -1,6 +1,6 @@
-from zelles.domain.spec import FIELD_CATALOG, SpecField
-from zelles.evaluation.harness import Expected
-from zelles.extraction.llm_extractor import FIELD_GROUPS
+from zeal.domain.spec import FIELD_CATALOG, SpecField
+from zeal.evaluation.harness import Expected
+from zeal.extraction.llm_extractor import FIELD_GROUPS
 
 
 def test_every_field_is_catalogued_and_extractable() -> None:

@@ -16,15 +16,15 @@ type:
 	uv run mypy src
 
 test:
-	uv run pytest --cov=zelles
+	uv run pytest --cov=zeal
 
 eval:
-	uv run zelles eval evals/golden --min-f1 0.85
+	uv run zeal eval evals/golden --min-f1 0.85
 
 check: lint type test eval
 
 serve:
-	uv run zelles serve --port 8000
+	uv run zeal serve --port 8000
 
 docker:
 	docker compose up --build

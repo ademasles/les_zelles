@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import pytest
 
-from zelles.domain.qualifiers import Qualifier, label, line_kinds, qualifiers
-from zelles.domain.spec import Citation, Requirement, SpecField
+from zeal.domain.qualifiers import Qualifier, label, line_kinds, qualifiers
+from zeal.domain.spec import Citation, Requirement, SpecField
 
 F = SpecField
 
