@@ -18,6 +18,7 @@ Complete rewrite as an installable Python package (`zelles`). The project is now
 - Agent tool registry shared by an agent loop, the HTTP API and an MCP server.
 - FastAPI service with background jobs and SSE progress, SQLAlchemy and Alembic storage, web UI, typer CLI.
 - Golden-set evaluation harness, CI, Docker image and compose file.
+- A security workflow: CodeQL on the Python and the web UI, a Grype scan of the built image and a check that every shipped dependency's licence allows a closed product, on each change and weekly.
 - The firm's hand-over sheet: its own rows and team columns, one column drafted from the recap (rows ticked from the tender's values, an acoustic ladder line picked by the figure asked), on screen, in print and first in the recap workbook with every mark's sources.
 - `Host` and `Origin` are checked on every request (`ZELLES_ALLOWED_HOSTS`), against DNS rebinding and cross-site calls.
 - SQLite is opened with write-ahead logging, enforced foreign keys and a busy timeout, and a damaged database file is refused at start.
