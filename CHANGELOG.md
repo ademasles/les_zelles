@@ -7,6 +7,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 Complete rewrite as an installable Python package (`zelles`). The project is now proprietary (source public, all rights reserved).
 
 ### Added
+- The server keeps a rotating log file in its data folder (`ZELLES_LOG_FILE`), tested to hold no tender text.
 - Ingestion of PDF, DOCX, TXT and Markdown with line bounding boxes, Tesseract OCR fallback and CCTP outline detection (lots, articles).
 - Hybrid retrieval: French BM25 with optional dense embeddings and RRF fusion.
 - Provider-agnostic LLM layer: Ollama, llama.cpp, vLLM, LM Studio, Anthropic, OpenAI, Mistral, Gemini, OpenRouter, with structured outputs and cost tracking.
