@@ -1,0 +1,13 @@
+.field { display: grid; gap: var(--s1); }
+.field label { font-size: var(--fs-sm); font-weight: 500; }
+.field input {
+  height: 36px;
+  padding: 0 var(--s3);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.field input:focus-visible { outline-offset: 0; border-color: var(--focus); }
+.field-hint { color: var(--ink-2); font-size: var(--fs-xs); }
+.field-error { color: var(--danger); font-size: var(--fs-xs); font-weight: 500; }
+.field-invalid input { border-color: var(--danger); }

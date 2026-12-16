@@ -1,0 +1,11 @@
+.kit section { display: grid; gap: var(--s3); padding: var(--s6) 0; border-bottom: 1px solid var(--rule); }
+.kit .row { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: center; }
+.kit .narrow { max-width: 420px; }
+.type-xl { font-size: var(--fs-2xl); font-weight: 600; letter-spacing: -0.01em; }
+.swatches { display: flex; flex-wrap: wrap; gap: var(--s4); margin: 0; padding: 0; list-style: none; }
+.swatches li { display: grid; gap: var(--s1); justify-items: start; }
+.swatch { width: 72px; height: 40px; border: 1px solid var(--rule-strong); }
+.sw-paper { background: var(--paper); } .sw-surface { background: var(--surface); } .sw-sunk { background: var(--sunk); }
+.sw-rule { background: var(--rule); } .sw-ink { background: var(--ink); } .sw-ink-2 { background: var(--ink-2); }
+.sw-ink-3 { background: var(--ink-3); } .sw-check { background: var(--check); } .sw-kept { background: var(--kept); }
+.sw-fixed { background: var(--fixed); } .sw-danger { background: var(--danger); }

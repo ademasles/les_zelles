@@ -1,0 +1,16 @@
+.tape { width: 260px; }
+.tape-band {
+  display: flex;
+  height: 10px;
+  border: 1px solid var(--ink);
+  background: var(--surface);
+}
+.tape-part + .tape-part { border-left: 1px solid var(--surface); }
+.tape-kept { background: var(--kept); }
+.tape-fixed { background: var(--fixed); }
+.tape-removed { background: repeating-linear-gradient(135deg, var(--removed) 0 1px, transparent 1px 4px); }
+.tape-check { background: var(--check); }
+.tape-open { background: transparent; }
+.tape-ticks { position: relative; height: 6px; }
+.tick { position: absolute; top: 0; width: 1px; height: 3px; background: var(--ink-3); }
+.tick.major { height: 6px; background: var(--ink); }

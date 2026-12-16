@@ -1,0 +1,20 @@
+import { describe, expect, it } from "vitest";
+import { href, parse } from "./router";
+
+describe("routes", () => {
+  it("reads a tender and its step from the address", () => {
+    expect(parse("#/t/abc123/recap")).toEqual({ name: "tender", id: "abc123", step: "recap" });
+  });
+  it("opens the queue when the step is missing or unknown", () => {
+    expect(parse("#/t/abc123")).toEqual({ name: "tender", id: "abc123", step: "check" });
+    expect(parse("#/t/abc123/nope")).toEqual({ name: "tender", id: "abc123", step: "check" });
+  });
+  it("falls back to the list of tenders", () => {
+    expect(parse("")).toEqual({ name: "tenders" });
+    expect(parse("#/whatever")).toEqual({ name: "tenders" });
+  });
+  it("writes back what it reads", () => {
+    const route = { name: "tender", id: "a b", step: "values" } as const;
+    expect(parse(href(route))).toEqual(route);
+  });
+});

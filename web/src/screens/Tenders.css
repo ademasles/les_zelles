@@ -1,0 +1,79 @@
+.page { max-width: 1280px; margin: 0 auto; padding: var(--s8) var(--s6) var(--s12); }
+.page-head { display: flex; align-items: end; justify-content: space-between; gap: var(--s4); }
+.page-actions { display: flex; gap: var(--s2); }
+.drop-line { margin: var(--s3) 0 var(--s6); padding-bottom: var(--s3); border-bottom: 1px solid var(--rule); }
+.drop-line .sent { color: var(--check); font-weight: 500; }
+
+.grid { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--rule); }
+.grid th {
+  position: sticky;
+  top: var(--bar-h);
+  padding: var(--s2) var(--s3);
+  border-bottom: 1px solid var(--ink);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  text-align: left;
+}
+.grid td { padding: var(--s2) var(--s3); border-bottom: 1px solid var(--rule); vertical-align: top; font-size: var(--fs-sm); }
+.grid tbody tr:hover { background: var(--paper); }
+.grid .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+.row-link { display: grid; gap: 2px; text-decoration: none; }
+.row-link:hover .tender-title { text-decoration: underline; }
+.tender-title { font-weight: 500; font-size: var(--fs-md); }
+.tenders td:first-child { width: 55%; }
+
+.status { font-size: var(--fs-xs); font-weight: 500; }
+.status::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: var(--s2); border: 1px solid currentColor; }
+.status-ready, .status-done { color: var(--kept); }
+.status-ready::before, .status-done::before { background: currentColor; }
+.status-running, .status-queued { color: var(--fixed); }
+.status-failed { color: var(--danger); }
+
+.uploads { display: grid; gap: var(--s1); margin: 0 0 var(--s6); padding: 0; list-style: none; }
+.upload {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) 160px 48px 24px;
+  gap: var(--s3);
+  align-items: center;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--rule);
+  background: var(--surface);
+}
+.upload-failed { border-color: var(--danger); }
+.upload-failed .upload-stage { color: var(--danger); }
+.upload-bar { height: 4px; background: var(--sunk); }
+.upload-bar span { display: block; height: 100%; background: var(--ink); transition: width 0.3s; }
+.icon-btn { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; background: none; color: var(--ink-2); cursor: pointer; }
+.icon-btn svg { width: 16px; height: 16px; }
+
+.empty { padding: var(--s8) 0; border-top: 1px solid var(--rule); }
+.notice-error { padding: var(--s3); border-left: 3px solid var(--danger); background: var(--surface); color: var(--danger); }
+
+.drop-veil {
+  position: fixed;
+  inset: var(--s3);
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--ink);
+  background: rgba(246, 244, 239, 0.92);
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.narrow-only { display: none; }
+/* Narrow screens: each tender is a block, title first, details on one line. */
+@media (max-width: 700px) {
+  .page { padding: var(--s5) var(--s4) var(--s8); }
+  .tenders thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .tenders tr { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); padding: var(--s3); border-bottom: 1px solid var(--rule); }
+  .tenders td { padding: 0; border: 0; }
+  .tenders td:first-child { width: 100%; }
+  .tenders .num { text-align: left; }
+  .tenders .by { display: none; }
+  .narrow-only { display: inline; }
+}
