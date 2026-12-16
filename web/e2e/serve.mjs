@@ -15,6 +15,8 @@ const server = spawn("uv", ["run", "zeal", "serve", "--port", port], {
     ZEAL_LLM_MODEL: "none",
     ZEAL_EMBEDDING_MODEL: "none",
     ZEAL_OCR_ENABLED: "false",
+    // the made-up example sheet, so the hand-over step has one to draft
+    ZEAL_RECAP_TEMPLATE: join(import.meta.dirname, "..", "..", "docs", "handover-form.example.toml"),
   },
 });
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => server.kill(signal));

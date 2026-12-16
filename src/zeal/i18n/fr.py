@@ -651,7 +651,6 @@ _UI = {
     "Not recorded": "Non noté",
     "Nothing left to check": "Plus rien à vérifier",
     "Open": "Ouvrir",
-    "Open the current page": "Ouvrir la page actuelle",
     "Pick a value to see the passage it comes from, on its page.": (
         "Choisissez une valeur pour voir le passage d'où elle sort, sur sa page."
     ),
@@ -676,9 +675,6 @@ _UI = {
     "The firm's sheet, ready to print": "La fiche de l'entreprise, prête à imprimer",
     "The server cannot be reached": "Le serveur ne répond pas",
     "This key is not valid on this server": "Cette clé n'est pas valable sur ce serveur",
-    "This step is being rebuilt. Until it is, use the current page.": (
-        "Cette étape est en cours de refonte. En attendant, utilisez la page actuelle."
-    ),
     "Values": "Valeurs",
     "Values read": "Valeurs lues",
     "Version": "Version",
@@ -696,6 +692,45 @@ _UI = {
     "{n} lines in the recap": "{n} lignes dans le récap",
     "{n} tender": "{n} appel d'offres",
     "{n} tenders": "{n} appels d'offres",
+    "Copied": "Copié",
+    "Previous interface": "Interface précédente",
+    "Kept for one release, for what is not moved yet": (
+        "Gardée une version, pour ce qui n'a pas encore été repris"
+    ),
+    "Copy the questions": "Copier les questions",
+    "No hand-over sheet is set for this office. Its administrator adds the firm's sheet in the settings (ZEAL_RECAP_TEMPLATE); until then, the recap is the sheet to hand over.": (
+        "Aucune fiche de transmission n'est définie pour ce bureau. Son administrateur ajoute "
+        "la fiche de l'entreprise dans les réglages (ZEAL_RECAP_TEMPLATE) ; d'ici là, le récap "
+        "est la fiche à transmettre."
+    ),
+    "No value matches.": "Aucune valeur ne correspond.",
+    "Not said in the tender": "Non précisé dans l'appel d'offres",
+    "Nothing to note from the recap.": "Rien à signaler d'après le récap.",
+    "Open the recap": "Ouvrir le récap",
+    "Print the sheet": "Imprimer la fiche",
+    "Search the values": "Chercher dans les valeurs",
+    "The recap raises no question.": "Le récap ne soulève aucune question.",
+    "To change a mark, change its line in the recap.": (
+        "Pour changer une marque, changez sa ligne dans le récap."
+    ),
+    "Values that disagree": "Valeurs contradictoires",
+    "does not look like a valid value": "ne ressemble pas à une valeur valide",
+    "draft": "brouillon",
+    "for you": "à vous",
+    "quote not found word for word": "citation non retrouvée mot pour mot",
+    "to fill": "à remplir",
+    "{form}, column {role} drafted from the recap": "{form}, colonne {role} préremplie d'après le récap",
+    "{n} for you to fill": "{n} à remplir par vous",
+    "{n} row filled": "{n} ligne remplie",
+    "{n} rows filled": "{n} lignes remplies",
+    "{n} shown": "{n} affichées",
+    "{n} thing it never says": "{n} point non précisé",
+    "{n} things it never says": "{n} points non précisés",
+    "{n} to check": "{n} à vérifier",
+    "{n} value read in the CCTP": "{n} valeur lue dans le CCTP",
+    "{n} value the tender gives twice": "{n} valeur donnée deux fois",
+    "{n} values read in the CCTP": "{n} valeurs lues dans le CCTP",
+    "{n} values the tender gives twice": "{n} valeurs données deux fois",
 }
 
 _TABLES = (

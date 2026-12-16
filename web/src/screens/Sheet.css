@@ -1,0 +1,116 @@
+/* The hand-over sheet, all values and questions steps: documents to read, not to edit. */
+.sheet-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3) var(--s6);
+  align-items: flex-start;
+  justify-content: space-between;
+}
+.sheet-head p { margin-top: var(--s1); max-width: 72ch; }
+.sheet-head .btn svg { width: 16px; height: 16px; }
+.sheet-why { color: var(--check); }
+.sheet-value { overflow-wrap: anywhere; }
+
+.sheet-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s6);
+  margin: var(--s4) 0 0;
+}
+.sheet-fields div { display: flex; gap: var(--s2); }
+.sheet-fields dt { color: var(--ink-2); }
+.sheet-fields dd { margin: 0; }
+
+.sheet-scroll {
+  margin-top: var(--s4);
+  overflow: auto;
+  max-height: calc(100vh - 280px);
+  border: 1px solid var(--rule);
+  background: var(--surface);
+}
+.sheet-scroll:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.sheet-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--fs-sm); }
+.sheet-table th, .sheet-table td {
+  border-bottom: 1px solid var(--rule);
+  border-right: 1px solid var(--rule);
+  text-align: left;
+  vertical-align: top;
+}
+.sheet-table thead th, .sheet-corner {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: var(--s2) var(--s3);
+  background: var(--surface);
+  border-bottom: 1px solid var(--ink);
+  font-weight: 600;
+  min-width: 96px;
+}
+.sheet-corner { width: 40%; }
+.sheet-draft { display: block; font-weight: 400; }
+.sheet-table th.is-proposed { min-width: 180px; }
+.sheet-table td { padding: var(--s1) var(--s3); }
+.sheet-table td.is-proposed { background: var(--paper); }
+.sheet-section th { padding: var(--s3) var(--s3) var(--s1); background: var(--paper); color: var(--ink-2); font-weight: 600; }
+.sheet-row { min-width: 240px; padding: 0; font-weight: 500; color: var(--ink-2); }
+.sheet-label { display: block; padding: var(--s1) var(--s3) var(--s1) 32px; }
+.sheet-toggle {
+  display: flex;
+  gap: var(--s1);
+  align-items: flex-start;
+  width: 100%;
+  padding: var(--s1) var(--s3) var(--s1) var(--s2);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sheet-toggle:hover { color: var(--ink); background: var(--sunk); }
+.sheet-toggle svg { flex: none; width: 16px; height: 16px; margin-top: 1px; transition: transform 0.12s; }
+.sheet-toggle svg.is-open { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .sheet-toggle svg { transition: none; } }
+.sheet-mark { display: inline-flex; gap: var(--s2); align-items: center; }
+.sheet-tick { font-family: var(--mono); font-weight: 600; }
+.is-check .sheet-tick, .is-check .sheet-text { color: var(--check); }
+.sheet-detail td { padding: var(--s2) var(--s3) var(--s3) 32px; background: var(--paper); }
+.sheet-evidence { margin: var(--s1) 0 0; padding: 0; list-style: none; display: grid; gap: 2px; }
+.sheet-evidence .is-check .sheet-value { color: var(--check); }
+
+.sheet-obs { margin-top: var(--s6); max-width: 80ch; }
+.sheet-obs ul { margin: var(--s2) 0 0; padding-left: var(--s5); display: grid; gap: var(--s1); }
+
+.values-search {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  height: 32px;
+  padding: 0 var(--s2);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.values-search:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
+.values-search svg { width: 16px; height: 16px; color: var(--ink-3); }
+.values-search input { width: 220px; border: 0; outline: 0; background: none; font: inherit; font-size: var(--fs-sm); }
+.values-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+.values-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: var(--s2) var(--s3);
+  background: var(--surface);
+  border-bottom: 1px solid var(--ink);
+  text-align: left;
+  font-weight: 600;
+}
+.values-table td, .values-table tbody th { padding: var(--s1) var(--s3); vertical-align: top; text-align: left; }
+.values-table tbody th { width: 22%; color: var(--ink-2); font-weight: 500; }
+.values-table tr.values-first > * { border-top: 1px solid var(--rule); }
+.values-page { width: 64px; text-align: right !important; font-variant-numeric: tabular-nums; }
+
+.questions { margin-top: var(--s6); max-width: 80ch; }
+.questions ol { margin: var(--s2) 0 0; padding-left: var(--s6); display: grid; gap: var(--s4); }
+.questions li p + p { margin-top: 2px; }
