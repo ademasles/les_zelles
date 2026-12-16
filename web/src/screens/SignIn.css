@@ -1,0 +1,18 @@
+.signin {
+  display: grid;
+  min-height: 100%;
+  padding: var(--s12) var(--s5);
+  place-items: start center;
+}
+.signin-card {
+  display: grid;
+  gap: var(--s5);
+  width: min(400px, 100%);
+  margin-top: 12vh;
+  padding: var(--s8);
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.signin-head { display: grid; gap: var(--s1); padding-bottom: var(--s4); border-bottom: 1px solid var(--rule); }
+.signin-card .btn { justify-content: center; height: 36px; }

@@ -225,6 +225,26 @@ _NOT_TEXT = {"CONFLICTS_WITH", "Content-Type", "EN", "Enter", "Escape", "FR", "P
 _NOT_TEXT |= {"Accept-Language", "X-API-Key", "DELETE"}
 
 
+WEB_SRC = Path(__file__).parents[1] / "web" / "src"
+
+
+def test_every_text_the_new_interface_shows_is_in_french() -> None:
+    # texts reach the screen through t("..."), count(n, "...", "...") or say("...")
+    shown: set[str] = set()
+    for source in WEB_SRC.rglob("*.ts*"):
+        if source.name.endswith(".test.ts") or source.name == "Kit.tsx":
+            continue  # tests and the component gallery are not shown to users
+        code = source.read_text(encoding="utf-8")
+        shown |= set(re.findall(r'\b(?:t|say)\("([^"]*)"', code))
+        shown |= {
+            text
+            for pair in re.findall(r'count\([^,]+, "([^"]*)", "([^"]*)"', code)
+            for text in pair
+        }
+    assert len(shown) > 60
+    assert not shown - FRENCH.keys()
+
+
 def test_every_text_the_web_app_shows_is_in_french() -> None:
     page = (STATIC / "index.html").read_text(encoding="utf-8")
     script = (STATIC / "app.js").read_text(encoding="utf-8")

@@ -1,0 +1,38 @@
+.mark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.mark-glyph {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1px solid currentColor;
+  border-radius: var(--radius);
+}
+.mark-check { color: var(--check); }
+.mark-check .mark-glyph { background: var(--check); border-color: var(--check); color: #fff; }
+.mark-kept { color: var(--kept); }
+.mark-fixed { color: var(--fixed); }
+.mark-added { color: var(--fixed); }
+.mark-removed { color: var(--removed); }
+.mark-inherited { color: var(--ink-3); }
+.mark-inherited .mark-glyph { border-style: dotted; }
+
+.kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 var(--s1);
+  border: 1px solid var(--rule-strong);
+  border-bottom-width: 2px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink-2);
+  font: 500 11px / 1 var(--sans);
+}

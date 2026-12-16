@@ -555,6 +555,92 @@ def _typeset(text: str) -> str:
     return text
 
 
+# The new web interface (web/src), read by tests/test_i18n.py.
+_UI = {
+    "About this analysis": "À propos de cette analyse",
+    "New tender": "Nouvel appel d'offres",
+    "Start one from the CCTP of a joinery lot: each value read comes with the passage it comes from.": (
+        "Commencez par le CCTP d'un lot menuiseries : chaque valeur lue vient avec le passage d'où elle sort."
+    ),
+    "Added": "Ajoutée",
+    "Added by": "Ajouté par",
+    "Added on": "Ajouté le",
+    "Administrator on this server": "Administrateur sur ce serveur",
+    "All values": "Toutes les valeurs",
+    "All values (.xlsx)": "Toutes les valeurs (.xlsx)",
+    "Already analysed": "Déjà analysé",
+    "Analysed": "Analysé",
+    "Analysing": "Analyse en cours",
+    "Ask this server's administrator for it. It stays in this browser until you sign out.": (
+        "Demandez-la à l'administrateur de ce serveur. Elle reste dans ce navigateur "
+        "jusqu'à la déconnexion."
+    ),
+    "Corrected": "Corrigée",
+    "Dismiss": "Masquer",
+    "For now a tender starts from the joinery lot's CCTP: drop it anywhere on this page (PDF, DOCX, TXT or MD, up to {mb} MB). Reading the whole tender folder comes next.": (
+        "Pour l'instant, un appel d'offres part du CCTP du lot menuiseries : déposez-le n'importe "
+        "où sur cette page (PDF, DOCX, TXT ou MD, jusqu'à {mb} Mo). La lecture du dossier complet "
+        "arrive ensuite."
+    ),
+    "Drop to analyse": "Déposez pour analyser",
+    "Every value read, with its source": "Chaque valeur lue, avec sa source",
+    "Export": "Exporter",
+    "Fields covered": "Champs couverts",
+    "For another tool": "Pour un autre outil",
+    "Kept": "Gardée",
+    "Language": "Langue",
+    "Member on this server": "Membre sur ce serveur",
+    "No tender yet.": "Aucun appel d'offres pour l'instant.",
+    "Not recorded": "Non noté",
+    "Nothing left to check": "Plus rien à vérifier",
+    "Open": "Ouvrir",
+    "Open the current page": "Ouvrir la page actuelle",
+    "Pick a value to see the passage it comes from, on its page.": (
+        "Choisissez une valeur pour voir le passage d'où elle sort, sur sa page."
+    ),
+    "Read by": "Lu par",
+    "Recap (.xlsx)": "Récap (.xlsx)",
+    "Removed": "Retirée",
+    "Resize the source pane": "Redimensionner le volet source",
+    "Rules": "Règles",
+    "Sending": "Envoi",
+    "Settings": "Réglages",
+    "Sign in": "Se connecter",
+    "Signed in": "Connecté",
+    "Signing in…": "Connexion…",
+    "Skip to content": "Aller au contenu",
+    "State": "État",
+    "Steps": "Étapes",
+    "Tender": "Appel d'offres",
+    "Tender reading": "Lecture d'appels d'offres",
+    "For pricing exterior joinery lots": "Pour chiffrer les lots de menuiserie extérieure",
+    "Tenders": "Appels d'offres",
+    "The analysis failed": "L'analyse a échoué",
+    "The firm's sheet, ready to print": "La fiche de l'entreprise, prête à imprimer",
+    "The server cannot be reached": "Le serveur ne répond pas",
+    "This key is not valid on this server": "Cette clé n'est pas valable sur ce serveur",
+    "This step is being rebuilt. Until it is, use the current page.": (
+        "Cette étape est en cours de refonte. En attendant, utilisez la page actuelle."
+    ),
+    "Values": "Valeurs",
+    "Values read": "Valeurs lues",
+    "Version": "Version",
+    "Waiting": "En attente",
+    "Where you are": "Où vous êtes",
+    "Your key": "Votre clé",
+    "read on {date} at {time}": "lu le {date} à {time}",
+    "the rules": "les règles",
+    "values": "valeurs",
+    "{kept} kept, {fixed} corrected, {removed} removed, {check} to check, out of {total}": (
+        "{kept} gardées, {fixed} corrigées, {removed} retirées, {check} à vérifier, sur {total}"
+    ),
+    "{n} line in the recap": "{n} ligne dans le récap",
+    "{n} line to check": "{n} ligne à vérifier",
+    "{n} lines in the recap": "{n} lignes dans le récap",
+    "{n} tender": "{n} appel d'offres",
+    "{n} tenders": "{n} appels d'offres",
+}
+
 _TABLES = (
     _FIELDS,
     _SECTIONS,
@@ -566,6 +652,7 @@ _TABLES = (
     _ERRORS,
     _APP,
     _HANDOVER,
+    _UI,
 )
 FRENCH: dict[str, str] = {
     english: _typeset(french) for table in _TABLES for english, french in table.items()

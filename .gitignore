@@ -28,3 +28,8 @@ feedback_dataset.jsonl
 .vscode/
 .idea/
 .DS_Store
+
+# Web interface (web/): dependencies and test output; the build is committed
+web/node_modules/
+web/test-results/
+web/playwright-report/

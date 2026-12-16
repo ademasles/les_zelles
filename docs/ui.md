@@ -1,0 +1,27 @@
+# The web interface
+
+The interface estimators use lives in `web/`: TypeScript, [Preact](https://preactjs.com) with signals, built by [Vite](https://vite.dev). The build is committed in `src/zelles/web/static/next/`, so installing and running les_zelles never needs Node. CI rebuilds it and fails if the committed files differ from the source.
+
+Until it covers every step of the current page, the new interface is served at `/next/` and the current one stays at `/`. The last UI step swaps them.
+
+## Working on it
+
+```bash
+cd web
+npm ci
+npm run dev      # http://localhost:5173/next/, the API proxied to a server on :8000
+npm run build    # types, then the build into src/zelles/web/static/next
+npm test         # unit tests (Vitest)
+npm run e2e      # browser and accessibility tests (Playwright, axe-core): starts its own server
+```
+
+Commit the rebuilt files with the source change.
+
+## Rules the code keeps
+
+- **Colours, type and spacing come from `src/styles/tokens.css` only.** `src/lib/tokens.test.ts` checks every text colour against every ground for WCAG AA contrast.
+- **One signal colour.** `--check` (site orange) means "a person must look at this", and nothing else. Every state is a mark and a word, never colour alone.
+- **Every word on screen goes through the catalogue.** Write it in English inside `t("…")` or `count(n, "…", "…")`, or `say("…")` when it is stored and shown later, and add its French to `_UI` in `src/zelles/i18n/fr.py`. `tests/test_i18n.py` fails on a text with no French.
+- **Nothing is fetched from another host.** Fonts (IBM Plex, SIL OFL 1.1) and icons (Lucide, ISC) are bundled; their licences ship in `licences/`. The page runs under the server's content security policy: no inline script or style attribute in the HTML.
+- **Keyboard first.** Every action works without a mouse; menus follow the WAI-ARIA menu button pattern; focus is always visible.
+- `#/kit` shows the components and tokens on one page, for review.

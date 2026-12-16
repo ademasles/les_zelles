@@ -1,0 +1,52 @@
+/* Design tokens: the only place colours, type and spacing are chosen.
+   Contrast on --paper and --surface is checked in src/lib/tokens.test.ts. */
+:root {
+  /* ground: anodised aluminium greys, blue-black drawing ink */
+  --paper: #eef0f2;
+  --surface: #ffffff;
+  --sunk: #e4e8ec;
+  --rule: #d3d9de;
+  --rule-strong: #8a949e;
+
+  /* ink */
+  --ink: #14202c;
+  --ink-2: #3f4c59;
+  --ink-3: #5a6673;
+
+  /* states: colour plus a word or mark, never colour alone */
+  --check: #b23c00;        /* à vérifier: the one signal colour */
+  --check-bg: #fdece2;
+  --kept: #2b6a3d;
+  --kept-bg: #e8f1ea;
+  --fixed: #1d4f80;        /* corrigé */
+  --fixed-bg: #e6eef6;
+  --removed: #5a6673;
+  --danger: #a11d1d;
+
+  --focus: #1d4f80;
+
+  /* type */
+  --sans: "IBM Plex Sans", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 14px;
+  --fs-lg: 16px;
+  --fs-xl: 20px;
+  --fs-2xl: 24px;
+  --lh: 1.45;
+
+  /* space: a 4 px grid */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 20px;
+  --s6: 24px;
+  --s8: 32px;
+  --s12: 48px;
+
+  --radius: 4px;
+  --bar-h: 48px;
+  --row-h: 32px;
+}

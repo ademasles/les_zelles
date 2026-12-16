@@ -37,6 +37,39 @@ jobs:
       - name: extraction quality gate (rules only, no model needed)
         run: uv run zelles eval evals/golden --model none --min-f1 0.85
 
+  web:
+    # The new interface (web/): types, unit tests, the committed build matches its
+    # source, and the shell passes its browser and accessibility checks.
+    name: web interface
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.15"
+          enable-cache: true
+      - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run build
+      - name: the committed build is the build of this source
+        run: |
+          git status --porcelain -- ../src/zelles/web/static/next
+          test -z "$(git status --porcelain -- ../src/zelles/web/static/next)"
+      - run: npm test
+      - run: uv sync --locked
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+
   other-systems:
     # The server runs on Linux; developers' machines and the later desktop app do not.
     name: tests on ${{ matrix.os }}
