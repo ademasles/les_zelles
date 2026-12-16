@@ -21,6 +21,8 @@ def _no_local_settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.setitem(Settings.model_config, "env_file", None)
     for name in [n for n in os.environ if n.startswith("ZELLES_")]:
         monkeypatch.delenv(name)
+    # Starlette's test client calls the app as "testserver".
+    monkeypatch.setenv("ZELLES_ALLOWED_HOSTS", '["testserver"]')
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()

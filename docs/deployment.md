@@ -62,6 +62,8 @@ Progress events pass unbuffered: the server marks them `X-Accel-Buffering: no`.
 
 ## A proxy elsewhere, or Docker
 
+The server answers only requests whose `Host` header is a name it is known by: `localhost`, `127.0.0.1` and `::1` always, plus the names in `ZELLES_ALLOWED_HOSTS`. Behind a proxy, or when users reach the server by a network name or address, set it to what they type, for example `ZELLES_ALLOWED_HOSTS='["zelles.intra.example"]'`; without it every request through the proxy gets a 400. This stops a web page from reaching the server through a domain name of its own (DNS rebinding). A browser request that comes from another site's page is refused too, unless that site is in `ZELLES_CORS_ORIGINS`.
+
 The server trusts `X-Forwarded-*` headers only from 127.0.0.1 and ::1. When the proxy runs on another machine, run `zelles serve --host 0.0.0.0` behind a firewall that lets only the proxy reach port 8000, and set `FORWARDED_ALLOW_IPS` to the proxy's address.
 
 The Compose file runs the app with a read-only file system (only the data volume and two memory-backed scratch folders are writable), no Linux capability, no way to gain one, and limits on memory, CPU and processes. Set `ZELLES_MEMORY` (default `4g`) and `ZELLES_CPUS` (default `4`) in `.env` to fit the machine. The Ollama container publishes no port.
