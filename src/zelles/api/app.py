@@ -404,7 +404,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         said = lang or settings.lang
         form = choose_form(forms, reviewed.recap)
         handover = fill_form(reviewed.recap, form, doc.chunks, said) if form else None
-        body = await asyncio.to_thread(recap_to_xlsx, reviewed.recap, said, handover)
+        body = await asyncio.to_thread(recap_to_xlsx, reviewed.recap, said, handover, doc.sheet)
         stem = Path(reviewed.recap.filename).stem
         return Response(
             body,

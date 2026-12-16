@@ -72,6 +72,8 @@ def to_xlsx(sheet: SpecSheet) -> bytes:
     from openpyxl import Workbook  # noqa: PLC0415
     from openpyxl.styles import Alignment, Font, PatternFill  # noqa: PLC0415
 
+    from zelles.provenance import mark_workbook  # noqa: PLC0415
+
     wb = Workbook()
     ws = wb.active
     ws.title = "Spec sheet"
@@ -105,6 +107,7 @@ def to_xlsx(sheet: SpecSheet) -> bytes:
     info.append(["Estimated cost (USD)", sheet.usage.cost_usd])
     if sheet.summary:
         info.append(["Summary", _xml_safe(sheet.summary)])
+    mark_workbook(wb, sheet)
     buffer = io.BytesIO()
     wb.save(buffer)
     return buffer.getvalue()
