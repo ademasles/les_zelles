@@ -64,6 +64,8 @@ Progress events pass unbuffered: the server marks them `X-Accel-Buffering: no`.
 
 The server trusts `X-Forwarded-*` headers only from 127.0.0.1 and ::1. When the proxy runs on another machine, run `zelles serve --host 0.0.0.0` behind a firewall that lets only the proxy reach port 8000, and set `FORWARDED_ALLOW_IPS` to the proxy's address.
 
+The Compose file runs the app with a read-only file system (only the data volume and two memory-backed scratch folders are writable), no Linux capability, no way to gain one, and limits on memory, CPU and processes. Set `ZELLES_MEMORY` (default `4g`) and `ZELLES_CPUS` (default `4`) in `.env` to fit the machine. The Ollama container publishes no port.
+
 In Docker, `compose.yaml` publishes the port on 127.0.0.1 only, and a proxy on the host reaches the container from a Docker network address. Put `FORWARDED_ALLOW_IPS=*` in `.env`: only this machine can reach that port.
 
 ## What the server adds itself
