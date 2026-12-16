@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { FilePlus2, Trash2, X } from "lucide-preact";
+import { FilePlus2, FolderPlus, Trash2, X } from "lucide-preact";
 import { Button } from "../components/Button";
 import { TopBar } from "../components/TopBar";
 import { api, tenders, type DocumentRow } from "../lib/api";
 import { count, date, say, t, time } from "../lib/i18n";
 import { href } from "../lib/router";
 import { auth, info } from "../lib/session";
-import { addTender, dismiss, uploads } from "../lib/upload";
+import { addFolder, addTender, dismiss, uploads } from "../lib/upload";
 import { DropVeil } from "../components/DropVeil";
-import { useFileDrop } from "../lib/drop";
+import { pickedFiles, pickedFrom, useFileDrop, type Picked } from "../lib/drop";
 import "./Tenders.css";
 
-const ACCEPT = ".pdf,.docx,.txt,.md";
+const ACCEPT = ".pdf,.docx,.txt,.md,.zip";
 
 const STATUS: Record<string, string> = {
   ready: say("Analysed"),
@@ -25,6 +25,7 @@ export function Tenders() {
   const [rows, setRows] = useState<DocumentRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
+  const folderPicker = useRef<HTMLInputElement>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
   const admin = auth.value.state === "in" && auth.value.me.role === "admin";
 
@@ -46,12 +47,20 @@ export function Tenders() {
     );
   useEffect(() => void load(), []);
 
-  const take = (files: FileList | null) => {
-    for (const file of Array.from(files ?? [])) void addTender(file, load);
+  // One CCTP alone starts a tender as before; a folder, a zip or several files are one
+  // tender's folder, sorted by the server.
+  const take = (items: Picked[]) => {
+    if (!items.length) return;
+    const only = items[0]!;
+    if (items.length === 1 && !/\.zip$/i.test(only.file.name) && !only.path.includes("/")) {
+      void addTender(only.file, load);
+      return;
+    }
+    const top = only.path.includes("/") ? only.path.split("/")[0]! : items.length === 1 ? only.file.name : t("Tender folder");
+    void addFolder(top, items, load);
   };
 
-
-  const dragging = useFileDrop((files) => take(files));
+  const dragging = useFileDrop((files, data) => void pickedFrom(data).then(take, () => take(pickedFiles(files))));
   const sentTo = info.value?.sends_text_to ?? [];
 
   return (
@@ -64,7 +73,11 @@ export function Tenders() {
             {rows && <p class="muted small">{count(rows.length, "{n} tender", "{n} tenders")}</p>}
           </div>
           <div class="page-actions">
-            <input ref={picker} type="file" accept={ACCEPT} multiple hidden onChange={(e) => take((e.currentTarget as HTMLInputElement).files)} />
+            <input ref={picker} type="file" accept={ACCEPT} multiple hidden onChange={(e) => { take(pickedFiles(e.currentTarget.files)); e.currentTarget.value = ""; }} />
+            <input ref={folderPicker} type="file" hidden {...{ webkitdirectory: "" }} onChange={(e) => { take(pickedFiles(e.currentTarget.files)); e.currentTarget.value = ""; }} />
+            <Button icon={<FolderPlus />} onClick={() => folderPicker.current?.click()}>
+              {t("From a folder")}
+            </Button>
             <Button variant="primary" icon={<FilePlus2 />} onClick={() => picker.current?.click()}>
               {t("New tender")}
             </Button>
@@ -72,7 +85,7 @@ export function Tenders() {
         </div>
 
         <p class="drop-line small muted">
-          {t("For now a tender starts from the joinery lot's CCTP: drop it anywhere on this page (PDF, DOCX, TXT or MD, up to {mb} MB). Reading the whole tender folder comes next.", { mb: info.value?.max_upload_mb ?? 50 })}
+          {t("Drop the tender's whole folder (DCE) or its zip anywhere on this page: its files are sorted by kind, and the joinery lot's CCTP and DPGF are read. A CCTP alone works too (PDF, DOCX, TXT or MD).")}
           {sentTo.length > 0 && (
             <strong class="sent"> {t("Its text will be sent to {where}", { where: sentTo.join(", ") })}</strong>
           )}
@@ -82,8 +95,22 @@ export function Tenders() {
           <ul class="uploads" aria-live="polite">
             {uploads.value.map((u) => (
               <li class={u.error ? "upload upload-failed" : "upload"}>
-                <span class="mono clip">{u.name}</span>
-                <span class="upload-stage small">{u.error ? t(u.error) : t(u.stage)}</span>
+                <span class="mono clip">
+                  {u.name}
+                  {u.files != null && <span class="faint"> {count(u.files, "{n} file", "{n} files")}</span>}
+                </span>
+                <span class="upload-stage small">
+                  {u.error ? t(u.error) : t(u.stage)}
+                  {u.choices && (
+                    <span class="upload-choices">
+                      {u.choices.cctps.map((path) => (
+                        <button type="button" class="link-button" onClick={() => void addFolder(u.name, u.choices!.items, load, path)}>
+                          {path}
+                        </button>
+                      ))}
+                    </span>
+                  )}
+                </span>
                 <span class="upload-bar" aria-hidden="true"><span style={{ width: `${Math.round(u.progress * 100)}%` }} /></span>
                 {u.done && u.documentId && !u.error ? (
                   <a class="small" href={href({ name: "tender", id: u.documentId, step: "check" })}>{t("Open")}</a>

@@ -154,6 +154,9 @@ class Settings(BaseSettings):
     ocr_language: str = "fra"
     chunk_max_chars: int = 2400
     max_upload_mb: int = 50
+    max_folder_mb: int = Field(
+        default=1000, description="Largest tender folder (DCE) taken at once, unpacked."
+    )
     retention_days: float | None = Field(
         default=None,
         gt=0,

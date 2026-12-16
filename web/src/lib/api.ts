@@ -8,6 +8,8 @@ export class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    /** What the server said beside the message: the choices it asks for. */
+    readonly detail?: unknown,
   ) {
     super(message);
   }
@@ -33,8 +35,12 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   const res = await fetch(API + path, { ...init, headers: headers(init.headers) });
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as { detail?: unknown };
-    const detail = typeof body.detail === "string" ? body.detail : res.statusText;
-    throw new ApiError(detail, res.status);
+    const detail = body.detail;
+    if (detail && typeof detail === "object" && "message" in detail) {
+      const said = detail as { message: string };
+      throw new ApiError(said.message, res.status, detail);
+    }
+    throw new ApiError(typeof detail === "string" ? detail : res.statusText, res.status);
   }
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
@@ -238,6 +244,15 @@ export interface ReviewChange {
 /** The recap summary: what the header and the tape need. */
 export type RecapSummary = Pick<ReviewedRecap, "counts">;
 
+export interface FolderAdded {
+  document_id: string;
+  job_id: string | null;
+  cached: boolean;
+  cctp: string;
+  dpgf: string | null;
+  files: { path: string; kind: FileKind }[];
+}
+
 export interface Job {
   job_id: string;
   document_id: string;
@@ -299,6 +314,13 @@ export const tenders = {
       body,
     });
   },
+  /** A tender from its whole folder: each file sent with its path in the folder. */
+  addFolder: (items: { file: File; path: string }[], cctp?: string) => {
+    const body = new FormData();
+    for (const { file, path } of items) body.append("files", file, path);
+    const query = cctp ? `?cctp=${encodeURIComponent(cctp)}` : "";
+    return request<FolderAdded>(`/tenders${query}`, { method: "POST", body });
+  },
   job: (id: string) => request<Job>(`/jobs/${encodeURIComponent(id)}`),
   chunk: (id: string, chunk: string) =>
     request<Chunk>(`/documents/${encodeURIComponent(id)}/chunks/${encodeURIComponent(chunk)}`),
@@ -314,9 +336,17 @@ export const tenders = {
 };
 
 /** A file of the tender and what was read from it: values for a CCTP, priced lines for a DPGF. */
+export type FileKind =
+  | "cctp" | "dpgf" | "rc" | "ccap" | "ae" | "cctp_other" | "dpgf_other" | "plan"
+  | "asbestos" | "lead" | "thermal" | "acoustic" | "survey" | "safety" | "schedule"
+  | "form" | "photo" | "other";
+
 export interface TenderFile {
-  kind: "cctp" | "dpgf";
+  kind: FileKind;
   filename: string;
+  /** Where it was in the tender's folder. */
+  path?: string;
+  lot?: string | null;
   size: number | null;
   pages?: number;
   read: number | null;

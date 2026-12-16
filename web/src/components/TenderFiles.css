@@ -58,3 +58,15 @@
 .file-add svg { width: 16px; height: 16px; }
 .file-hint { margin-top: var(--s2); }
 .file-error { margin-top: var(--s2); color: var(--danger); }
+.folder { margin-top: var(--s5); }
+.folder-kind { border-bottom: 1px solid var(--rule); }
+.folder-kind summary {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s2);
+  padding: var(--s1) 0;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.folder-kind ul { display: grid; gap: 0; margin: 0 0 var(--s2); padding: 0 0 0 var(--s3); list-style: none; }
+.folder-kind a { display: block; max-width: 100%; min-height: 24px; line-height: 24px; }

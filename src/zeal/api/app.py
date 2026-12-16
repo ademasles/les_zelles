@@ -8,7 +8,7 @@ import sys
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Annotated, Any, Literal
 from urllib.parse import quote as url_quote
 
@@ -55,6 +55,7 @@ from zeal.handover import (
 )
 from zeal.i18n import LANGS, Lang, reword, reword_note, tr
 from zeal.i18n.fr import FRENCH
+from zeal.ingest.dce import DceError, Kind, Limits, first_page, sort, unpack
 from zeal.ingest.dpgf import DpgfTooLargeError, read_dpgf
 from zeal.ingest.parsers import UnsupportedDocumentError, sniff_media_type
 from zeal.insights import ProductSpec, clarification_questions, compare_product
@@ -337,6 +338,96 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         job_id = state.jobs.submit(document_id)
         return JSONResponse(
             {"document_id": document_id, "job_id": job_id, "cached": False}, status_code=202
+        )
+
+    @app.post("/api/v1/tenders", tags=["documents"], status_code=202)
+    async def add_tender_folder(
+        state: StateDep,
+        who: Who,
+        files: Annotated[list[UploadFile], File(description="The folder's files, or a zip")],
+        cctp: Annotated[
+            str | None, Query(description="The CCTP's path, when the folder holds several")
+        ] = None,
+    ) -> JSONResponse:
+        """A tender from its whole folder (DCE): every file sorted by kind, the joinery
+        lot's CCTP read as a document, its DPGF kept beside it, the rest kept and listed.
+
+        Each file's name may carry its path in the folder ("Plans/RDC.pdf"); an archive is
+        opened, zips inside it too."""
+        limit = settings.max_folder_mb * 1024 * 1024
+        items: list[tuple[str, bytes]] = []
+        total = 0
+        for upload in files:
+            data = await upload.read(limit + 1 - total)
+            total += len(data)
+            if total > limit:
+                raise HTTPException(413, f"folder larger than {settings.max_folder_mb} MB")
+            items.append((upload.filename or "file", data))
+        try:
+            dce = await asyncio.to_thread(
+                lambda: sort(unpack(items, Limits(total_bytes=limit)), first_page)
+            )
+        except DceError as exc:
+            raise HTTPException(413, str(exc)) from exc
+        specs = dce.of(Kind.CCTP)
+        chosen = next((f for f in dce.files if f.path == cctp), None) if cctp else dce.cctp
+        if chosen is None:
+            raise HTTPException(
+                422,
+                {
+                    "message": (
+                        "no CCTP found in the folder" if not specs else
+                        "the folder holds several CCTPs and none names the joinery lot: pick one"
+                    ),
+                    "cctps": [f.path for f in specs],
+                },
+            )  # fmt: skip
+        try:
+            media_type = sniff_media_type(chosen.data, chosen.name)
+        except UnsupportedDocumentError as exc:
+            raise HTTPException(415, str(exc)) from exc
+        chosen.kind, chosen.joinery = Kind.CCTP, True
+        for other in specs:
+            if other is not chosen and other.kind is Kind.CCTP:
+                other.kind = Kind.CCTP_OTHER
+        document_id = document_id_for(chosen.data)
+        cached = state.workspace.exists(document_id)
+        job_id = None
+        if not cached:
+            state.workspace.register(
+                document_id, chosen.name, media_type, chosen.data, added_by=who.name
+            )
+            job_id = state.jobs.submit(document_id)
+        listing = [
+            {"path": f.path, "kind": f.kind.value, "lot": f.lot, "joinery": f.joinery,
+             "size": len(f.data), "by": f.by}
+            for f in dce.files
+        ]  # fmt: skip
+        await asyncio.to_thread(
+            state.workspace.keep_folder, document_id, listing, [f.data for f in dce.files]
+        )
+        price = dce.dpgf
+        dpgf_read: int | None = None
+        if price is not None:
+            try:
+                lines = await asyncio.to_thread(read_dpgf, price.data, price.name)
+                await asyncio.to_thread(
+                    state.workspace.attach_dpgf, document_id, price.name, price.data, by=who.name
+                )
+                dpgf_read = len(lines)
+            except Exception:
+                log.warning("the folder's DPGF could not be read", exc_info=True)
+        return JSONResponse(
+            {
+                "document_id": document_id,
+                "job_id": job_id,
+                "cached": cached,
+                "cctp": chosen.path,
+                "dpgf": price.path if price is not None and dpgf_read is not None else None,
+                "files": listing,
+                "skipped": dce.skipped,
+            },
+            status_code=200 if cached else 202,
         )
 
     @app.get("/api/v1/documents", tags=["documents"], dependencies=[api])
@@ -646,7 +737,41 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     "url": f"/api/v1/documents/{document_id}/dpgf",
                 }
             )
+        folder_files = await asyncio.to_thread(state.workspace.folder_files, document_id)
+        taken = {files[0]["filename"], *(f["filename"] for f in files[1:])}
+        for n, f in enumerate(folder_files):
+            name = PurePosixPath(f["path"]).name
+            if f["kind"] in {"cctp", "dpgf"} and name in taken:
+                continue
+            files.append(
+                {
+                    "kind": f["kind"],
+                    "filename": name,
+                    "path": f["path"],
+                    "size": f["size"],
+                    "lot": f.get("lot"),
+                    "read": None,
+                    "url": f"/api/v1/documents/{document_id}/folder/{n}",
+                }
+            )
         return files
+
+    @app.get("/api/v1/documents/{document_id}/folder/{n}", tags=["documents"], dependencies=[api])
+    async def folder_file(state: StateDep, document_id: str, n: int) -> Response:
+        """One file of the tender's folder, as it came."""
+        try:
+            listing = await asyncio.to_thread(state.workspace.folder_files, document_id)
+            data = await asyncio.to_thread(state.workspace.folder_file, document_id, n)
+        except DocumentNotFoundError as exc:
+            raise HTTPException(404, "not found") from exc
+        if data is None or not 0 <= n < len(listing):
+            raise HTTPException(404, "no such file in the tender's folder")
+        name = PurePosixPath(listing[n]["path"]).name
+        return Response(
+            data,
+            media_type="application/octet-stream",
+            headers={"Content-Disposition": f"attachment; filename*=UTF-8''{url_quote(name)}"},
+        )
 
     @app.put("/api/v1/documents/{document_id}/dpgf", tags=["documents"])
     async def add_dpgf(
