@@ -1,9 +1,9 @@
-// The tender's documents, by kind, with what was read in each. For now a tender is its
-// CCTP and, when added, its DPGF; reading the whole folder comes with roadmap item 1A.0.
+// The tender's documents, by kind, with what was read in each: the joinery lot's CCTP and
+// DPGF first, then the rest of the tender's folder, grouped by kind.
 import { useRef, useState } from "preact/hooks";
 import { FileSpreadsheet, FileText, Plus, X } from "lucide-preact";
-import type { TenderFile } from "../lib/api";
-import { count, t } from "../lib/i18n";
+import type { FileKind, TenderFile } from "../lib/api";
+import { count, say, t } from "../lib/i18n";
 import "./TenderFiles.css";
 
 interface Props {
@@ -14,7 +14,56 @@ interface Props {
   onRemoveDpgf: () => void;
 }
 
-const KIND: Record<TenderFile["kind"], string> = { cctp: "CCTP", dpgf: "DPGF" };
+const KIND: Record<FileKind, string> = {
+  cctp: "CCTP",
+  dpgf: "DPGF",
+  rc: say("Consultation rules"),
+  ccap: say("Contract terms (CCAP)"),
+  ae: say("Tender form (AE)"),
+  cctp_other: say("Other lots' CCTPs"),
+  dpgf_other: say("Other lots' price breakdowns"),
+  plan: say("Plans"),
+  asbestos: say("Asbestos surveys"),
+  lead: say("Lead surveys"),
+  thermal: say("Thermal studies"),
+  acoustic: say("Acoustic studies"),
+  survey: say("Other surveys and diagnostics"),
+  safety: say("Site safety (PGC)"),
+  schedule: say("Schedule"),
+  form: say("Forms to fill"),
+  photo: say("Photos"),
+  other: say("Not sorted"),
+};
+// the order a joinery estimator looks for them in
+const ORDER: FileKind[] = [
+  "rc", "ccap", "ae", "asbestos", "lead", "thermal", "acoustic", "survey", "plan",
+  "schedule", "safety", "form", "cctp_other", "dpgf_other", "photo", "other",
+];
+
+function Folder({ files }: { files: TenderFile[] }) {
+  const rest = ORDER.map((kind) => [kind, files.filter((f) => f.kind === kind)] as const).filter(([, fs]) => fs.length);
+  if (!rest.length) return null;
+  return (
+    <div class="folder">
+      <h3 class="files-title">{t("Tender folder")}</h3>
+      {rest.map(([kind, fs]) => (
+        <details class="folder-kind">
+          <summary>
+            <span>{t(KIND[kind])}</span>
+            <span class="faint">{fs.length}</span>
+          </summary>
+          <ul>
+            {fs.map((f) => (
+              <li>
+                <a class="clip xs" href={f.url} download title={f.path ?? f.filename}>{f.path ?? f.filename}</a>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ))}
+    </div>
+  );
+}
 
 export function TenderFiles({ files, busy, error, onAddDpgf, onRemoveDpgf }: Props) {
   const input = useRef<HTMLInputElement>(null);
@@ -25,11 +74,11 @@ export function TenderFiles({ files, busy, error, onAddDpgf, onRemoveDpgf }: Pro
     <section class="tender-files" aria-labelledby="files-title">
       <h2 id="files-title" class="files-title">{t("Documents")}</h2>
       <ul>
-        {files?.map((file) => (
+        {files?.filter((f) => f.kind === "cctp" || f.kind === "dpgf").map((file) => (
           <li class="file" key={file.kind}>
             <span class="file-icon" aria-hidden="true">{file.kind === "dpgf" ? <FileSpreadsheet /> : <FileText />}</span>
             <span class="file-body">
-              <span class="file-kind">{KIND[file.kind]}</span>
+              <span class="file-kind">{t(KIND[file.kind])}</span>
               <a class="file-name clip" href={file.url} download title={file.filename}>
                 {file.filename}
               </a>
@@ -87,7 +136,7 @@ export function TenderFiles({ files, busy, error, onAddDpgf, onRemoveDpgf }: Pro
         </>
       )}
       {error && <p class="file-error xs" role="alert">{t(error)}</p>}
-      <p class="xs faint file-hint">{t("The other documents of the tender folder come with folder reading.")}</p>
+      {files && <Folder files={files} />}
     </section>
   );
 }

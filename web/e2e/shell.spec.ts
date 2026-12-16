@@ -1,7 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { KEY } from "../playwright.config";
-import { DPGF } from "./seed";
+import { readFileSync } from "node:fs";
+import { DPGF, SAMPLE } from "./seed";
 
 const WCAG = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
@@ -77,7 +78,7 @@ test("the workspace opens on the queue, with its progress and one export menu", 
 
 test("the language switch puts the whole screen in French", async ({ page }) => {
   await signIn(page);
-  await page.getByRole("button", { name: "FR" }).click();
+  await page.getByRole("button", { name: "FR", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Appels d'offres", level: 1 })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("lang", "fr");
   await page.reload();
@@ -291,7 +292,7 @@ test("an administrator deletes a tender after saying so twice", async ({ page, i
   await expect(page.getByRole("link", { name: /Résidence Les Tilleuls/ })).toBeVisible();
   const before = await page.locator("table.tenders tbody tr").count();
   // a second tender, so the shared sample stays for the other tests
-  await page.locator('input[type="file"]').setInputFiles({ name: "spare.md", mimeType: "text/markdown", buffer: Buffer.from("# Lot 05\n\nFenêtres en PVC blanc.\n") });
+  await page.locator('input[type="file"][accept]').setInputFiles({ name: "spare.md", mimeType: "text/markdown", buffer: Buffer.from("# Lot 05\n\nFenêtres en PVC blanc.\n") });
   await expect(page.locator("table.tenders tbody tr")).toHaveCount(before + 1, { timeout: 20_000 });
   await expect(page.getByRole("row", { name: /spare\.md/ })).toContainText("Analysed", { timeout: 20_000 });
   const row = page.getByRole("row", { name: /spare\.md/ });
@@ -299,4 +300,27 @@ test("an administrator deletes a tender after saying so twice", async ({ page, i
   await noViolations(page);
   await row.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(page.locator("table.tenders tbody tr")).toHaveCount(before);
+});
+
+test("a tender comes from its folder, its files sorted by kind", async ({ page, isMobile }) => {
+  test.skip(isMobile, "one project adds the folder's tender");
+  await signIn(page);
+  const before = await page.locator("table.tenders tbody tr").count();
+  // a folder of its own: the sample CCTP made different, its DPGF and two other pieces
+  const cctp = Buffer.concat([readFileSync(SAMPLE), Buffer.from("\n\nDossier complet.\n")]);
+  await page.locator('input[type="file"][accept]').setInputFiles([
+    { name: "CCTP Lot 05 Menuiseries exterieures.md", mimeType: "text/markdown", buffer: cctp },
+    { name: "DPGF Lot 05 Menuiseries exterieures.xlsx", mimeType: "application/octet-stream", buffer: readFileSync(DPGF) },
+    { name: "01 RC.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 rc") },
+    { name: "Reperage amiante.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 amiante") },
+  ]);
+  await expect(page.locator(".upload").filter({ hasText: "4 files" })).toContainText("Analysed", { timeout: 30_000 });
+  await expect(page.locator("table.tenders tbody tr")).toHaveCount(before + 1);
+  await page.locator(".upload").getByRole("link", { name: "Open" }).click();
+  const files = page.getByRole("region", { name: "Documents" });
+  await expect(files.getByText("DPGF", { exact: true })).toBeVisible();
+  await expect(files.getByText("Consultation rules")).toBeVisible();
+  await files.getByText("Asbestos surveys").click();
+  await expect(files.getByRole("link", { name: "Reperage amiante.pdf" })).toBeVisible();
+  await noViolations(page);
 });

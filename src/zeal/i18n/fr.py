@@ -607,9 +607,6 @@ _UI = {
     ),
     "Reading the DPGF…": "Lecture du DPGF…",
     "Remove the DPGF": "Retirer le DPGF",
-    "The other documents of the tender folder come with folder reading.": (
-        "Les autres pièces du dossier viendront avec la lecture du dossier complet."
-    ),
     "{n} priced line read": "{n} ligne chiffrée lue",
     "{n} priced lines read": "{n} lignes chiffrées lues",
     "{n} value read": "{n} valeur lue",
@@ -634,11 +631,6 @@ _UI = {
     ),
     "Corrected": "Corrigée",
     "Dismiss": "Masquer",
-    "For now a tender starts from the joinery lot's CCTP: drop it anywhere on this page (PDF, DOCX, TXT or MD, up to {mb} MB). Reading the whole tender folder comes next.": (
-        "Pour l'instant, un appel d'offres part du CCTP du lot menuiseries : déposez-le n'importe "
-        "où sur cette page (PDF, DOCX, TXT ou MD, jusqu'à {mb} Mo). La lecture du dossier complet "
-        "arrive ensuite."
-    ),
     "Drop to analyse": "Déposez pour analyser",
     "Every value read, with its source": "Chaque valeur lue, avec sa source",
     "Export": "Exporter",
@@ -729,6 +721,36 @@ _UI = {
     "{name}'s key": "Clé de {name}",
     "only an administrator manages people": "seul un administrateur gère les personnes",
     "you cannot revoke your own key": "vous ne pouvez pas arrêter votre propre clé",
+    "Acoustic studies": "Études acoustiques",
+    "Asbestos surveys": "Repérages amiante",
+    "Consultation rules": "Règlement de la consultation",
+    "Contract terms (CCAP)": "Clauses administratives (CCAP)",
+    "Drop the tender's whole folder (DCE) or its zip anywhere on this page: its files are sorted by kind, and the joinery lot's CCTP and DPGF are read. A CCTP alone works too (PDF, DOCX, TXT or MD).": (
+        "Déposez le dossier complet de l'appel d'offres (DCE) ou son zip n'importe où sur "
+        "cette page : ses fichiers sont classés par type, et le CCTP et le DPGF du lot "
+        "menuiseries sont lus. Un CCTP seul fonctionne aussi (PDF, DOCX, TXT ou MD)."
+    ),
+    "Forms to fill": "Formulaires à remplir",
+    "From a folder": "Depuis un dossier",
+    "Lead surveys": "Constats plomb",
+    "Not sorted": "Non classés",
+    "Other lots' CCTPs": "CCTP des autres lots",
+    "Other lots' price breakdowns": "DPGF des autres lots",
+    "Other surveys and diagnostics": "Autres diagnostics et relevés",
+    "Photos": "Photos",
+    "Plans": "Plans",
+    "Schedule": "Planning",
+    "Sending the folder": "Envoi du dossier",
+    "Site safety (PGC)": "Sécurité du chantier (PGC)",
+    "Tender folder": "Dossier de l'appel d'offres",
+    "Tender form (AE)": "Acte d'engagement (AE)",
+    "Thermal studies": "Études thermiques",
+    "{n} file": "{n} fichier",
+    "{n} files": "{n} fichiers",
+    "no CCTP found in the folder": "aucun CCTP trouvé dans le dossier",
+    "the folder holds several CCTPs and none names the joinery lot: pick one": (
+        "le dossier contient plusieurs CCTP et aucun ne nomme le lot menuiseries : choisissez-en un"
+    ),
     "Copied": "Copié",
     "Previous interface": "Interface précédente",
     "Copy the questions": "Copier les questions",
