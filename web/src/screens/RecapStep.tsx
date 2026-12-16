@@ -6,7 +6,8 @@ import { Mark, type LineState } from "../components/Mark";
 import { tenders, type RecapValue, type ReviewChange, type ReviewedRecap } from "../lib/api";
 import { count, fieldLabels, t } from "../lib/i18n";
 import { answers, queueOf, type Entry } from "../lib/queue";
-import { columnName } from "./CheckStep";
+import { showSource } from "../lib/source";
+import { columnName, sourceOf } from "./CheckStep";
 import "./RecapStep.css";
 
 type Editing = { c: number; r: number; i: number | null; text: string; field: string };
@@ -20,6 +21,24 @@ function stateOf(v: RecapValue): LineState | null {
 
 function pct(share: number): string {
   return `${Math.round(share * 100)} %`;
+}
+
+/** A line's words; a button that shows where it was read, when it was read somewhere. */
+function LineText({ v, column, row }: { v: RecapValue; column: string; row: string }) {
+  const words = (
+    <>
+      {v.value}
+      {v.label && <span class="muted"> ({v.label})</span>}
+      {v.page != null && <span class="faint small"> {t("p. {n}", { n: v.page })}</span>}
+    </>
+  );
+  const from = sourceOf(v, column, row);
+  if (!from) return <span class="recap-text">{words}</span>;
+  return (
+    <button type="button" class="recap-text recap-source" onClick={() => showSource({ ...from, picked: true })}>
+      {words}
+    </button>
+  );
 }
 
 export function RecapStep({ id, reviewed, onChanged }: { id: string; reviewed: ReviewedRecap; onChanged: () => Promise<void> }) {
@@ -142,11 +161,7 @@ export function RecapStep({ id, reviewed, onChanged }: { id: string; reviewed: R
                               return (
                                 <li class={`recap-line is-${v.review}`} title={v.review === "edited" && v.drafted ? t("Draft: {drafted}", { drafted: v.drafted }) : v.quote || undefined}>
                                   {state && <Mark state={state} quiet />}
-                                  <span class="recap-text">
-                                    {v.value}
-                                    {v.label && <span class="muted"> ({v.label})</span>}
-                                    {v.page != null && <span class="faint small"> {t("p. {n}", { n: v.page })}</span>}
-                                  </span>
+                                  <LineText v={v} column={col.title} row={row.label} />
                                   {v.field && (
                                     <span class="recap-acts">
                                       {v.review === "removed" ? (
@@ -168,10 +183,7 @@ export function RecapStep({ id, reviewed, onChanged }: { id: string; reviewed: R
                             {toCheck.map((e) => (
                               <li class="recap-line is-check" title={t("To check: {why}.", { why: e.value.check || t("its rule is often wrong") })}>
                                 <Mark state="check" quiet />
-                                <span class="recap-text">
-                                  {e.value.value}
-                                  {e.value.page != null && <span class="faint small"> {t("p. {n}", { n: e.value.page })}</span>}
-                                </span>
+                                <LineText v={e.value} column={col.title} row={row.label} />
                                 <span class="recap-acts">
                                   <button type="button" class="icon-btn" aria-label={t("Take it into the recap")} title={t("Take it into the recap")} disabled={busy} onClick={() => void send(answers.take(e))}><Check /></button>
                                   <button type="button" class="icon-btn" aria-label={t("Leave out")} title={t("Leave out")} disabled={busy} onClick={() => void send(answers.leave(e))}><X /></button>

@@ -109,6 +109,18 @@ export interface DocumentDetail {
   sheet: Sheet;
   coverage: number;
   conflicts: unknown[];
+  /** Whether the CCTP has pages to show: a PDF, or a file turned into one. */
+  paginated?: boolean;
+}
+
+/** A passage of the CCTP, as the outline cuts it. */
+export interface Chunk {
+  id: string;
+  text: string;
+  page_start: number | null;
+  page_end: number | null;
+  section_path: string[];
+  locator: string;
 }
 
 export interface RecapCounts {
@@ -223,6 +235,8 @@ export const tenders = {
     });
   },
   job: (id: string) => request<Job>(`/jobs/${encodeURIComponent(id)}`),
+  chunk: (id: string, chunk: string) =>
+    request<Chunk>(`/documents/${encodeURIComponent(id)}/chunks/${encodeURIComponent(chunk)}`),
   files: (id: string) => request<TenderFile[]>(`/documents/${encodeURIComponent(id)}/files`),
   addDpgf: (id: string, file: File) => {
     const body = new FormData();
