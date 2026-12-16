@@ -168,7 +168,7 @@ All settings are environment variables prefixed `ZELLES_` (or a `.env` file). Se
 | `ZELLES_API_KEY` | unset | Protects the API when set |
 | `ZELLES_RETENTION_DAYS` | unset | Deletes each document, with its analysis and review, this many days after it was added; checked at start, then hourly |
 | `ZELLES_OCR_ENABLED` | `true` | OCR for scanned pages (Tesseract, else Docling) |
-| `ZELLES_RECAP_TEMPLATE` | unset | TOML recap form, or a folder of them; one row per field when unset. See [the example](docs/recap-template.example.toml) |
+| `ZELLES_RECAP_TEMPLATE` | unset | TOML recap form, or a folder of them; one row per field when unset. See [the example](docs/recap-template.example.toml). A file with team columns is the firm's hand-over sheet ([example](docs/handover-form.example.toml)) |
 | `ZELLES_RECAP_CHECK_BELOW` | `0.4` | Recap lines from a rule right less often than this on the public train tenders are offered to check, not shown; `0` shows them all |
 
 ## Project layout

@@ -16,6 +16,7 @@ Complete rewrite as an installable Python package (`zelles`). The project is now
 - Agent tool registry shared by an agent loop, the HTTP API and an MCP server.
 - FastAPI service with background jobs and SSE progress, SQLAlchemy and Alembic storage, web UI, typer CLI.
 - Golden-set evaluation harness, CI, Docker image and compose file.
+- The firm's hand-over sheet: its own rows and team columns, one column drafted from the recap (rows ticked from the tender's values, an acoustic ladder line picked by the figure asked), on screen, in print and first in the recap workbook with every mark's sources.
 - The Compose file runs the app read-only, without capabilities, with memory, CPU and process limits.
 
 ### Changed

@@ -16,7 +16,7 @@ import re
 import tomllib
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from pathlib import Path
-from typing import Literal, NamedTuple
+from typing import TYPE_CHECKING, Literal, NamedTuple
 
 from pydantic import BaseModel, Field, computed_field, model_validator
 
@@ -41,6 +41,9 @@ from zelles.extraction.confidence import RuleRecord
 from zelles.extraction.scope import focus_on_joinery
 from zelles.i18n import COLON, SEMICOLON, Lang, reword, reword_note, tr
 from zelles.retrieval.text import comparable, fold
+
+if TYPE_CHECKING:
+    from zelles.handover import Handover, HandoverForm
 
 _ILLEGAL_XML = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f￾￿]")
 
@@ -121,9 +124,9 @@ def load_templates(path: Path) -> list[RecapTemplate]:
     each with its rows and the fields a row takes; see docs/recap-template.example.toml.
     """
     files = sorted(path.glob("*.toml")) if path.is_dir() else [path]
-    return [
-        RecapTemplate.model_validate(tomllib.loads(f.read_text(encoding="utf-8"))) for f in files
-    ]
+    found = [tomllib.loads(f.read_text(encoding="utf-8")) for f in files]
+    # a file with team columns is a hand-over sheet (zelles.handover), not a recap form
+    return [RecapTemplate.model_validate(data) for data in found if "roles" not in data]
 
 
 def choose_template(templates: Sequence[RecapTemplate], book: ItemBook) -> RecapTemplate:
@@ -622,9 +625,16 @@ def recap_workbook(
     check: Mapping[str, RuleRecord] | None = None,
     *,
     lang: Lang = "en",
+    forms: Sequence[HandoverForm] = (),
 ) -> bytes:
-    """The recap workbook of an analysed document, on the form that fits its items."""
-    return recap_to_xlsx(draft_for(sheet, chunks, templates, dpgf, check), lang)
+    """The recap workbook of an analysed document, on the form that fits its items, with
+    the firm's hand-over sheet first when it has one."""
+    from zelles.handover import choose_form, fill_form  # noqa: PLC0415
+
+    recap = draft_for(sheet, chunks, templates, dpgf, check)
+    form = choose_form(forms, recap)
+    handover = fill_form(recap, form, chunks, lang) if form else None
+    return recap_to_xlsx(recap, lang, handover)
 
 
 def item_book(sheet: SpecSheet, chunks: Sequence[Chunk], check: Collection[str] = ()) -> ItemBook:
@@ -1058,12 +1068,14 @@ def _title(title: str, lang: Lang) -> str:
     return tr(title, lang) if title == GENERAL_COLUMN else title
 
 
-def recap_to_xlsx(recap: Recap, lang: Lang = "en") -> bytes:
+def recap_to_xlsx(recap: Recap, lang: Lang = "en", handover: Handover | None = None) -> bytes:
     """The recap as a workbook: the form, every value with its quote, and what no item took.
 
     The lines to check have a sheet of their own, after the form: each with its quote and
     its rule's record, so the estimator can take the right ones into the recap. The sheets,
-    heads and notes are in ``lang``; the tender's words stay as the CCTP writes them.
+    heads and notes are in ``lang``; the tender's words stay as the CCTP writes them. With
+    the firm's ``handover`` sheet drafted, it comes first, in the firm's layout, with its
+    sources and its observations draft.
     """
     from openpyxl import Workbook  # noqa: PLC0415
     from openpyxl.styles import Alignment, Font, PatternFill  # noqa: PLC0415
@@ -1129,10 +1141,30 @@ def recap_to_xlsx(recap: Recap, lang: Lang = "en") -> bytes:
     add("Not on an item", lambda s: _not_on_an_item(s, recap, lang), widths)
     if recap.has_dpgf:
         add("DPGF", lambda s: _dpgf(s, recap, lang), {"A": 30, "C": 36, "G": 70})
+    _put_first(wb, handover, lang)
+    return _saved(wb)
 
+
+def _saved(wb: object) -> bytes:
+    from openpyxl import Workbook  # noqa: PLC0415
+
+    assert isinstance(wb, Workbook)
     buffer = io.BytesIO()
     wb.save(buffer)
     return buffer.getvalue()
+
+
+def _put_first(wb: object, handover: Handover | None, lang: Lang) -> None:
+    """The firm's hand-over sheet and its sources, if it has one, before the recap, opened on."""
+    from openpyxl import Workbook  # noqa: PLC0415
+
+    from zelles.handover import add_handover_sheets  # noqa: PLC0415
+
+    assert isinstance(wb, Workbook)
+    if handover is None:
+        return
+    add_handover_sheets(wb, handover, lang)
+    wb.active = 0
 
 
 def _note(recap: Recap, lang: Lang, *, offered: bool, asked: bool, found: bool) -> str:
