@@ -105,12 +105,28 @@ class Workspace:
         path = self.path(document_id) / "rendition.pdf"
         return path if path.exists() else None
 
+    def original(self, document_id: str) -> tuple[str, bytes]:
+        """The uploaded file as it was sent: its name and its bytes."""
+        with self.sessions() as session:
+            row = session.get(DocumentRow, document_id)
+        files = sorted(self.path(document_id).glob("original.*"))
+        if row is None or not files:
+            raise DocumentNotFoundError(document_id)
+        return row.filename, files[0].read_bytes()
+
     # ------------------------------------------------------------------ write
     def register(self, document_id: str, filename: str, media_type: str, data: bytes) -> None:
         folder = self.path(document_id)
         folder.mkdir(parents=True, exist_ok=True)
         suffix = Path(filename).suffix.lower() or ".bin"
-        (folder / f"original{suffix}").write_bytes(data)
+        # Written under another name first: a stop mid-write leaves no half file to analyse.
+        partial = folder / f"upload{suffix}.part"
+        partial.write_bytes(data)
+        stored = folder / f"original{suffix}"
+        partial.replace(stored)
+        for old in folder.glob("original.*"):
+            if old != stored:
+                old.unlink()
         with self.sessions.begin() as session:
             row = session.get(DocumentRow, document_id)
             if row is None:

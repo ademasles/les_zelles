@@ -22,6 +22,7 @@ Complete rewrite as an installable Python package (`zelles`). The project is now
 - SQLite is opened with write-ahead logging, enforced foreign keys and a busy timeout, and a damaged database file is refused at start.
 
 ### Changed
+- Analyses that were queued or running when the server stopped are queued again at the next start, from the file kept on disk, instead of being marked failed.
 - The Compose file now runs the app read-only, without capabilities, with memory, CPU and process limits.
 - Rules cover more real CCTP wordings (dotted AFNOR standards, SWC / TL global, facade dB apart from box and inlet ratings, plaxé and laqué finishes, "type X ou équivalent" routed by subject) and no longer emit free-text catch-alls for air inlets, caulking or profiles.
 - The evaluation matcher treats separator, dotted-abbreviation and ordinal variants as equal ("NF P 20-501" = "20.501", "D.T.U. n°39" = "DTU 39", "1er" = "1").

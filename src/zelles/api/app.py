@@ -261,7 +261,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 {"document_id": document_id, "job_id": None, "cached": True}, status_code=200
             )
         state.workspace.register(document_id, filename, media_type, data)
-        job_id = state.jobs.submit(document_id, filename, data)
+        job_id = state.jobs.submit(document_id)
         return JSONResponse(
             {"document_id": document_id, "job_id": job_id, "cached": False}, status_code=202
         )
