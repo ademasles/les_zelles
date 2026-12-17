@@ -238,3 +238,19 @@ def test_a_folder_sent_file_by_file_with_two_specs_and_no_joinery_lot_asks_which
         assert picked.status_code == 202 and picked.json()["cctp"] == "CCTP Lot 02.md"
         none = client.post("/api/v1/tenders", files=[("files", ("plan.pdf", b"%PDF"))])
         assert none.status_code == 422 and "no CCTP" in none.json()["detail"]["message"]
+
+
+def test_a_folder_with_no_file_named_cctp_offers_its_written_pieces(tmp_path: Path) -> None:
+    files = [
+        ("files", ("DCE/Piece 3.md", CCTP.encode())),
+        ("files", ("DCE/01 RC.md", b"# Reglement\n\nRemise des offres.\n")),
+        ("files", ("DCE/Plans/RDC.pdf", b"%PDF-1.4 plan")),
+    ]
+    with _client(tmp_path) as client:
+        asked = client.post("/api/v1/tenders", files=files)
+        assert asked.status_code == 422
+        detail = asked.json()["detail"]
+        assert "pick the file" in detail["message"]
+        assert detail["cctps"] == ["Piece 3.md", "01 RC.md"]  # unsorted first, no plans
+        picked = client.post("/api/v1/tenders?cctp=Piece%203.md", files=files)
+        assert picked.status_code == 202 and picked.json()["cctp"] == "Piece 3.md"
