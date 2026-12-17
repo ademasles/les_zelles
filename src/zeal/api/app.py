@@ -373,14 +373,31 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         specs = dce.of(Kind.CCTP)
         chosen = next((f for f in dce.files if f.path == cctp), None) if cctp else dce.cctp
         if chosen is None:
+            # none named as such: the written pieces that could be it, the unsorted first
+            readable = [
+                f
+                for f in dce.files
+                if f.suffix in {".pdf", ".docx", ".md", ".txt"}
+                and f.kind
+                in {
+                    Kind.OTHER,
+                    Kind.CCTP_OTHER,
+                    Kind.DPGF,
+                    Kind.DPGF_OTHER,
+                    Kind.CCAP,
+                    Kind.RC,
+                    Kind.AE,
+                }
+            ]
+            readable.sort(key=lambda f: f.kind is not Kind.OTHER)
             raise HTTPException(
                 422,
                 {
                     "message": (
-                        "no CCTP found in the folder" if not specs else
+                        "no CCTP found in the folder: pick the file that holds it" if not specs else
                         "the folder holds several CCTPs and none names the joinery lot: pick one"
                     ),
-                    "cctps": [f.path for f in specs],
+                    "cctps": [f.path for f in specs] or [f.path for f in readable[:15]],
                 },
             )  # fmt: skip
         try:

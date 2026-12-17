@@ -350,7 +350,39 @@ def sort(dce: Dce, first_page: Callable[[DceFile], str] | None = None) -> Dce:
             f.by = "none"
     _other_lots(dce, Kind.CCTP, Kind.CCTP_OTHER)
     _other_lots(dce, Kind.DPGF, Kind.DPGF_OTHER)
+    if first_page and dce.cctp is None:
+        _cctp_by_cover(dce, first_page)
     return dce
+
+
+_COVER_CHARS = 800
+_SPEC = next(p for k, p in _PATTERNS if k is Kind.CCTP)
+
+
+def _cctp_by_cover(dce: Dce, first_page: Callable[[DceFile], str]) -> None:
+    """When the names leave the joinery lot's spec unknown, the covers may say it: among
+    several specs, the one whose cover names the joinery lot; with none named, a written
+    piece whose cover says it is the technical spec."""
+
+    def cover(f: DceFile) -> str:
+        return _said(first_page(f)[:_COVER_CHARS]) if f.suffix in {".pdf", ".docx"} else ""
+
+    def names_joinery(head: str) -> bool:
+        return bool(_JOINERY.search(head)) and not _OTHER_JOINERY.search(head)
+
+    specs = dce.of(Kind.CCTP)
+    if len(specs) > 1:
+        for f in specs:
+            if names_joinery(cover(f)):
+                f.joinery, f.by = True, "first page"
+        return
+    if specs:
+        return
+    written = [f for f in dce.files if f.kind in {Kind.OTHER, Kind.DPGF, Kind.CCTP_OTHER}]
+    found = [(f, head) for f in written if _SPEC.search(head := cover(f))]
+    for f, head in found:
+        f.kind, f.by = Kind.CCTP, "first page"
+        f.joinery = f.joinery or names_joinery(head)
 
 
 def _other_lots(dce: Dce, kind: Kind, other: Kind) -> None:
@@ -363,7 +395,7 @@ def _other_lots(dce: Dce, kind: Kind, other: Kind) -> None:
     if len(found) <= 1 or not (lots or any(f.joinery for f in found)):
         return
     for f in found:
-        if f.joinery or lots_of(f.lot) == lots:
+        if f.joinery or (lots and lots_of(f.lot) == lots):
             f.joinery = True
         elif f.lot is not None and not lots_of(f.lot) & lots:
             f.kind = other

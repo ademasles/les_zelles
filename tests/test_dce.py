@@ -185,6 +185,27 @@ def test_a_file_its_name_does_not_place_is_read_on_its_first_page() -> None:
     assert isinstance(first, DceFile)
 
 
+def test_the_covers_tell_the_joinery_spec_when_the_names_do_not() -> None:
+    covers = {
+        "CCTP/Lot A.pdf": "Cahier des clauses techniques particulieres\nGros oeuvre",
+        "CCTP/Lot B.pdf": "Cahier des clauses techniques particulieres\nMenuiseries exterieures",
+        "CCTP + DPGF/Piece 1.pdf": "Cahier des clauses techniques particulieres\nTous lots",
+        "CCTP + DPGF/Piece 2.pdf": "Decomposition du prix global et forfaitaire",
+    }
+    several = sort(
+        unpack([(p, b"%PDF" + p.encode()) for p in list(covers)[:2]]),
+        lambda f: covers[next(p for p in covers if p.endswith(f.path))],
+    )
+    assert several.cctp is not None and several.cctp.path == "Lot B.pdf"
+    # none named: the piece in the "CCTP + DPGF" folder whose cover is a spec
+    none = sort(
+        unpack([(p, b"%PDF" + p.encode()) for p in list(covers)[2:]]),
+        lambda f: covers[next(p for p in covers if p.endswith(f.path))],
+    )
+    assert none.cctp is not None and none.cctp.path == "Piece 1.pdf"
+    assert none.cctp.by == "first page"
+
+
 def _wait(client: TestClient, job: str) -> None:
     for _ in range(100):
         if client.get(f"/api/v1/jobs/{job}").json()["status"] == "done":
@@ -238,3 +259,19 @@ def test_a_folder_sent_file_by_file_with_two_specs_and_no_joinery_lot_asks_which
         assert picked.status_code == 202 and picked.json()["cctp"] == "CCTP Lot 02.md"
         none = client.post("/api/v1/tenders", files=[("files", ("plan.pdf", b"%PDF"))])
         assert none.status_code == 422 and "no CCTP" in none.json()["detail"]["message"]
+
+
+def test_a_folder_with_no_file_named_cctp_offers_its_written_pieces(tmp_path: Path) -> None:
+    files = [
+        ("files", ("DCE/Piece 3.md", CCTP.encode())),
+        ("files", ("DCE/01 RC.md", b"# Reglement\n\nRemise des offres.\n")),
+        ("files", ("DCE/Plans/RDC.pdf", b"%PDF-1.4 plan")),
+    ]
+    with _client(tmp_path) as client:
+        asked = client.post("/api/v1/tenders", files=files)
+        assert asked.status_code == 422
+        detail = asked.json()["detail"]
+        assert "pick the file" in detail["message"]
+        assert detail["cctps"] == ["Piece 3.md", "01 RC.md"]  # unsorted first, no plans
+        picked = client.post("/api/v1/tenders?cctp=Piece%203.md", files=files)
+        assert picked.status_code == 202 and picked.json()["cctp"] == "Piece 3.md"

@@ -747,7 +747,9 @@ _UI = {
     "Thermal studies": "Études thermiques",
     "{n} file": "{n} fichier",
     "{n} files": "{n} fichiers",
-    "no CCTP found in the folder": "aucun CCTP trouvé dans le dossier",
+    "no CCTP found in the folder: pick the file that holds it": (
+        "aucun CCTP trouvé dans le dossier : choisissez le fichier qui le contient"
+    ),
     "the folder holds several CCTPs and none names the joinery lot: pick one": (
         "le dossier contient plusieurs CCTP et aucun ne nomme le lot menuiseries : choisissez-en un"
     ),
