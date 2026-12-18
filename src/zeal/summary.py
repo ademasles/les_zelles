@@ -1,0 +1,213 @@
+"""The go/no-go summary of a tender: what an agency reads first to decide whether to answer.
+
+It gathers what the readers found, under fixed headings: the joinery lot and where the
+works are, the frame materials and how much joinery the lot holds, the dates and terms of
+the consultation and contract, the asbestos surveys' pages on joinery, and what the folder
+holds, lacks, or gives no text to read. Each fact keeps its passage, page and file; a
+fact no document gives is listed as not found. It decides nothing for the reader."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable, Sequence
+from typing import Any
+
+from zeal.asbestos import garbled
+from zeal.domain.dpgf import DpgfLine
+from zeal.domain.items import materials_in
+from zeal.domain.spec import RequirementStatus, SpecField, SpecSheet
+from zeal.recap import Recap
+from zeal.terms import FIELDS
+
+# pieces whose words a reader uses or an estimator must read: a scan among them is read
+# by OCR, slowly, or not at all
+WRITTEN = frozenset(
+    {"cctp", "dpgf", "rc", "ccap", "ae", "asbestos", "lead", "thermal", "acoustic", "survey"}
+)
+# the pieces a consultation is expected to hold, in the order an estimator looks for them
+EXPECTED = ("rc", "ccap", "ae", "cctp", "dpgf")
+_FEW_MARKS = 20  # a page number, a stamp: no text to read
+_SHOWN = 3  # asbestos passages shown; the asbestos step lists them all
+_COUNTED = re.compile(r"u|un|unite|unites|nb|nombre|pce|pc|pcs|piece|pieces|nbre")
+
+
+def text_layer(data: bytes, path: str) -> tuple[int, list[int]]:
+    """A PDF's page count and the pages whose text layer gives nothing to read (a scan, a
+    font that maps its letters to nothing), without OCR; (0, []) for any other file."""
+    if not path.lower().endswith(".pdf"):
+        return 0, []
+    try:
+        import pypdfium2 as pdfium  # noqa: PLC0415
+
+        pdf = pdfium.PdfDocument(data)
+    except Exception:
+        return 0, []
+    try:
+        empty: list[int] = []
+        for i in range(len(pdf)):
+            page = pdf[i]
+            try:
+                text = page.get_textpage().get_text_range()
+            except Exception:
+                text = ""
+            finally:
+                page.close()
+            if len("".join(text.split())) < _FEW_MARKS or garbled(text):
+                empty.append(i + 1)
+        return len(pdf), empty
+    finally:
+        pdf.close()
+
+
+def scan_folder(files: Iterable[tuple[str, str, bytes]]) -> list[dict[str, Any]]:
+    """For each written PDF of the folder (`files` gives its path, kind and bytes), its
+    pages and those with no text to read."""
+    found = []
+    for path, kind, data in files:
+        if kind not in WRITTEN:
+            continue
+        pages, empty = text_layer(data, path)
+        if pages:
+            found.append({"path": path, "kind": kind, "pages": pages, "unread": empty})
+    return found
+
+
+def materials(sheet: SpecSheet) -> list[dict[str, Any]]:
+    """The frame materials the CCTP names, each with the first passage that names it."""
+    found: dict[str, dict[str, Any]] = {}
+    for req in sheet.requirements:
+        if req.field != SpecField.FRAME_MATERIAL or req.status == RequirementStatus.INVALID:
+            continue
+        for material in sorted(materials_in(req.value)):
+            if material in found:
+                continue
+            quote = req.citation.quote if req.citation else req.value
+            found[material] = {
+                "material": material,
+                "value": req.value,
+                "quote": quote,
+                "page": req.citation.page if req.citation else None,
+                "chunk_id": req.citation.chunk_id if req.citation else None,
+            }
+    return list(found.values())
+
+
+def _unit(line: DpgfLine) -> bool:
+    unit = re.sub(r"[^a-z]", "", (line.unit or "").lower().replace("é", "e").replace("è", "e"))
+    return bool(_COUNTED.fullmatch(unit))
+
+
+def items(recap: Recap) -> list[dict[str, Any]]:
+    """The joinery items the CCTP describes, by kind, and how many units the DPGF prices
+    for them where its lines count units (none where it gives no count)."""
+    kinds: dict[str, dict[str, Any]] = {}
+    seen: set[tuple[str, int]] = set()
+    for column in recap.columns:
+        if column.kind is None:
+            continue
+        entry = kinds.setdefault(column.kind.value, {"kind": column.kind.value, "items": 0})
+        entry["items"] += 1
+        for line in column.lines:
+            if (line.sheet, line.row) in seen or line.for_memory or line.quantity is None:
+                continue
+            seen.add((line.sheet, line.row))
+            if _unit(line):
+                entry["units"] = entry.get("units", 0) + line.quantity
+    return list(kinds.values())
+
+
+def dpgf_lines(lines: Sequence[DpgfLine], filename: str) -> dict[str, Any]:
+    """How the DPGF is filled: its lines, those priced for memory only, and those that
+    leave the quantity to the bidder."""
+    return {
+        "filename": filename,
+        "lines": len(lines),
+        "for_memory": sum(line.for_memory for line in lines),
+        "left": sum(line.quantity is None and not line.for_memory for line in lines),
+    }
+
+
+def _terms(terms: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+    """Each field's first answer, and how many others the documents give; the fields no
+    document gives."""
+    given = terms.get("fields", {})
+    first = {
+        name: {**given[name][0], "others": len(given[name]) - 1}
+        for name in FIELDS
+        if given.get(name)
+    }
+    return first, [name for name in FIELDS if name not in first]
+
+
+def _asbestos(found: dict[str, Any]) -> dict[str, Any]:
+    pages = found.get("pages", [])
+    joinery = [p for p in pages if p["reason"] == "joinery"]
+    conclusions = [p for p in pages if p["reason"] == "conclusions"]
+    return {
+        "surveys": found.get("surveys", 0),
+        "read": found.get("read", []),
+        "unread": found.get("unread", []),
+        "skipped": found.get("skipped", {}),
+        "joinery": joinery[:_SHOWN],
+        "joinery_count": len(joinery),
+        "conclusions": conclusions[:1],
+        "conclusions_count": len(conclusions),
+    }
+
+
+def summarise(
+    *,
+    listing: Sequence[dict[str, Any]],
+    links: dict[str, str],
+    lot: dict[str, Any] | None,
+    terms: dict[str, Any] | None,
+    asbestos: dict[str, Any] | None,
+    scans: Sequence[dict[str, Any]] | None,
+    sheet: SpecSheet | None,
+    recap: Recap | None,
+    dpgf: tuple[str, Sequence[DpgfLine]] | None,
+    cctp: str,
+    ocr: bool,
+    pending: Sequence[str] = (),
+) -> dict[str, Any]:
+    """The summary from what each reader found: a part not read yet is None, and named in
+    `pending` while a reader is still at work on it, so the summary can be shown at once
+    and filled in as they end."""
+    by_kind: dict[str, list[str]] = {}
+    for f in listing:
+        if not f.get("earlier"):
+            by_kind.setdefault(f["kind"], []).append(f["path"])
+    found_terms, missing_terms = _terms(terms) if terms else ({}, [])
+    pieces = {kind: by_kind.get(kind, []) for kind in EXPECTED}
+    pieces["cctp"] = pieces["cctp"] or [cctp]
+    if dpgf:  # the one read, by its path in the folder when it came with it
+        named = [f["path"] for f in listing if f["path"].rsplit("/", 1)[-1] == dpgf[0]]
+        pieces["dpgf"] = named[:1] or [dpgf[0]]
+    # a survey's pages the asbestos part already lists are not listed twice
+    surveyed = (
+        set(asbestos.get("unread", [])) | set(asbestos.get("skipped", {})) if asbestos else set()
+    )
+    return {
+        "folder": bool(listing),
+        "pending": list(pending),
+        "lot": {**lot, "link": links.get(lot["path"])} if lot else None,
+        "terms": found_terms,
+        "missing_terms": missing_terms if terms and terms.get("read") else [],
+        "terms_read": bool(terms and terms.get("read")),
+        "materials": materials(sheet) if sheet else [],
+        "items": items(recap) if recap else [],
+        "dpgf": dpgf_lines(dpgf[1], dpgf[0]) if dpgf else None,
+        "asbestos": _asbestos(asbestos) if asbestos is not None else None,
+        "pieces": pieces,
+        "missing": [kind for kind in EXPECTED if not pieces[kind]] if listing else [],
+        "lead": by_kind.get("lead", []),
+        "studies": {kind: by_kind.get(kind, []) for kind in ("thermal", "acoustic")},
+        "plans": len(by_kind.get("plan", [])),
+        "earlier": sum(bool(f.get("earlier")) for f in listing),
+        "unread": [s for s in scans or [] if s["unread"] and s["path"] not in surveyed],
+        "ocr": ocr,
+        "links": links,
+    }
+
+
+__all__ = ["WRITTEN", "items", "materials", "scan_folder", "summarise", "text_layer"]

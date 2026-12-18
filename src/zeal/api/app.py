@@ -58,7 +58,7 @@ from zeal.i18n import LANGS, Lang, reword, reword_note, tr
 from zeal.i18n.fr import FRENCH
 from zeal.ingest.dce import DceError, Kind, Limits, first_page, rules_pages, sort, unpack
 from zeal.ingest.dpgf import DpgfTooLargeError, read_dpgf
-from zeal.ingest.parsers import UnsupportedDocumentError, sniff_media_type
+from zeal.ingest.parsers import UnsupportedDocumentError, ocr_engine, sniff_media_type
 from zeal.insights import ProductSpec, clarification_questions, compare_product
 from zeal.jobs.runner import JobManager
 from zeal.llm.registry import create_embedder, create_llm, text_destinations
@@ -71,6 +71,7 @@ from zeal.review import ReviewAction, ReviewedRecap, in_language, keys_zip, revi
 from zeal.storage.db import FeedbackRow
 from zeal.storage.users import UserError, Users
 from zeal.storage.workspace import DocumentNotFoundError, LoadedDocument, Workspace
+from zeal.summary import scan_folder, summarise
 from zeal.terms import read_tender
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "web" / "static"
@@ -817,6 +818,80 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except DocumentNotFoundError as exc:
             raise HTTPException(404, "not found") from exc
         return found
+
+    @app.get("/api/v1/documents/{document_id}/summary", tags=["documents"], dependencies=[api])
+    async def tender_summary(state: StateDep, document_id: str) -> dict[str, Any]:
+        """The go/no-go summary: the joinery lot and where the works are, the frame
+        materials and how much joinery the lot holds, the consultation's dates and terms,
+        the asbestos surveys' pages on joinery, and what the folder holds, lacks or gives no
+        text to read; each fact with its passage, page and file. A part still being read is
+        named in ``pending``: ask again to see it."""
+        ws = state.workspace
+        try:
+            if not ws.path(document_id).is_dir():
+                raise HTTPException(404, "not found")
+            busy = await asyncio.to_thread(ws.busy, document_id)
+            pending: list[str] = []
+            try:
+                doc: LoadedDocument | None = await ws.load(document_id)
+            except DocumentNotFoundError:
+                doc = None
+                if busy:
+                    pending.append("cctp")
+            listing = await asyncio.to_thread(ws.folder_files, document_id)
+            terms = await asyncio.to_thread(ws.terms, document_id)
+            if terms is None and busy:
+                pending.append("terms")  # read once the CCTP is
+            elif terms is None:
+                terms = await asyncio.to_thread(read_tender, ws, document_id, settings)
+            asbestos = await asyncio.to_thread(ws.asbestos, document_id)
+            if asbestos is None and listing:
+                pending.append("asbestos")  # slow (OCR): never waited for here
+                if not busy:
+                    state.jobs.read_surveys_later(document_id)
+            scans = await asyncio.to_thread(ws.scans, document_id)
+            if scans is None and listing:
+
+                def look() -> list[dict[str, Any]]:
+                    found = scan_folder(
+                        (f["path"], f["kind"], ws.folder_file(document_id, n) or b"")
+                        for n, f in enumerate(listing)
+                    )
+                    ws.save_scans(document_id, found)
+                    return found
+
+                scans = await asyncio.to_thread(look)
+            recap = (await reviewed_recap(state, document_id)).recap if doc else None
+            kept = await asyncio.to_thread(ws.dpgf, document_id)
+            dpgf = None
+            if kept is not None:
+                with contextlib.suppress(Exception):  # read when added; a later reader may not
+                    lines = await asyncio.to_thread(read_dpgf, kept[1], kept[0]["filename"])
+                    dpgf = (kept[0]["filename"], lines)
+            cctp = (
+                doc.sheet.filename
+                if doc
+                else (await asyncio.to_thread(ws.original, document_id))[0]
+            )
+        except DocumentNotFoundError as exc:
+            raise HTTPException(404, "not found") from exc
+        links = {
+            f["path"]: f"/api/v1/documents/{document_id}/folder/{n}" for n, f in enumerate(listing)
+        }
+        return summarise(
+            listing=listing,
+            links=links,
+            lot=await asyncio.to_thread(ws.folder_lot, document_id),
+            terms=terms,
+            asbestos=asbestos,
+            scans=scans,
+            sheet=doc.sheet if doc else None,
+            recap=recap,
+            dpgf=dpgf,
+            cctp=cctp,
+            ocr=settings.ocr_enabled and ocr_engine() is not None,
+            pending=pending,
+        )
 
     @app.get("/api/v1/documents/{document_id}/folder/{n}", tags=["documents"], dependencies=[api])
     async def folder_file(state: StateDep, document_id: str, n: int) -> Response:
