@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from tests.test_dce import _wait, _zip
 from tests.test_tender_files import CCTP, _client
 from zeal.terms import Term, gather, read_folder, read_terms
@@ -278,3 +280,51 @@ def test_qualification_codes_joined_by_and_or() -> None:
     text = "Les candidats justifieront des qualifications Qualibat 3511 et/ou 3521 ou équivalent."
     (codes,) = [t for t in read_terms([(1, text)], "RC.pdf", "rc") if t.field == "qualifications"]
     assert codes.text == "Qualibat 3511, 3521"
+
+
+@pytest.mark.parametrize(
+    ("text", "value"),
+    [
+        # the completion penalty after others in the same article
+        (
+            "En cas de retard dans la remise des DOE, une pénalité de 50 € par jour sera "
+            "appliquée. En cas de non-transmission des renseignements relatifs à l'insertion, "
+            "une pénalité de 100 € par jour. En cas de retard dans l'exécution des travaux, "
+            "le titulaire subira une pénalité journalière de 250 € HT.",
+            (250.0, None),
+        ),
+        # a floor is no rate
+        (
+            "Pénalités de retard : 1/3000 du montant du marché par jour de retard, avec un "
+            "minimum de 150 € par jour.",
+            (None, "1/3000"),
+        ),
+        # cents written with a point
+        ("Par jour de retard, une pénalité de 300.00 € sera appliquée.", (300.0, None)),
+        # the formula of the general terms
+        (
+            "Pénalités pour retard. Le titulaire encourt, sans mise en demeure préalable, une "
+            "pénalité calculée par la formule P = V x R / 1000.",
+            (None, "1/1000"),
+        ),
+    ],
+)
+def test_the_delay_penalty_is_the_one_for_finishing_late(
+    text: str, value: tuple[float | None, str | None]
+) -> None:
+    (penalty,) = [t for t in read_terms([(1, text)], "CCAP.pdf", "ccap") if t.field == "penalty"]
+    assert (penalty.amount, penalty.text) == value
+
+
+def test_a_preparation_said_left_out_and_a_penalty_under_its_heading() -> None:
+    ae = "Le délai d'exécution est de 8 mois, période de préparation exclue."
+    assert not [t for t in read_terms([(1, ae)], "AE.pdf", "ae") if t.field == "preparation"]
+    ccap = (
+        "Retard dans l'exécution des travaux. Par dérogation à l'article 20.1 du CCAG. "
+        "La pénalité journalière est fixée à 1/300e du montant du marché."
+    )
+    (penalty,) = [t for t in read_terms([(1, ccap)], "CCAP.pdf", "ccap") if t.field == "penalty"]
+    assert penalty.text == "1/300"
+    floor = "Pénalités : 1,00/3000 du montant par jour de retard, avec un minimum de 100 €."
+    (penalty,) = [t for t in read_terms([(1, floor)], "CCAP.pdf", "ccap") if t.field == "penalty"]
+    assert penalty.text == "1/3000"

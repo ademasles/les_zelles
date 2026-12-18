@@ -343,4 +343,8 @@ test("a tender comes from its folder, its files sorted by kind", async ({ page, 
   await expect(terms.locator(".term").filter({ hasText: "Variants" })).toContainText("not allowed");
   await expect(terms.getByRole("link", { name: "01 RC.md" }).first()).toBeVisible();
   await noViolations(page);
+  // the asbestos survey: a scan gives no text, so it is to read by hand, never "none"
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("link", { name: /Asbestos/ }).click();
+  await expect(page.locator(".sheet-why")).toContainText("Reperage amiante.pdf");
+  await noViolations(page);
 });

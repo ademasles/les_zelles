@@ -40,6 +40,7 @@ from zeal.api.auth import (
     workspace_secret,
 )
 from zeal.api.security import SameSiteRequests, SecurityHeaders
+from zeal.asbestos import read_tender_surveys
 from zeal.config import Settings, get_settings
 from zeal.domain.dpgf import DpgfLine
 from zeal.domain.spec import FIELD_CATALOG
@@ -778,6 +779,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 }
             )
         return files
+
+    @app.get("/api/v1/documents/{document_id}/asbestos", tags=["documents"], dependencies=[api])
+    async def tender_asbestos(state: StateDep, document_id: str) -> dict[str, Any]:
+        """The pages of the tender's asbestos surveys to read: their conclusions, and every
+        page that finds asbestos in a material the joinery lot touches, each with its
+        passage. It never says a building holds no asbestos."""
+        try:
+            if not state.workspace.path(document_id).is_dir():
+                raise HTTPException(404, "not found")
+            found = await asyncio.to_thread(state.workspace.asbestos, document_id)
+            if found is None:
+                found = await asyncio.to_thread(
+                    read_tender_surveys, state.workspace, document_id, settings
+                )
+        except DocumentNotFoundError as exc:
+            raise HTTPException(404, "not found") from exc
+        return found
 
     @app.get("/api/v1/documents/{document_id}/terms", tags=["documents"], dependencies=[api])
     async def tender_terms(state: StateDep, document_id: str) -> dict[str, Any]:

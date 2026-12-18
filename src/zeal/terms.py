@@ -332,44 +332,82 @@ def _figure(pattern: str, skip: str | None = None) -> Reader:
     return read
 
 
+_SUM = r"(\d{1,3}(?:[ .]\d{3})*(?:[.,]\d{1,2})?)"
+
+
+def _sum(said: str) -> float:
+    """ "1 500", "1.500", "300,00", "300.00" as a number: a separator before one or two
+    digits is the decimal one."""
+    said = said.replace(" ", "")
+    if re.search(r"[.,]\d{1,2}$", said):
+        whole, cents = said[: -3 if said[-3] in ".," else -2], said[-2:].lstrip(".,")
+        return float(whole.replace(".", "").replace(",", "") + "." + cents)
+    return float(said.replace(".", "").replace(",", ""))
+
+
 def _penalty(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]]]:
-    """The penalty for finishing late, not those for a missed meeting or late documents."""
+    """The penalty for finishing late, not those for a missed meeting, late documents, the
+    social clause or undeclared work, nor its floor or cap."""
     anchor = re.compile(
         r"penalites? (?:journalieres? )?(?:de |pour |en cas de |du )?retards?|"
         r"(?:par|pour chaque|chaque) jour (?:calendaire |ouvre |ouvrable )?de retard|"
-        r"retard (?:dans l'execution|d'execution|sur (?:le|les) delais?)|depassement (?:du|des) delais?"
+        r"retard (?:dans l'execution|d'execution|sur (?:le|les) delais?|dans l'achevement)|"
+        r"depassement (?:du|des) delais?"
     )
     other = re.compile(
         r"absence|reunion|rendez|document|plans? d'execution|doe|dossier|remise|nettoyage|"
-        r"repli|evacuation|levee des reserves|reserves|rapport|attestation|consultation"
+        r"repli|evacuation|levee des reserves|reserves|rapport|attestation|consultation|"
+        r"insertion|renseignements?|dissimul|sous-trait|reservations?|interruption"
     )
     amount = re.compile(
-        r"(\d{1,3}(?:[ .]\d{3})*(?:,\d+)?)\s*(?:€|euros?)\s*(?:ht|h\.t\.?|ttc)?\s*"
+        _SUM + r"\s*(?:€|euros?)\s*(?:ht|h\.t\.?|ttc)?\s*"
         r"(?:\([^)]{0,30}\)\s*)?(?:par|/)\s*(?:jour|j\b)"
     )
     daily = re.compile(
-        r"penalite journaliere (?:de |fixee a |egale a )?(\d{1,3}(?:[ .]\d{3})*(?:,\d+)?)\s*(?:€|euros?)"
+        r"penalite journaliere (?:de |fixee a |egale a )?" + _SUM + r"\s*(?:€|euros?)"
     )
-    fraction = re.compile(r"(?<!\d)1\s*/\s*(\d{3,5})\s*(?:e|eme)?")
-    money = re.compile(r"(\d{1,3}(?:[ .]\d{3})*(?:,\d+)?)\s*(?:€|euros?)")
+    fraction = re.compile(
+        r"(?<!\d)1(?:[.,]0+)?\s*/\s*(\d{3,5})\s*(?:e|eme)?|p\s*=\s*v\s*[x×*.]\s*r\s*/\s*(\d{3,5})"
+    )
+    money = re.compile(_SUM + r"\s*(?:€|euros?)")
+    bound = re.compile(
+        r"(?:minimum|plancher|maximum|plafond|limite|ne (?:peut|pourra) (?:etre )?(?:inferieur|depasser))[^.;]{0,30}$"
+    )
     seen: set[int] = set()
     for a in anchor.finditer(folded):
         lead = folded[max(0, a.start() - 160) : a.start()]
         cut = lead.rfind(". ")
         begin = a.start() - len(lead) + (cut + 2 if cut >= 0 else 0)
-        window = folded[begin : a.end() + 320]
-        sentence = folded[begin : a.end() + 60]
-        if other.search(sentence):
+        if other.search(folded[begin : a.end() + 60]):
             continue
+        # the anchor's sentence; when it gives no figure (a heading "Retard dans
+        # l'exécution", then "Par dérogation au CCAG. La pénalité est de 1/300e…"), the
+        # next sentences, up to one about another penalty
+        stops = [
+            a.end() + m.start() + 1 for m in re.finditer(r"\. ", folded[a.end() : a.end() + 400])
+        ]
+        ends = [e for e in stops if e - a.end() >= 40] + [a.end() + 400]
+        window = folded[begin : ends[0]]
+        for end in ends[1:3]:
+            if amount.search(window) or fraction.search(window) or daily.search(window):
+                break
+            more = folded[begin + len(window) : end]
+            if other.search(more):
+                break
+            window += more
         found = []
         # "for each day late, … 300 €": the day is in the anchor, any sum in the sentence
         per_day = [money] if "jour" in a.group(0) else []
         for pattern in (amount, daily, *per_day):
-            if m := pattern.search(window):
-                figure = float(m.group(1).replace(" ", "").replace(".", "").replace(",", "."))
-                found.append((m, {"amount": figure, "unit": "€ per day"}))
-        if m := fraction.search(window):
-            found.append((m, {"text": f"1/{m.group(1)}", "unit": "of the price per day"}))
+            for m in pattern.finditer(window):
+                if not bound.search(window[: m.start()]):
+                    found.append((m, {"amount": _sum(m.group(1)), "unit": "€ per day"}))
+                    break
+        for m in fraction.finditer(window):
+            if not bound.search(window[: m.start()]):
+                n = m.group(1) or m.group(2)
+                found.append((m, {"text": f"1/{n}", "unit": "of the price per day"}))
+                break
         if not found:
             continue
         m, value = min(found, key=lambda f: abs(begin + f[0].start() - a.end()))
@@ -430,7 +468,10 @@ _READERS: dict[str, Reader] = {
         r"(?:d'execution|des travaux|de realisation)(?: des travaux)?(?: du (?:present )?lot)?",
         skip=r"preparation|remise|documents?|doe|plans?|garantie|reception|offres?|etudes?",
     ),
-    "preparation": _figure(r"periode (?:de )?preparation"),
+    "preparation": _figure(
+        r"periode (?:de )?preparation(?! (?:exclue?|non comprise?|en sus))",
+        skip=r"exclue?|non comprise?",
+    ),
     "penalty": _penalty,
     "price": _price,
     "retention": _retention,
