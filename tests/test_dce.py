@@ -23,6 +23,7 @@ from zeal.ingest.dce import (
     joinery_lots,
     kind_of_name,
     lots_listed,
+    newer_issues,
     rules_pages,
     sort,
     unpack,
@@ -410,3 +411,44 @@ def test_files_named_for_the_windows_lot_outweigh_a_lot_read_outside_the_rules()
     ruled = sort(unpack([("RC.md", contract.encode()), *files[1:]]), None, rules_pages)
     assert ruled.lot is not None and ruled.lot.numbers == "4"
     assert {f.path: f.kind for f in ruled.files}[files[2][0]] is Kind.CCTP
+
+
+@pytest.mark.parametrize(
+    ("paths", "earlier"),
+    [
+        # a version number, even V1 against no number at all
+        (["RC.pdf", "RC_V1.pdf"], {"RC.pdf": "RC_V1.pdf"}),
+        (["RC_V1.pdf", "RC_V2.pdf", "RC_V2.docx"], {"RC_V1.pdf": "RC_V2.pdf"}),
+        # an update dated in its name, a "Modif" folder, an indice
+        (["01 RC.pdf", "RC_vMAJ1205.pdf"], {"01 RC.pdf": "RC_vMAJ1205.pdf"}),
+        (["RC.pdf", "Modif Lot 5/RC.pdf"], {"RC.pdf": "Modif Lot 5/RC.pdf"}),
+        (["CCTP ind A.pdf", "CCTP ind B.pdf"], {"CCTP ind A.pdf": "CCTP ind B.pdf"}),
+        # one piece per lot is no reissue, modified or not
+        (["RC lot 5.pdf", "RC lot 6.pdf"], {}),
+        (["RC lot 5 modif.pdf", "RC lot 6.pdf"], {}),
+        # two pieces the names cannot order
+        (["Annexe RC.pdf", "RC.pdf"], {}),
+    ],
+)
+def test_a_piece_given_again_is_told_by_its_name(paths: list[str], earlier: dict[str, str]) -> None:
+    kind = "cctp" if paths[0].startswith("CCTP") else "rc"
+    assert newer_issues((p, kind) for p in paths) == earlier
+
+
+def test_the_latest_rules_give_the_lot_and_an_earlier_spec_is_left_aside() -> None:
+    first = RULES.replace("LOT 03", "LOT 07")
+    dce = sort(
+        unpack(
+            [
+                ("RC.md", first.encode()),
+                ("RC_V2.md", RULES.encode()),
+                ("CCTP lot 03 indice A.pdf", b"%PDF a"),
+                ("CCTP lot 03 indice B.pdf", b"%PDF b"),
+            ]
+        ),
+        None,
+        rules_pages,
+    )
+    assert dce.lot is not None and (dce.lot.numbers, dce.lot.path) == ("3", "RC_V2.md")
+    assert dce.cctp is not None and dce.cctp.path == "CCTP lot 03 indice B.pdf"
+    assert [f.path for f in dce.files if f.earlier] == ["RC.md", "CCTP lot 03 indice A.pdf"]

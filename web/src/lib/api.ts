@@ -305,6 +305,8 @@ export interface Term {
   unit: string | null;
   text: string | null;
   lot: "joinery" | "other" | null;
+  /** From a piece the folder also holds in a later issue. */
+  earlier?: boolean;
 }
 
 export interface TenderTerms {
@@ -371,6 +373,8 @@ export interface TenderFile {
   /** Where it was in the tender's folder. */
   path?: string;
   lot?: string | null;
+  /** A later issue of the same piece is in the folder. */
+  earlier?: boolean;
   size: number | null;
   pages?: number;
   read: number | null;

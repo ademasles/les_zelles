@@ -95,6 +95,17 @@ _SPREADSHEET = {".xlsx", ".xlsm", ".xls", ".ods", ".csv"}
 _LATER = re.compile(
     r"(?<![a-z])(?:modif\w*|rectificatif|avenant|relance|ind(?:ice)? ?[b-z]|v[2-9])(?![a-z0-9])"
 )
+# what tells one issue of a piece from another: "V2", "indice C", "modificatif", "MAJ1205"
+_VERSION = re.compile(r"(?<![a-z])(?:v|ver|version|rev)\s?(\d{1,2})(?!\d)")
+_INDICE = re.compile(r"(?<![a-z])ind(?:ice)?\s?([a-z])(?![a-z])")
+_CHANGE = re.compile(
+    r"(?<![a-z])(?:modif\w*|rectif\w*|correctif|erratum|avenant|relance|maj|mis(?:e)? a jour|"
+    r"report\w*)(?![a-z])"
+)
+_ISSUE_WORD = re.compile(
+    r"(?:v|ver|version|rev|ind|indice)\d{0,2}|\d{4,8}|"
+    r"(?:modif|rectif|correctif|erratum|avenant|relance|maj|mise|jour|report)\w*"
+)
 # "05-CCTP menuiseries.pdf": a lot's own pieces often start with its number
 _LOT_PREFIX = re.compile(r"^0*(\d{1,2})\s*[-_ ]")
 
@@ -126,6 +137,7 @@ class DceFile:
     lot: str | None = None
     joinery: bool = False
     by: str = "name"  # how its kind was told: name, first page, or not at all
+    earlier: bool = False  # a later issue of the same piece is in the folder
 
     @property
     def name(self) -> str:
@@ -174,6 +186,7 @@ _READABLE = {".pdf": 0, ".docx": 1, ".xlsx": 0, ".xlsm": 1, ".md": 2, ".txt": 3}
 def _one(found: list[DceFile]) -> DceFile | None:
     """The joinery lot's file when it is told apart, else the only one, else none. The
     same piece given twice (a PDF and its Word file) counts once: the PDF, which has pages."""
+    found = [f for f in found if not f.earlier] or found
     joinery = [f for f in found if f.joinery] or found
     # the same bytes in two places (a folder copied, a zip sent twice) are one file
     readable = list({f.data: f for f in joinery if f.suffix in _READABLE}.values())
@@ -386,6 +399,8 @@ def sort(
                     f.lot = f.lot or lot
         if f.kind is Kind.OTHER:
             f.by = "none"
+    for path in newer_issues((f.path, f.kind) for f in dce.files):
+        next(f for f in dce.files if f.path == path).earlier = True
     if pages:
         dce.lot = _lot_in_rules(dce, pages)
     if dce.lot and _names_disagree(dce, lots_of(dce.lot.numbers)):
@@ -399,6 +414,44 @@ def sort(
     if first_page and dce.cctp is None:
         _cctp_by_cover(dce, first_page, known)
     return dce
+
+
+def issue_of(path: str) -> int:
+    """How far along a piece's issues its path says it is: 0 for the first issue, 1 for a
+    modified one or V1, 2 for V2 or indice C."""
+    said = _said(path)
+    level = max((int(n) for n in _VERSION.findall(said)), default=0)
+    letters = _INDICE.findall(said)
+    if letters:
+        level = max(level, ord(letters[-1]) - ord("a"))
+    return max(level, 1) if _CHANGE.search(said) else level
+
+
+def _core(path: str) -> str:
+    """A piece's name without what tells its issues apart or its place in the folder."""
+    words = _said(PurePosixPath(path).stem).split()
+    kept = [w for w in words if not (w.isalpha() and len(w) == 1) and not _ISSUE_WORD.fullmatch(w)]
+    return " ".join(kept[1:] if kept and kept[0].isdigit() else kept)
+
+
+def newer_issues(files: Iterable[tuple[str, str]]) -> dict[str, str]:
+    """For a piece given in several issues (a consultation rules reissued "V2", in a
+    "Modif" folder), each earlier issue's path and the latest's. Pieces their names do not
+    tell apart are left as they are, so a lot's own piece is never taken for a reissue."""
+    groups: dict[tuple[str, str], list[str]] = {}
+    for path, kind in files:
+        groups.setdefault((kind, _core(path)), []).append(path)
+    newer: dict[str, str] = {}
+    for paths in groups.values():
+        if len(paths) < 2:
+            continue
+        top = max(issue_of(p) for p in paths)
+        latest = [p for p in paths if issue_of(p) == top]
+        # the latest issue once, maybe as a PDF and its Word file
+        if len({PurePosixPath(p).with_suffix("").as_posix() for p in latest}) != 1:
+            continue
+        newer.update({p: latest[0] for p in paths if issue_of(p) < top})
+    return newer
 
 
 def _names_window_lot(f: DceFile) -> bool:
@@ -468,7 +521,7 @@ def _lot_in_rules(dce: Dce, pages: Pages) -> LotFound | None:
     order = {Kind.RC: 0, Kind.CCAP: 1, Kind.AE: 2}
     rules = sorted(
         (f for f in readable if f.kind in order),
-        key=lambda f: (order[f.kind], not _LATER.search(_said(f.path)), f.path),
+        key=lambda f: (order[f.kind], f.earlier, -issue_of(f.path), f.path),
     )
     for f in rules:
         for page, text in pages(f)[:_RULES_PAGES]:
@@ -614,9 +667,11 @@ __all__ = [
     "Limits",
     "LotFound",
     "first_page",
+    "issue_of",
     "joinery_lots",
     "kind_of_name",
     "lots_listed",
+    "newer_issues",
     "rules_pages",
     "sort",
     "unpack",
