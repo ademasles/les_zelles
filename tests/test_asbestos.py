@@ -7,9 +7,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from tests.test_dce import _wait, _zip
 from tests.test_tender_files import CCTP, _client
-from zeal.asbestos import read_surveys, survey_pages
+from zeal.asbestos import garbled, read_surveys, survey_pages
 
 SURVEY = [
     (1, "Rapport de repérage des matériaux contenant de l'amiante avant travaux\nSommaire"),
@@ -79,7 +81,7 @@ def test_a_survey_without_text_is_unread_and_another_survey_counts_if_it_speaks_
             ("Plomb.pdf", "lead", b""),
             ("RC.pdf", "rc", b""),
         ],
-        lambda data, path: texts[path],
+        lambda data, path: (texts[path], []),
     )
     assert found.unread == ["Amiante scan.pdf"]
     assert found.read == ["Diagnostics.pdf"]
@@ -107,3 +109,113 @@ def test_a_tender_s_survey_pages_are_served(tmp_path: Path) -> None:
         link = body["links"]["Diagnostics/Repérage amiante.md"]
         assert client.get(link).content == survey.encode()
         assert client.get("/api/v1/documents/0123456789abcdef/asbestos").status_code == 404
+
+
+def test_a_joint_named_alone_counts_under_a_joinery_heading() -> None:
+    table = [
+        (
+            4,
+            "\n".join(
+                [
+                    "Menuiseries et plafonds",
+                    "Localisation | Matériau | Résultat",
+                    "Pourtour des baies | Joint noir | Présence d'amiante",
+                ]
+            ),
+        ),
+        (5, "Joint de compression gris en tableau | Présence"),
+        (6, "Fenêtre séjour | Peinture | Absence\nCuisine | Joint de carrelage | Présence"),
+    ]
+    pages = survey_pages(table, "Amiante.pdf")
+    assert [(p.page, p.reason) for p in pages] == [(4, "joinery"), (5, "joinery")]
+
+
+def test_the_page_headed_conclusions_is_taken_over_a_cover_that_mentions_them() -> None:
+    pages = [
+        (1, "Repérage amiante avant travaux\nVoir conclusions en page 7"),
+        (2, "Note de synthèse\nConclusion : présence d'amiante : oui"),
+        (7, "3. CONCLUSIONS\nIl a été repéré des matériaux contenant de l'amiante."),
+    ]
+    assert [p.page for p in survey_pages(pages, "Amiante.pdf")] == [7]
+    # with no page headed so, the first ones that give them
+    assert [p.page for p in survey_pages(pages[:2], "Amiante.pdf")] == [1, 2]
+
+
+def test_a_study_of_the_ground_is_no_survey_and_a_diagnostic_says_so_first() -> None:
+    late = [(n, "Diagnostic de l'ouvrage") for n in range(1, 10)]
+    texts = {
+        "Etude geotechnique G2.pdf": [(1, "Rapport : amiante, voir annexe")],
+        "Diagnostic technique.pdf": [*late, (10, "Allège : présence d'amiante")],
+        "Diagnostics avant travaux.pdf": [(1, "Amiante et plomb"), (4, "Allège : présence")],
+    }
+    found = read_surveys(
+        [(path, "survey", b"") for path in texts],
+        lambda data, path: (texts[path], []),
+    )
+    assert found.read == ["Diagnostics avant travaux.pdf"]
+    assert [(p.document, p.page) for p in found.pages] == [("Diagnostics avant travaux.pdf", 4)]
+
+
+def test_pages_that_gave_no_text_to_trust_are_told_apart() -> None:
+    texts = {
+        "Amiante.pdf": [(1, "CONCLUSIONS\nprésence d'amiante"), (2, "#?§"), (3, "")],
+        "Amiante labo.pdf": [(1, "x"), (2, "y")],
+    }
+    skipped = {"Amiante.pdf": [2, 3], "Amiante labo.pdf": [1, 2]}
+    found = read_surveys(
+        [(path, "asbestos", b"") for path in texts],
+        lambda data, path: (texts[path], skipped[path]),
+    )
+    assert found.read == ["Amiante.pdf"] and found.unread == ["Amiante labo.pdf"]
+    assert found.skipped == {"Amiante.pdf": [2, 3]}
+    assert found.to_json()["skipped"] == {"Amiante.pdf": [2, 3]}
+
+
+@pytest.mark.parametrize(
+    ("text", "unreadable"),
+    [
+        ("Les menuiseries extérieures sont déposées avec leur mastic de vitrage. " * 4, False),
+        ("Zone | Matériau | Résultat | P001 | P002 | Présence | Absence | Dalle", False),
+        (" ".join(["\ue001\ue002\ue003", "#$%&", "\x0b\x0c"] * 12), True),
+        (" ".join(["qzrt", "vkpl", "xdfg", "mnbv", "trql", "plmk"] * 12), True),
+    ],
+)
+def test_a_text_layer_with_no_real_words_is_told(text: str, unreadable: bool) -> None:
+    assert garbled(text) is unreadable
+
+
+def test_a_page_of_images_under_a_header_is_read_again_by_ocr(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from fpdf import FPDF
+
+    from zeal.ingest import parsers
+
+    pdf = FPDF()
+    pdf.set_font("Helvetica", size=10)
+    pdf.add_page()
+    for _ in range(8):
+        pdf.cell(
+            0,
+            5,
+            "Le reperage porte sur les menuiseries et leurs joints.",
+            new_x="LMARGIN",
+            new_y="NEXT",
+        )
+    for n in (2, 3):
+        pdf.add_page()
+        pdf.cell(0, 5, f"Rapport 12 - annexe, page {n}")
+    data = bytes(pdf.output())
+    monkeypatch.setattr(parsers, "_tesseract_available", lambda: True)
+    monkeypatch.setattr(
+        parsers.PdfiumParser, "_ocr", lambda self, page: [("Mastic de vitrage : présence", None)]
+    )
+    doc, _ = parsers.parse_document(
+        data, "amiante.pdf", reread=lambda text: len(text) < 150, ocr_most=1
+    )
+    assert [p.ocr for p in doc.pages] == [False, True, False]
+    assert "Mastic de vitrage" in doc.pages[1].text
+    assert doc.warnings == ["page 3 was not read by OCR: over 1 pages"]
+    # read as before when nothing asks for more
+    plain, _ = parsers.parse_document(data, "amiante.pdf")
+    assert [p.ocr for p in plain.pages] == [False, False, False]

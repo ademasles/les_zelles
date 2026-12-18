@@ -761,6 +761,8 @@ _UI = {
     "{n} page on joinery materials": "{n} page sur des matériaux de menuiserie",
     "{n} pages on joinery materials": "{n} pages sur des matériaux de menuiserie",
     "Looking through the surveys…": "Lecture des repérages…",
+    "In {file}, page {pages} gives no text to trust (an image or a font that cannot be read). Read it by hand.": "Dans {file}, la page {pages} ne donne pas de texte fiable (une image ou une police illisible). Lisez-la vous-même.",
+    "In {file}, pages {pages} give no text to trust (images or a font that cannot be read). Read them by hand.": "Dans {file}, les pages {pages} ne donnent pas de texte fiable (des images ou une police illisible). Lisez-les vous-même.",
     "This tender started from its CCTP alone. Add it again from its whole folder to look through its surveys.": "Cet appel d'offres a été créé à partir de son seul CCTP. Ajoutez-le à nouveau avec tout son dossier pour parcourir ses repérages.",
     "The folder holds no asbestos survey. Ask for it before pricing work on existing frames.": "Le dossier ne contient aucun repérage amiante. Demandez-le avant de chiffrer des travaux sur les menuiseries existantes.",
     "No text could be read in: {files}. Read them by hand.": "Aucun texte n'a pu être lu dans : {files}. Lisez-les vous-même.",

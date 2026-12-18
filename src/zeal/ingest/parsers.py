@@ -21,7 +21,7 @@ import re
 import shutil
 import subprocess
 import tempfile
-from collections.abc import Collection, Iterable
+from collections.abc import Callable, Collection, Iterable
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -419,9 +419,21 @@ class PdfiumParser:
 
     name = "pdfium"
 
-    def __init__(self, *, ocr: bool = True, ocr_language: str = "fra") -> None:
+    def __init__(
+        self,
+        *,
+        ocr: bool = True,
+        ocr_language: str = "fra",
+        reread: Callable[[str], bool] | None = None,
+        ocr_most: int | None = None,
+    ) -> None:
         self.ocr = ocr
         self.ocr_language = ocr_language
+        # pages whose text layer says too little to trust (a page of images under a
+        # header, a font that gives no real letters) are read again by OCR, at most
+        # ``ocr_most`` of them
+        self.reread = reread
+        self.ocr_most = ocr_most
 
     def parse(self, data: bytes, filename: str) -> ParsedDocument:
         import pypdfium2 as pdfium  # noqa: PLC0415
@@ -436,6 +448,19 @@ class PdfiumParser:
                 raw.append((self._lines(page, height), height))
                 doc.pages.append(Page(number=index + 1, width=width, height=height))
             textless = [i for i, (lines, _) in enumerate(raw) if sum(len(t) for t, _ in lines) < 20]
+            if self.reread is not None:
+                reread, blank = self.reread, set(textless)
+                textless = [
+                    i
+                    for i, (lines, _) in enumerate(raw)
+                    if i in blank or reread("\n".join(t for t, _ in lines))
+                ]
+            if self.ocr and self.ocr_most is not None and len(textless) > self.ocr_most:
+                doc.warnings += [
+                    f"page {i + 1} was not read by OCR: over {self.ocr_most} pages"
+                    for i in textless[self.ocr_most :]
+                ]
+                textless = textless[: self.ocr_most]
             if textless and self.ocr:
                 self._ocr_pages(pdf, textless, raw, doc)
         finally:
@@ -473,7 +498,7 @@ class PdfiumParser:
             if found.get(index):
                 raw[index] = (found[index], raw[index][1])
                 doc.pages[index].ocr = True
-            else:
+            elif not raw[index][0] or sum(len(t) for t, _ in raw[index][0]) < 20:
                 reason = "OCR found no text" if engine else "OCR is unavailable"
                 doc.warnings.append(f"page {index + 1} has no text layer and {reason}")
 
@@ -760,6 +785,8 @@ def parse_document(
     ocr: bool = True,
     ocr_language: str = "fra",
     convert_docx: bool = True,
+    reread: Callable[[str], bool] | None = None,
+    ocr_most: int | None = None,
 ) -> tuple[ParsedDocument, bytes | None]:
     """Parse bytes into a ParsedDocument.
 
@@ -780,7 +807,9 @@ def parse_document(
     if parser == "docling":
         doc = DoclingParser().parse(pdf_bytes, filename)
     else:
-        doc = PdfiumParser(ocr=ocr, ocr_language=ocr_language).parse(pdf_bytes, filename)
+        doc = PdfiumParser(
+            ocr=ocr, ocr_language=ocr_language, reread=reread, ocr_most=ocr_most
+        ).parse(pdf_bytes, filename)
     doc.filename = filename
     if media_type == DOCX:
         doc.media_type = DOCX
