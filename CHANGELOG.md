@@ -17,6 +17,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A tender's consultation rules and contract terms, read from its RC, CCAP and AE: when the offers are due, whether the site visit is mandatory, the award criteria and their weights, the qualifications asked, variants and optional extras, how long the offers stay valid, the works and preparation periods, the delay penalty, the price form and the retention. Each term shows the passage, page and file it comes from; when two documents disagree, both show. A new step "Rules and contract" in the tender, and `GET /api/v1/documents/{id}/terms`.
 - A DPGF in the older Excel format (.xls) is read like a current one, from a tender's folder or added by hand (`xlrd`, BSD). In a folder, a lot split into sub-lots (2A to 2E) keeps its own pieces apart from the other sub-lots', and a run of lots in a name ("lots 00-01-03 à 18") is read in full.
 
+### Fixed
+- Opening a tender's folder could stop the server: its summary, its job and its asbestos surveys read PDFs in several threads at once, and the PDF engine (PDFium) is not built for that, even on different files. PDFs are now read by one thread at a time, page by page, so a page that cannot be read gives no text instead of an error.
+
 ## [0.2.0] - 2026-12-16
 
 Complete rewrite as an installable Python package (`zeal`). The project is now proprietary (source public, all rights reserved).

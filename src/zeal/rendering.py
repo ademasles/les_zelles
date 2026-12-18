@@ -9,6 +9,7 @@ from PIL import Image, ImageDraw
 
 from zeal.domain.documents import BBox, Chunk, ParsedDocument
 from zeal.ingest.cleaning import normalize_for_match
+from zeal.ingest.pdf_lock import PDFIUM
 
 
 def highlight_boxes(
@@ -28,13 +29,22 @@ def highlight_boxes(
 def render_page(pdf_path: Path, page: int, boxes: list[BBox], *, scale: float = 1.6) -> bytes:
     import pypdfium2 as pdfium  # noqa: PLC0415
 
-    pdf = pdfium.PdfDocument(pdf_path)
-    try:
-        if not 1 <= page <= len(pdf):
-            raise IndexError(page)
-        image = pdf[page - 1].render(scale=scale).to_pil().convert("RGB")
-    finally:
-        pdf.close()
+    with PDFIUM:
+        pdf = pdfium.PdfDocument(pdf_path)
+        try:
+            if not 1 <= page <= len(pdf):
+                raise IndexError(page)
+            shown = pdf[page - 1]
+            try:
+                bitmap = shown.render(scale=scale)
+                try:
+                    image = bitmap.to_pil().convert("RGB")
+                finally:
+                    bitmap.close()
+            finally:
+                shown.close()
+        finally:
+            pdf.close()
     if boxes:
         overlay = Image.new("RGBA", image.size, (0, 0, 0, 0))
         draw = ImageDraw.Draw(overlay)

@@ -23,6 +23,7 @@ from enum import StrEnum
 from pathlib import PurePosixPath
 from typing import Any
 
+from zeal.ingest.pdf_lock import PDFIUM, page_text
 from zeal.retrieval.text import fold
 
 
@@ -662,16 +663,12 @@ def first_page(f: DceFile) -> str:
         if f.suffix == ".pdf":
             import pypdfium2 as pdfium  # noqa: PLC0415
 
-            pdf = pdfium.PdfDocument(f.data)
-            try:
-                if len(pdf) == 0:
-                    return ""
-                page = pdf[0]
-                text = page.get_textpage().get_text_range()
-                page.close()
-                return str(text)
-            finally:
-                pdf.close()
+            with PDFIUM:
+                pdf = pdfium.PdfDocument(f.data)
+                try:
+                    return page_text(pdf, 0) if len(pdf) else ""
+                finally:
+                    pdf.close()
         if f.suffix == ".docx":
             import docx  # noqa: PLC0415
 
@@ -689,16 +686,12 @@ def rules_pages(f: DceFile) -> list[tuple[int | None, str]]:
         if f.suffix == ".pdf":
             import pypdfium2 as pdfium  # noqa: PLC0415
 
-            pdf = pdfium.PdfDocument(f.data)
-            try:
-                found: list[tuple[int | None, str]] = []
-                for n in range(min(len(pdf), _RULES_PAGES)):
-                    page = pdf[n]
-                    found.append((n + 1, str(page.get_textpage().get_text_range())))
-                    page.close()
-                return found
-            finally:
-                pdf.close()
+            with PDFIUM:
+                pdf = pdfium.PdfDocument(f.data)
+                try:
+                    return [(n + 1, page_text(pdf, n)) for n in range(min(len(pdf), _RULES_PAGES))]
+                finally:
+                    pdf.close()
         if f.suffix == ".docx":
             import docx  # noqa: PLC0415
 

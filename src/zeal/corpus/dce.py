@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
 from zeal.corpus.boamp import JOINERY, fold
+from zeal.ingest.pdf_lock import PDFIUM, page_text
 
 DOCUMENT_SUFFIXES = (".pdf", ".docx", ".doc", ".odt", ".rtf")
 SHEET_SUFFIXES = (".xlsx", ".xls", ".ods", ".pdf", ".docx")
@@ -234,16 +235,15 @@ def pdf_text(path: Path, pages: int = 3) -> str:
     """Text of the first pages, empty when the PDF has no text layer."""
     import pypdfium2 as pdfium  # noqa: PLC0415
 
-    try:
-        pdf = pdfium.PdfDocument(path)
-    except pdfium.PdfiumError:
-        return ""
-    try:
-        return "\n".join(
-            pdf[i].get_textpage().get_text_range() for i in range(min(pages, len(pdf)))
-        )
-    finally:
-        pdf.close()
+    with PDFIUM:
+        try:
+            pdf = pdfium.PdfDocument(path)
+        except pdfium.PdfiumError:
+            return ""
+        try:
+            return "\n".join(page_text(pdf, i) for i in range(min(pages, len(pdf))))
+        finally:
+            pdf.close()
 
 
 def docx_text(path: Path, paragraphs: int = 200) -> str:

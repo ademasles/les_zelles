@@ -16,6 +16,7 @@ from zeal.asbestos import garbled
 from zeal.domain.dpgf import DpgfLine
 from zeal.domain.items import materials_in
 from zeal.domain.spec import RequirementStatus, SpecField, SpecSheet
+from zeal.ingest.pdf_lock import PDFIUM
 from zeal.recap import Recap
 from zeal.terms import FIELDS
 
@@ -36,27 +37,36 @@ def text_layer(data: bytes, path: str) -> tuple[int, list[int]]:
     font that maps its letters to nothing), without OCR; (0, []) for any other file."""
     if not path.lower().endswith(".pdf"):
         return 0, []
-    try:
-        import pypdfium2 as pdfium  # noqa: PLC0415
+    import pypdfium2 as pdfium  # noqa: PLC0415
 
-        pdf = pdfium.PdfDocument(data)
+    try:
+        with PDFIUM:
+            pdf = pdfium.PdfDocument(data)
+            pages = len(pdf)
     except Exception:
         return 0, []
     try:
         empty: list[int] = []
-        for i in range(len(pdf)):
-            page = pdf[i]
+        for i in range(pages):
             try:
-                text = page.get_textpage().get_text_range()
-            except Exception:
+                with PDFIUM:  # page by page: a parse in another thread waits a page
+                    page = pdf[i]
+                    try:
+                        textpage = page.get_textpage()
+                        try:
+                            text = textpage.get_text_range()
+                        finally:
+                            textpage.close()
+                    finally:
+                        page.close()
+            except Exception:  # a damaged page gives nothing to read
                 text = ""
-            finally:
-                page.close()
             if len("".join(text.split())) < _FEW_MARKS or garbled(text):
                 empty.append(i + 1)
-        return len(pdf), empty
+        return pages, empty
     finally:
-        pdf.close()
+        with PDFIUM:
+            pdf.close()
 
 
 def scan_folder(files: Iterable[tuple[str, str, bytes]]) -> list[dict[str, Any]]:
