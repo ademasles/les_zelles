@@ -196,29 +196,45 @@ def _sheet_lines(sheet: str, rows: list[list[str]]) -> list[DpgfLine]:
     lines: list[DpgfLine] = []
     section: str | None = None
     heading: str | None = None
+    # the text rows since the last line: a line some software writes over several rows
+    # (its code, its designation, where it goes) before the row of its unit and quantity
+    above: list[str] = []
+    heading_before: str | None = None
     for offset, row in enumerate(body, start=start + 2):
         designation = _designation(row, cols)
         own_number = _number(_at(row, cols.number), designation)
         unit = _at(row, cols.unit)
         values = [_at(row, i) for i in cols.quantities]
         for_memory = any(_FOR_MEMORY.search(fold(v)) for v in [unit, *values] if v)
+        quantity = next((q for v in values if (q := _quantity(v)) is not None), None)
         if _TOTAL.match(fold(designation)):
             continue
+        if quantity is None and not for_memory and _Columns(row).ok():
+            continue  # the header again: an export's readable header under its own
         if not unit and not for_memory:
             if not any(_LOT_HEAD.match(fold(c)) for c in row if c):
+                if own_number or not above:  # a number opens a section, or a line's rows
+                    heading_before, above = heading, []
                 section = own_number or section  # a section head: its lines take its number
                 heading = designation or heading
+                if designation:
+                    above.append(designation)
             continue
+        line_heading = heading
         if not designation and not own_number:
-            continue
-        quantity = next((q for v in values if (q := _quantity(v)) is not None), None)
+            if not above or quantity is None:
+                continue
+            # a unit and a quantity alone: the rows of text just above are its designation
+            designation, line_heading = " ".join(above), heading_before
+            heading = heading_before
+        above = []
         lines.append(
             DpgfLine(
                 sheet=sheet,
                 row=offset,
                 number=own_number or section,
                 designation=designation,
-                heading=heading,
+                heading=line_heading,
                 unit=None if for_memory else unit,
                 quantity=None if for_memory else quantity,
                 for_memory=for_memory,
