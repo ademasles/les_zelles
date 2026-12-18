@@ -59,6 +59,9 @@ class JobManager:
         self.listeners: dict[str, list[asyncio.Queue[dict[str, Any]]]] = defaultdict(list)
         self.workers = workers
         self._tasks: list[asyncio.Task[None]] = []
+        # the asbestos surveys read after a job is done: their OCR can take minutes, and
+        # the estimator reads the spec meanwhile
+        self.surveying: dict[str, asyncio.Task[None]] = {}
 
     async def start(self) -> None:
         for task in self._interrupted():
@@ -93,7 +96,7 @@ class JobManager:
         return again
 
     async def stop(self) -> None:
-        for task in self._tasks:
+        for task in [*self._tasks, *self.surveying.values()]:
             task.cancel()
         for task in self._tasks:
             with contextlib.suppress(asyncio.CancelledError):
@@ -166,6 +169,22 @@ class JobManager:
                 await asyncio.to_thread(read_tender, self.workspace, document_id, self.settings)
         except Exception:
             log.warning("the tender's terms could not be read", exc_info=True)
+
+    def read_surveys_later(self, document_id: str) -> None:
+        """Read a tender's asbestos surveys in the background, once."""
+        if document_id in self.surveying:
+            return
+        task = asyncio.create_task(self._read_surveys(document_id))
+        self.surveying[document_id] = task
+
+        def forget(_: asyncio.Task[None]) -> None:
+            if self.surveying.get(document_id) is task:
+                del self.surveying[document_id]
+
+        task.add_done_callback(forget)
+
+    async def _read_surveys(self, document_id: str) -> None:
+        """A failure here leaves the surveys read when first asked for."""
         try:
             if await asyncio.to_thread(self.workspace.folder_files, document_id):
                 await asyncio.to_thread(
@@ -207,3 +226,4 @@ class JobManager:
         await self._emit(
             task.job_id, status="done", stage="done", progress=1.0, message="Done", error=None
         )
+        self.read_surveys_later(task.document_id)

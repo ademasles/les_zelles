@@ -331,6 +331,8 @@ export interface TenderSurveys {
   pages: SurveyPage[];
   read: string[];
   unread: string[];
+  /** The pages of a survey read that gave no text to trust, by survey. */
+  skipped?: Record<string, number[]>;
   links: Record<string, string>;
   folder: boolean;
   /** How many files of the folder are asbestos surveys. */

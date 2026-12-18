@@ -7,6 +7,7 @@ import { useEffect, useState } from "preact/hooks";
 import { FileText } from "lucide-preact";
 import { tenders, type TenderSurveys } from "../lib/api";
 import { count, t } from "../lib/i18n";
+import { spans } from "../lib/pages";
 import "./Sheet.css";
 
 export function AsbestosStep({ id }: { id: string }) {
@@ -59,6 +60,17 @@ export function AsbestosStep({ id }: { id: string }) {
           {t("No text could be read in: {files}. Read them by hand.", { files: found.unread.join(", ") })}
         </p>
       )}
+      {found &&
+        Object.entries(found.skipped ?? {}).map(([file, pages]) => (
+          <p class="small sheet-why">
+            {t(
+              pages.length === 1
+                ? "In {file}, page {pages} gives no text to trust (an image or a font that cannot be read). Read it by hand."
+                : "In {file}, pages {pages} give no text to trust (images or a font that cannot be read). Read them by hand.",
+              { file, pages: spans(pages) },
+            )}
+          </p>
+        ))}
       {found && found.read.length > 0 && joinery.length === 0 && (
         <p class="small sheet-why">
           {t("No page found that names a joinery material with asbestos. This is no proof there is none: read the conclusions.")}
