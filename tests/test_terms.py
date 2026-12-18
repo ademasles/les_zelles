@@ -254,7 +254,8 @@ def test_the_lot_a_term_is_for_comes_from_its_clause_its_heading_or_its_piece() 
     assert [
         t.lot for t in read_terms([(1, listed)], "RC.pdf", "rc", {"7"}) if t.field == "visit"
     ] == [None]
-    # one form of agreement per lot: its terms are its lot's
+    # one form of agreement per lot: another lot's is set apart, the joinery's ranks as any
+    # piece, so the rules stay first for the rules' terms
     ae = "Le délai d'exécution est de 6 mois."
     (other,) = [
         t for t in read_terms([(1, ae)], "AE lot 02.pdf", "ae", {"5"}) if t.field == "duration"
@@ -262,7 +263,15 @@ def test_the_lot_a_term_is_for_comes_from_its_clause_its_heading_or_its_piece() 
     (mine,) = [
         t for t in read_terms([(1, ae)], "AE lot 05.pdf", "ae", {"5"}) if t.field == "duration"
     ]
-    assert (other.lot, mine.lot) == ("other", "joinery")
+    assert (other.lot, mine.lot) == ("other", None)
+    form = "Date limite de remise des offres : 02/03/2026 à 12h00."
+    rules = "Date limite de réception des offres : 15/01/2027 à 12h00."
+    terms = read_folder(
+        [("AE lot 05.pdf", "ae", b""), ("RC.pdf", "rc", b"")],
+        lambda data, path: [(1, form if path.startswith("AE") else rules)],
+        lots={"5"},
+    )
+    assert terms.fields["deadline"][0].document == "RC.pdf"
 
 
 def test_qualification_codes_joined_by_and_or() -> None:

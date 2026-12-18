@@ -490,7 +490,10 @@ def _lot_of(
                 if line_end - b < 90 and not listed:
                     named = {str(int(heading.group(1)))}
                 break
-    named = named or (own or set())
+    if not named and own and lots:
+        # one piece per lot: another lot's sets its terms apart; the joinery lot's own
+        # piece ranks as any other, so the rules stay first for the rules' terms
+        return None if own & lots else "other"
     if not named or not lots:
         return None
     return "joinery" if named & lots else "other"
