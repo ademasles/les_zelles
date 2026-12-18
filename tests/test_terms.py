@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from tests.test_dce import _wait, _zip
 from tests.test_tender_files import CCTP, _client
 from zeal.terms import Term, gather, read_folder, read_terms
@@ -195,3 +197,134 @@ def test_the_joinery_lot_s_passage_wins_and_a_later_rules_issue_too() -> None:
     visit = terms.fields["visit"]
     assert [(t.code, t.lot) for t in visit] == [("optional", "joinery"), ("mandatory", "other")]
     assert terms.fields["deadline"][0].text == "2027-01-24 12:00"
+
+
+def test_a_reissued_piece_replaces_the_first_and_what_only_the_first_gives_is_marked() -> None:
+    first = "\n".join(
+        [
+            "Date limite de réception des offres : 10/01/2027 à 12h00.",
+            "Une visite des lieux est obligatoire pour le lot 05 menuiseries extérieures.",
+            "Les variantes ne sont pas autorisées.",
+        ]
+    )
+    reissued = "\n".join(
+        [
+            "Date limite de réception des offres : 24/01/2027 à 12h00.",
+            "La visite du site est facultative.",
+        ]
+    )
+    texts = {"RC.pdf": first, "RC_V1.pdf": reissued}
+    terms = read_folder(
+        [("RC.pdf", "rc", b""), ("RC_V1.pdf", "rc", b"")],
+        lambda data, path: [(1, texts[path])],
+        lots={"5"},
+        newer={"RC.pdf": "RC_V1.pdf"},
+    )
+    # the first issue's deadline and visit are gone, even its joinery lot's passage
+    assert [t.text for t in terms.fields["deadline"]] == ["2027-01-24 12:00"]
+    assert [(t.code, t.document) for t in terms.fields["visit"]] == [("optional", "RC_V1.pdf")]
+    # what the reissue does not say stays, marked as from the earlier issue
+    (variants,) = terms.fields["variants"]
+    assert (variants.document, variants.earlier) == ("RC.pdf", True)
+
+
+def test_the_lot_a_term_is_for_comes_from_its_clause_its_heading_or_its_piece() -> None:
+    rc = "\n".join(
+        [
+            "Pour le lot 02, la visite du site est obligatoire ; pour le lot 05, la visite du site "
+            "est facultative.",
+            "Lots 1, 3 et 5 : les offres sont valables 120 jours.",
+            "Lot 02 : les offres sont valables 90 jours.",
+        ]
+    )
+    terms = read_terms([(1, rc)], "RC.pdf", "rc", {"5"})
+    visit = {t.code: t.lot for t in terms if t.field == "visit"}
+    assert visit == {"mandatory": "other", "optional": "joinery"}
+    validity = {t.amount: t.lot for t in terms if t.field == "validity"}
+    assert validity == {120: "joinery", 90: "other"}
+    # a heading of its own above the passage
+    headed = "Lot 05 - Menuiseries\nArticle 3\nUne visite des lieux est obligatoire.\n"
+    assert [
+        t.lot
+        for t in read_terms(
+            [(1, headed.replace("Menuiseries", "Couverture"))], "RC.pdf", "rc", {"7"}
+        )
+        if t.field == "visit"
+    ] == ["other"]
+    # a list of lots heads nothing
+    listed = "Lot 04 : Peinture\nLot 05 : Sols\nUne visite des lieux est obligatoire.\n"
+    assert [
+        t.lot for t in read_terms([(1, listed)], "RC.pdf", "rc", {"7"}) if t.field == "visit"
+    ] == [None]
+    # one form of agreement per lot: another lot's is set apart, the joinery's ranks as any
+    # piece, so the rules stay first for the rules' terms
+    ae = "Le délai d'exécution est de 6 mois."
+    (other,) = [
+        t for t in read_terms([(1, ae)], "AE lot 02.pdf", "ae", {"5"}) if t.field == "duration"
+    ]
+    (mine,) = [
+        t for t in read_terms([(1, ae)], "AE lot 05.pdf", "ae", {"5"}) if t.field == "duration"
+    ]
+    assert (other.lot, mine.lot) == ("other", None)
+    form = "Date limite de remise des offres : 02/03/2026 à 12h00."
+    rules = "Date limite de réception des offres : 15/01/2027 à 12h00."
+    terms = read_folder(
+        [("AE lot 05.pdf", "ae", b""), ("RC.pdf", "rc", b"")],
+        lambda data, path: [(1, form if path.startswith("AE") else rules)],
+        lots={"5"},
+    )
+    assert terms.fields["deadline"][0].document == "RC.pdf"
+
+
+def test_qualification_codes_joined_by_and_or() -> None:
+    text = "Les candidats justifieront des qualifications Qualibat 3511 et/ou 3521 ou équivalent."
+    (codes,) = [t for t in read_terms([(1, text)], "RC.pdf", "rc") if t.field == "qualifications"]
+    assert codes.text == "Qualibat 3511, 3521"
+
+
+@pytest.mark.parametrize(
+    ("text", "value"),
+    [
+        # the completion penalty after others in the same article
+        (
+            "En cas de retard dans la remise des DOE, une pénalité de 50 € par jour sera "
+            "appliquée. En cas de non-transmission des renseignements relatifs à l'insertion, "
+            "une pénalité de 100 € par jour. En cas de retard dans l'exécution des travaux, "
+            "le titulaire subira une pénalité journalière de 250 € HT.",
+            (250.0, None),
+        ),
+        # a floor is no rate
+        (
+            "Pénalités de retard : 1/3000 du montant du marché par jour de retard, avec un "
+            "minimum de 150 € par jour.",
+            (None, "1/3000"),
+        ),
+        # cents written with a point
+        ("Par jour de retard, une pénalité de 300.00 € sera appliquée.", (300.0, None)),
+        # the formula of the general terms
+        (
+            "Pénalités pour retard. Le titulaire encourt, sans mise en demeure préalable, une "
+            "pénalité calculée par la formule P = V x R / 1000.",
+            (None, "1/1000"),
+        ),
+    ],
+)
+def test_the_delay_penalty_is_the_one_for_finishing_late(
+    text: str, value: tuple[float | None, str | None]
+) -> None:
+    (penalty,) = [t for t in read_terms([(1, text)], "CCAP.pdf", "ccap") if t.field == "penalty"]
+    assert (penalty.amount, penalty.text) == value
+
+
+def test_a_preparation_said_left_out_and_a_penalty_under_its_heading() -> None:
+    ae = "Le délai d'exécution est de 8 mois, période de préparation exclue."
+    assert not [t for t in read_terms([(1, ae)], "AE.pdf", "ae") if t.field == "preparation"]
+    ccap = (
+        "Retard dans l'exécution des travaux. Par dérogation à l'article 20.1 du CCAG. "
+        "La pénalité journalière est fixée à 1/300e du montant du marché."
+    )
+    (penalty,) = [t for t in read_terms([(1, ccap)], "CCAP.pdf", "ccap") if t.field == "penalty"]
+    assert penalty.text == "1/300"
+    floor = "Pénalités : 1,00/3000 du montant par jour de retard, avec un minimum de 100 €."
+    (penalty,) = [t for t in read_terms([(1, floor)], "CCAP.pdf", "ccap") if t.field == "penalty"]
+    assert penalty.text == "1/3000"

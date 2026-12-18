@@ -56,6 +56,7 @@ function Folder({ files }: { files: TenderFile[] }) {
             {fs.map((f) => (
               <li>
                 <a class="clip xs" href={f.url} download title={f.path ?? f.filename}>{f.path ?? f.filename}</a>
+                {f.earlier && <span class="xs muted"> {t("(earlier issue)")}</span>}
               </li>
             ))}
           </ul>

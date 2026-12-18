@@ -305,6 +305,8 @@ export interface Term {
   unit: string | null;
   text: string | null;
   lot: "joinery" | "other" | null;
+  /** From a piece the folder also holds in a later issue. */
+  earlier?: boolean;
 }
 
 export interface TenderTerms {
@@ -317,8 +319,27 @@ export interface TenderTerms {
   lot?: { numbers: string; title: string; path: string; page: number | null } | null;
 }
 
+export interface SurveyPage {
+  document: string;
+  page: number | null;
+  reason: "conclusions" | "joinery";
+  quote: string;
+}
+
+/** The pages of the tender's asbestos surveys to read; never a finding of no asbestos. */
+export interface TenderSurveys {
+  pages: SurveyPage[];
+  read: string[];
+  unread: string[];
+  links: Record<string, string>;
+  folder: boolean;
+  /** How many files of the folder are asbestos surveys. */
+  surveys: number;
+}
+
 export const tenders = {
   terms: (id: string) => request<TenderTerms>(`/documents/${encodeURIComponent(id)}/terms`),
+  asbestos: (id: string) => request<TenderSurveys>(`/documents/${encodeURIComponent(id)}/asbestos`),
   handover: (id: string, lang: string) =>
     request<Handover>(`/documents/${encodeURIComponent(id)}/handover?lang=${encodeURIComponent(lang)}`),
   detail: (id: string) => request<DocumentDetail>(`/documents/${encodeURIComponent(id)}`),
@@ -371,6 +392,8 @@ export interface TenderFile {
   /** Where it was in the tender's folder. */
   path?: string;
   lot?: string | null;
+  /** A later issue of the same piece is in the folder. */
+  earlier?: boolean;
   size: number | null;
   pages?: number;
   read: number | null;

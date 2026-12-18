@@ -755,9 +755,23 @@ _UI = {
         "le dossier contient plusieurs CCTP et aucun ne nomme le lot menuiseries : choisissez-en un"
     ),
     "Copied": "Copié",
+    # asbestos page finder (1A.4)
+    "Asbestos": "Amiante",
+    "{n} survey read": "{n} repérage lu",
+    "{n} surveys read": "{n} repérages lus",
+    "{n} page on joinery materials": "{n} page sur des matériaux de menuiserie",
+    "{n} pages on joinery materials": "{n} pages sur des matériaux de menuiserie",
+    "Looking through the surveys…": "Lecture des repérages…",
+    "This tender started from its CCTP alone. Add it again from its whole folder to look through its surveys.": "Cet appel d'offres a été créé à partir de son seul CCTP. Ajoutez-le à nouveau avec tout son dossier pour parcourir ses repérages.",
+    "The folder holds no asbestos survey. Ask for it before pricing work on existing frames.": "Le dossier ne contient aucun repérage amiante. Demandez-le avant de chiffrer des travaux sur les menuiseries existantes.",
+    "No text could be read in: {files}. Read them by hand.": "Aucun texte n'a pu être lu dans : {files}. Lisez-les vous-même.",
+    "No page found that names a joinery material with asbestos. This is no proof there is none: read the conclusions.": "Aucune page trouvée qui cite un matériau de menuiserie contenant de l'amiante. Ce n'est pas une preuve d'absence : lisez les conclusions.",
+    "Joinery materials with asbestos found": "Matériaux de menuiserie où de l'amiante a été trouvé",
+    "Conclusions": "Conclusions",
     # rules and contract (1A.3)
     "Rules and contract": "Règlement et contrat",
     "(for another lot)": "(pour un autre lot)",
+    "(earlier issue)": "(version antérieure)",
     "Joinery lot": "Lot menuiseries",
     "Lot {n}: {title}": "Lot {n} : {title}",
     "Award criteria": "Critères d'attribution",
