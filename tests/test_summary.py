@@ -124,9 +124,11 @@ SPEC = (
     "Fenêtres en PVC blanc, oscillo-battantes, Uw ≤ 1,3 W/m².K.\n\n"
     "## 3.4 Porte d'entrée P1\n\n"
     "Porte en aluminium avec serrure 3 points.\n\n"
-    "## 3.5 Volets roulants\n\n"
+    "## 3.5 Portes de service acier P2\n\n"
+    "Porte pleine, serrure 3 points, ferme-porte.\n\n"
+    "## 3.6 Volets roulants\n\n"
     "Volets roulants à lames en aluminium, manœuvre électrique.\n\n"
-    "## 3.6 Dépose des menuiseries existantes\n\n"
+    "## 3.7 Dépose des menuiseries existantes\n\n"
     "Les menuiseries existantes en bois seront déposées et évacuées.\n"
 )
 
@@ -144,12 +146,45 @@ def test_the_materials_are_those_of_the_joinery_to_supply() -> None:
     reqs = extract_with_rules(chunks)
     sheet = SpecSheet(document_id="d", filename="cctp.md", model="rules", requirements=reqs)
     recap = draft_for(sheet, chunks)
-    # the old wooden joinery removed is only cited; the shutters' aluminium is not a frame's
+    # the old wooden joinery removed is only cited; the shutters' aluminium is not a frame's;
+    # the service doors are steel by their heading
     found = materials(sheet, recap)
-    assert [(m["material"], m["items"]) for m in found] == [("pvc", 2), ("alu", 1)]
+    assert [(m["material"], m["items"]) for m in found] == [("pvc", 2), ("alu", 1), ("aci", 1)]
     assert found[0]["page"] is None and "PVC" in found[0]["quote"]
     # with no item, the materials the CCTP names
     assert [m["material"] for m in materials(sheet)] == ["pvc", "alu", "boi"]
+
+
+def test_units_count_assemblies_and_not_a_shutter_s_controls() -> None:
+    from zeal.domain.dpgf import DpgfLine
+    from zeal.domain.items import ItemKind
+    from zeal.recap import DEFAULT_TEMPLATE, Recap, RecapColumn
+    from zeal.summary import items
+
+    def line(row: int, designation: str, unit: str, quantity: float) -> DpgfLine:
+        return DpgfLine(
+            sheet="DPGF", row=row, designation=designation, unit=unit, quantity=quantity
+        )
+
+    window = RecapColumn(
+        title="2.1 Ensemble menuisé",
+        kind=ItemKind.WINDOW,
+        lines=[line(4, "Ensemble fenêtre et châssis fixe", "ens", 6)],
+    )
+    shutter = RecapColumn(
+        title="2.4 Volets roulants",
+        kind=ItemKind.SHUTTER,
+        lines=[
+            line(9, "Volet roulant motorisé", "u", 12),
+            line(10, "Commande centralisée des volets", "u", 12),
+            line(11, "Plus-value pour moteur radio", "u", 12),
+        ],
+    )
+    recap = Recap(filename="cctp.pdf", template=DEFAULT_TEMPLATE, columns=[window, shutter])
+    assert items(recap) == [
+        {"kind": "window", "items": 1, "units": 6},
+        {"kind": "shutter", "items": 1, "units": 12},
+    ]
 
 
 def _summary_done(client: TestClient, doc: str) -> dict[str, Any]:

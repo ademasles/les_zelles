@@ -17,7 +17,7 @@ from zeal.domain.dpgf import DpgfLine
 from zeal.domain.items import ItemKind, materials_in
 from zeal.domain.spec import RequirementStatus, SpecField, SpecSheet
 from zeal.ingest.pdf_lock import PDFIUM
-from zeal.recap import Recap
+from zeal.recap import Recap, RecapValue
 from zeal.terms import FIELDS
 
 # pieces whose words a reader uses or an estimator must read: a scan among them is read
@@ -29,7 +29,17 @@ WRITTEN = frozenset(
 EXPECTED = ("rc", "ccap", "ae", "cctp", "dpgf")
 _FEW_MARKS = 20  # a page number, a stamp: no text to read
 _SHOWN = 3  # asbestos passages shown; the asbestos step lists them all
-_COUNTED = re.compile(r"u|un|unite|unites|nb|nombre|pce|pc|pcs|piece|pieces|nbre")
+# a unit that counts openings: "U", "pce", "ens" (an assembly: a window with its fixed light)
+_COUNTED = re.compile(
+    r"u|un|unite|unites|nb|nombre|pce|pc|pcs|piece|pieces|nbre|ens|ensembles?|ensbl"
+)
+# a line that prices a part of the item, not more of it: a shutter's switch or motor
+_PART = re.compile(
+    r"\b(?:commandes?|automatismes?|motorisations?|moteurs?|t[ée]l[ée]commandes?|"
+    r"interrupteurs?|inverseurs?|centralisations?|[ée]metteurs?|capteurs?|horloges?|"
+    r"plus[- ]value|moins[- ]value)\b",
+    re.IGNORECASE,
+)
 
 
 def text_layer(data: bytes, path: str) -> tuple[int, list[int]]:
@@ -94,7 +104,12 @@ def materials(sheet: SpecSheet, recap: Recap | None = None) -> list[dict[str, An
         if column.kind is None or column.kind == ItemKind.SHUTTER:
             continue
         said = [v for cell in column.cells for v in cell if v.field == SpecField.FRAME_MATERIAL]
-        own = [v for v in said if not v.inherited] or said
+        # its own value, else what its heading names ("Portes acier"), else the clause above
+        own = [v for v in said if not v.inherited]
+        named = materials_in(column.title)
+        if not own and named:
+            own = [RecapValue(value=column.title, quote=column.title)]
+        own = own or said
         for material in sorted(set().union(*(materials_in(v.value) for v in own))):
             value = next(v for v in own if material in materials_in(v.value))
             entry = found.setdefault(
@@ -147,7 +162,7 @@ def items(recap: Recap) -> list[dict[str, Any]]:
             if (line.sheet, line.row) in seen or line.for_memory or line.quantity is None:
                 continue
             seen.add((line.sheet, line.row))
-            if _unit(line):
+            if _unit(line) and not _PART.search(line.designation):
                 entry["units"] = entry.get("units", 0) + line.quantity
     return list(kinds.values())
 
