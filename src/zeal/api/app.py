@@ -55,7 +55,7 @@ from zeal.handover import (
 )
 from zeal.i18n import LANGS, Lang, reword, reword_note, tr
 from zeal.i18n.fr import FRENCH
-from zeal.ingest.dce import DceError, Kind, Limits, first_page, sort, unpack
+from zeal.ingest.dce import DceError, Kind, Limits, first_page, rules_pages, sort, unpack
 from zeal.ingest.dpgf import DpgfTooLargeError, read_dpgf
 from zeal.ingest.parsers import UnsupportedDocumentError, sniff_media_type
 from zeal.insights import ProductSpec, clarification_questions, compare_product
@@ -366,7 +366,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             items.append((upload.filename or "file", data))
         try:
             dce = await asyncio.to_thread(
-                lambda: sort(unpack(items, Limits(total_bytes=limit)), first_page)
+                lambda: sort(unpack(items, Limits(total_bytes=limit)), first_page, rules_pages)
             )
         except DceError as exc:
             raise HTTPException(413, str(exc)) from exc
@@ -422,7 +422,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             for f in dce.files
         ]  # fmt: skip
         await asyncio.to_thread(
-            state.workspace.keep_folder, document_id, listing, [f.data for f in dce.files]
+            state.workspace.keep_folder,
+            document_id,
+            listing,
+            [f.data for f in dce.files],
+            dce.lot.to_json() if dce.lot else None,
         )
         price = dce.dpgf
         dpgf_read: int | None = None

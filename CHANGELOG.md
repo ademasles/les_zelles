@@ -5,6 +5,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- The joinery lot is read in the folder's consultation rules (their list of lots, else the CCAP's or the form of agreement's), as an estimator starts: its number then picks the lot's CCTP and DPGF when their names give only a number, sets apart another lot's pieces (shutters or glazing lots included), and shows first in "Rules and contract" with the page it comes from.
 - When a tender's folder holds no file named as a CCTP, the upload offers its written pieces (unsorted files first) to pick the one that holds it, instead of stopping.
 - A tender's consultation rules and contract terms, read from its RC, CCAP and AE: when the offers are due, whether the site visit is mandatory, the award criteria and their weights, the qualifications asked, variants and optional extras, how long the offers stay valid, the works and preparation periods, the delay penalty, the price form and the retention. Each term shows the passage, page and file it comes from; when two documents disagree, both show. A new step "Rules and contract" in the tender, and `GET /api/v1/documents/{id}/terms`.
 

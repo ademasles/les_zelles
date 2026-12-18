@@ -17,10 +17,11 @@ from __future__ import annotations
 import io
 import re
 import zipfile
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Set
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import PurePosixPath
+from typing import Any
 
 from zeal.retrieval.text import fold
 
@@ -99,6 +100,21 @@ _LOT_PREFIX = re.compile(r"^0*(\d{1,2})\s*[-_ ]")
 
 _FIRST_PAGE_CHARS = 3000
 
+# A line of the consultation rules' list of lots: "Lot n°05 : Menuiseries extérieures",
+# "LOT 5 - MENUISERIES", or, in a table, "05 Menuiseries extérieures PVC".
+_LOT_LINE = re.compile(
+    r"^\s*(?P<lot>lots?\s*(?:n\s*[°o.]*|numero)?\s*)?0*(?P<n>\d{1,2})(?![\d,.]\d)"
+    r"\s*(?:[-–—:.)/|]\s*)*(?P<title>[a-z].{2,120})$"
+)
+# what follows a number that is no lot's title: a range, a page, a count
+_NOT_TITLE = re.compile(r"^(?:a|au|et|ou|lots?|pages?|jours?|mois|semaines?|ans?|ex\w*|%)(?![a-z])")
+# the lot a window and door firm bids for, before shutters, glazing or curtain walls
+_OWN_JOINERY = re.compile(
+    r"menuiseries? (?:exterieures?|ext\b|pvc|alu\w*|mixtes?|bois[ -]alu\w*)|"
+    r"(?<![a-z])men(?:ui?)? ?ext|(?<![a-z])mext?(?![a-z])|fenetres?|chassis"
+)
+_RULES_PAGES = 12
+
 
 @dataclass
 class DceFile:
@@ -120,10 +136,24 @@ class DceFile:
         return PurePosixPath(self.path).suffix.lower()
 
 
+@dataclass(frozen=True)
+class LotFound:
+    """The joinery lot as the consultation rules list it."""
+
+    numbers: str  # "5", or "4,5" when the rules list two joinery lots
+    title: str  # as written: "Menuiseries extérieures PVC"
+    path: str  # the piece it was read in
+    page: int | None = None
+
+    def to_json(self) -> dict[str, Any]:
+        return {"numbers": self.numbers, "title": self.title, "path": self.path, "page": self.page}
+
+
 @dataclass
 class Dce:
     files: list[DceFile] = field(default_factory=list)
     skipped: list[str] = field(default_factory=list)
+    lot: LotFound | None = None  # the joinery lot, read in the rules
 
     def of(self, kind: Kind) -> list[DceFile]:
         return [f for f in self.files if f.kind == kind]
@@ -333,9 +363,17 @@ def _kind(name: str, said: str, suffix: str) -> Kind:
     return Kind.DPGF if kind is Kind.CCTP and suffix in _SPREADSHEET else kind
 
 
-def sort(dce: Dce, first_page: Callable[[DceFile], str] | None = None) -> Dce:
+Pages = Callable[[DceFile], list[tuple[int | None, str]]]
+
+
+def sort(
+    dce: Dce,
+    first_page: Callable[[DceFile], str] | None = None,
+    pages: Pages | None = None,
+) -> Dce:
     """Give each file its kind; a technical spec or price breakdown of another lot than
-    the joinery's is told apart once the joinery lot is known."""
+    the joinery's is told apart once the joinery lot is known: from the consultation
+    rules' list of lots when ``pages`` reads them, else from the files' own names."""
     for f in dce.files:
         f.kind, f.joinery, f.lot = kind_of_name(f.path)
         if f.kind is Kind.OTHER and first_page and f.suffix in {".pdf", ".docx"}:
@@ -348,18 +386,81 @@ def sort(dce: Dce, first_page: Callable[[DceFile], str] | None = None) -> Dce:
                     f.lot = f.lot or lot
         if f.kind is Kind.OTHER:
             f.by = "none"
-    _other_lots(dce, Kind.CCTP, Kind.CCTP_OTHER)
-    _other_lots(dce, Kind.DPGF, Kind.DPGF_OTHER)
+    if pages:
+        dce.lot = _lot_in_rules(dce, pages)
+    known: Set[str] = lots_of(dce.lot.numbers) if dce.lot else frozenset()
+    _other_lots(dce, Kind.CCTP, Kind.CCTP_OTHER, known)
+    _other_lots(dce, Kind.DPGF, Kind.DPGF_OTHER, known)
     if first_page and dce.cctp is None:
-        _cctp_by_cover(dce, first_page)
+        _cctp_by_cover(dce, first_page, known)
     return dce
+
+
+def lots_listed(text: str) -> list[tuple[str, str]]:
+    """The lots a text lists, as (number, title): lines that say "lot" and a number, and
+    tables of three numbers or more in a row with their titles."""
+    found: list[tuple[str, str, bool]] = []
+    for raw in text.splitlines():
+        line = re.sub(r"\s+", " ", raw).strip()
+        said = fold(line).lower()
+        m = _LOT_LINE.match(said)
+        if not m or _NOT_TITLE.match(m["title"]):
+            continue
+        title = line[m.start("title") :] if len(said) == len(line) else m["title"]
+        title = re.sub(r"(?:\s*\.{3,}|\s+\.?)\s*\d{0,3}$", "", title).strip(" .:-–—")
+        found.append((str(int(m["n"])), title, bool(m["lot"])))
+    listed = [(n, title) for n, title, named in found if named]
+    # a table of lots: numbers that follow each other, the lot word only in its header
+    run: list[tuple[str, str]] = []
+    for n, title, named in [*found, ("0", "", False)]:
+        if not named and run and int(n) == int(run[-1][0]) + 1:
+            run.append((n, title))
+            continue
+        if len(run) >= 3:
+            listed += run
+        run = [(n, title)] if not named else []
+    return listed
+
+
+def joinery_lots(text: str) -> tuple[str, str] | None:
+    """The joinery lot a text lists, as ("5", its title), or ("4,5", first title) when it
+    lists two; none when it lists none or no lot at all."""
+    joinery = [
+        (n, title)
+        for n, title in lots_listed(text)
+        if _JOINERY.search(fold(title).lower()) and not _OTHER_JOINERY.search(fold(title).lower())
+    ]
+    own = [(n, t) for n, t in joinery if _OWN_JOINERY.search(fold(t).lower())] or joinery
+    numbers = list(dict.fromkeys(n for n, _ in own))
+    if not numbers or len(numbers) > 3:
+        return None
+    return ",".join(numbers), own[0][1]
+
+
+def _lot_in_rules(dce: Dce, pages: Pages) -> LotFound | None:
+    """The joinery lot as the consultation rules list it; the contract terms or the
+    tender form when the rules are not there or do not list it."""
+    readable = [f for f in dce.files if f.suffix in {".pdf", ".docx", ".md", ".txt"}]
+    order = {Kind.RC: 0, Kind.CCAP: 1, Kind.AE: 2}
+    rules = sorted(
+        (f for f in readable if f.kind in order),
+        key=lambda f: (order[f.kind], not _LATER.search(_said(f.path)), f.path),
+    )
+    for f in rules:
+        for page, text in pages(f)[:_RULES_PAGES]:
+            found = joinery_lots(text)
+            if found:
+                return LotFound(found[0], found[1], f.path, page)
+    return None
 
 
 _COVER_CHARS = 800
 _SPEC = next(p for k, p in _PATTERNS if k is Kind.CCTP)
 
 
-def _cctp_by_cover(dce: Dce, first_page: Callable[[DceFile], str]) -> None:
+def _cctp_by_cover(
+    dce: Dce, first_page: Callable[[DceFile], str], known: Set[str] = frozenset()
+) -> None:
     """When the names leave the joinery lot's spec unknown, the covers may say it: among
     several specs, the one whose cover names the joinery lot; with none named, a written
     piece whose cover says it is the technical spec."""
@@ -368,6 +469,10 @@ def _cctp_by_cover(dce: Dce, first_page: Callable[[DceFile], str]) -> None:
         return _said(first_page(f)[:_COVER_CHARS]) if f.suffix in {".pdf", ".docx"} else ""
 
     def names_joinery(head: str) -> bool:
+        if known:
+            lot = _LOT.search(head)
+            if lot and lots_of(_lot_numbers(lot.group(1))) <= known:
+                return True
         return bool(_JOINERY.search(head)) and not _OTHER_JOINERY.search(head)
 
     specs = dce.of(Kind.CCTP)
@@ -385,10 +490,23 @@ def _cctp_by_cover(dce: Dce, first_page: Callable[[DceFile], str]) -> None:
         f.joinery = f.joinery or names_joinery(head)
 
 
-def _other_lots(dce: Dce, kind: Kind, other: Kind) -> None:
-    """Once a file names the joinery lot, a spec or price breakdown of another lot is set
-    apart; one with the joinery lot's number is the joinery's even if it does not say so."""
+def _other_lots(dce: Dce, kind: Kind, other: Kind, known: Set[str] = frozenset()) -> None:
+    """Once the joinery lot is known, a spec or price breakdown of another lot is set
+    apart; one with the joinery lot's number is the joinery's even if it does not say so.
+    The lot comes from the rules (``known``), else from the files that name the joinery."""
     found = dce.of(kind)
+    if known:
+        lots = known
+        # the rules' lot has its own piece: one whose name says joinery under another
+        # number is another joinery lot (shutters, glazing), not the firm's
+        has_own = any(lots_of(f.lot) and lots_of(f.lot) <= known for f in found)
+        for f in found:
+            mine = lots_of(f.lot)
+            if mine and mine <= known:
+                f.joinery = True
+            elif mine and not mine & known and (has_own or not f.joinery):
+                f.kind, f.joinery = other, False
+        return
     pieces = [f for f in dce.files if f.joinery and f.kind in {Kind.CCTP, Kind.DPGF}]
     own = [lots_of(f.lot) for f in pieces if len(lots_of(f.lot)) == 1]
     lots = set().union(*own) if own else set().union(*(lots_of(f.lot) for f in pieces))
@@ -430,14 +548,47 @@ def first_page(f: DceFile) -> str:
     return ""
 
 
+def rules_pages(f: DceFile) -> list[tuple[int | None, str]]:
+    """The words of the first pages of a PDF, a Word file or a text, page by page; where
+    the consultation rules list the lots. Empty when the file cannot be read."""
+    try:
+        if f.suffix == ".pdf":
+            import pypdfium2 as pdfium  # noqa: PLC0415
+
+            pdf = pdfium.PdfDocument(f.data)
+            try:
+                found: list[tuple[int | None, str]] = []
+                for n in range(min(len(pdf), _RULES_PAGES)):
+                    page = pdf[n]
+                    found.append((n + 1, str(page.get_textpage().get_text_range())))
+                    page.close()
+                return found
+            finally:
+                pdf.close()
+        if f.suffix == ".docx":
+            import docx  # noqa: PLC0415
+
+            paragraphs = docx.Document(io.BytesIO(f.data)).paragraphs[:600]
+            return [(None, "\n".join(p.text for p in paragraphs))]
+        if f.suffix in {".md", ".txt"}:
+            return [(None, f.data.decode("utf-8", "replace"))]
+    except Exception:
+        return []
+    return []
+
+
 __all__ = [
     "Dce",
     "DceError",
     "DceFile",
     "Kind",
     "Limits",
+    "LotFound",
     "first_page",
+    "joinery_lots",
     "kind_of_name",
+    "lots_listed",
+    "rules_pages",
     "sort",
     "unpack",
 ]
