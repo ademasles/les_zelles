@@ -299,6 +299,7 @@ class Workspace:
         else:
             (folder / "lot.json").unlink(missing_ok=True)
         (folder / "terms.json").unlink(missing_ok=True)
+        (folder / "asbestos.json").unlink(missing_ok=True)
 
     def folder_lot(self, document_id: str) -> dict[str, Any] | None:
         """The joinery lot as the folder's consultation rules list it, when they do."""
@@ -323,6 +324,19 @@ class Workspace:
         part = folder / "terms.json.part"
         part.write_text(json.dumps(terms, ensure_ascii=False, indent=2))
         part.replace(folder / "terms.json")
+
+    def asbestos(self, document_id: str) -> dict[str, Any] | None:
+        """The asbestos surveys' pages to read, once found."""
+        found = self.path(document_id) / "asbestos.json"
+        return json.loads(found.read_text()) if found.exists() else None
+
+    def save_asbestos(self, document_id: str, pages: dict[str, Any]) -> None:
+        folder = self.path(document_id)
+        if not folder.exists():
+            raise DocumentNotFoundError(document_id)
+        part = folder / "asbestos.json.part"
+        part.write_text(json.dumps(pages, ensure_ascii=False, indent=2))
+        part.replace(folder / "asbestos.json")
 
     def folder_file(self, document_id: str, n: int) -> bytes | None:
         found = self.path(document_id) / "dce" / f"{n:04d}.bin"

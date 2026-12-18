@@ -19,6 +19,7 @@ import { HandoverStep } from "./HandoverStep";
 import { QuestionsStep } from "./QuestionsStep";
 import { RecapStep } from "./RecapStep";
 import { TermsStep } from "./TermsStep";
+import { AsbestosStep } from "./AsbestosStep";
 import { ValuesStep } from "./ValuesStep";
 import "./Workspace.css";
 
@@ -29,6 +30,7 @@ const STEP_NAMES: Record<Step, string> = {
   values: say("All values"),
   questions: say("Questions to the client"),
   terms: say("Rules and contract"),
+  asbestos: say("Asbestos"),
 };
 
 export function Workspace({ id, step }: { id: string; step: Step }) {
@@ -213,6 +215,8 @@ export function Workspace({ id, step }: { id: string; step: Step }) {
             <QuestionsStep reviewed={recap} />
           ) : step === "terms" ? (
             <TermsStep id={id} />
+          ) : step === "asbestos" ? (
+            <AsbestosStep id={id} />
           ) : (
             <section aria-labelledby="step-title">
               <h2 id="step-title">{t(STEP_NAMES[step])}</h2>
