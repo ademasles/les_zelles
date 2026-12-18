@@ -801,6 +801,8 @@ _UI = {
     "Joinery to supply": "Menuiseries à fournir",
     "in the CCTP": "dans le CCTP",
     "priced in the DPGF": "chiffrées dans la DPGF",
+    "{n} type": "{n} type",
+    "{n} types": "{n} types",
     "{n} window type": "{n} type de fenêtre",
     "{n} window types": "{n} types de fenêtres",
     "{n} window": "{n} fenêtre",

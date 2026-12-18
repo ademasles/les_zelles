@@ -14,7 +14,7 @@ from typing import Any
 
 from zeal.asbestos import garbled
 from zeal.domain.dpgf import DpgfLine
-from zeal.domain.items import materials_in
+from zeal.domain.items import ItemKind, materials_in
 from zeal.domain.spec import RequirementStatus, SpecField, SpecSheet
 from zeal.ingest.pdf_lock import PDFIUM
 from zeal.recap import Recap
@@ -82,9 +82,35 @@ def scan_folder(files: Iterable[tuple[str, str, bytes]]) -> list[dict[str, Any]]
     return found
 
 
-def materials(sheet: SpecSheet) -> list[dict[str, Any]]:
-    """The frame materials the CCTP names, each with the first passage that names it."""
+def materials(sheet: SpecSheet, recap: Recap | None = None) -> list[dict[str, Any]]:
+    """The frame materials of the joinery to supply, most used first: those the recap's
+    windows, doors and glazed walls are made of, each with how many of their types are
+    (an item's own material, else the clause it inherits). A material the CCTP only cites
+    (another lot's, the old joinery's, a shutter's, a comparison) is no item's, so it is
+    not shown. With no item that gives one, the materials the CCTP names, each with the
+    first passage that names it."""
     found: dict[str, dict[str, Any]] = {}
+    for column in recap.columns if recap else []:
+        if column.kind is None or column.kind == ItemKind.SHUTTER:
+            continue
+        said = [v for cell in column.cells for v in cell if v.field == SpecField.FRAME_MATERIAL]
+        own = [v for v in said if not v.inherited] or said
+        for material in sorted(set().union(*(materials_in(v.value) for v in own))):
+            value = next(v for v in own if material in materials_in(v.value))
+            entry = found.setdefault(
+                material,
+                {
+                    "material": material,
+                    "value": value.value,
+                    "quote": value.quote or value.value,
+                    "page": value.page,
+                    "chunk_id": value.chunk_id,
+                    "items": 0,
+                },
+            )
+            entry["items"] += 1
+    if found:
+        return sorted(found.values(), key=lambda m: -m["items"])
     for req in sheet.requirements:
         if req.field != SpecField.FRAME_MATERIAL or req.status == RequirementStatus.INVALID:
             continue
@@ -204,7 +230,7 @@ def summarise(
         "terms": found_terms,
         "missing_terms": missing_terms if terms and terms.get("read") else [],
         "terms_read": bool(terms and terms.get("read")),
-        "materials": materials(sheet) if sheet else [],
+        "materials": materials(sheet, recap) if sheet else [],
         "items": items(recap) if recap else [],
         "dpgf": dpgf_lines(dpgf[1], dpgf[0]) if dpgf else None,
         "asbestos": _asbestos(asbestos) if asbestos is not None else None,
