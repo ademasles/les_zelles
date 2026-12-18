@@ -195,3 +195,32 @@ def test_the_joinery_lot_s_passage_wins_and_a_later_rules_issue_too() -> None:
     visit = terms.fields["visit"]
     assert [(t.code, t.lot) for t in visit] == [("optional", "joinery"), ("mandatory", "other")]
     assert terms.fields["deadline"][0].text == "2027-01-24 12:00"
+
+
+def test_a_reissued_piece_replaces_the_first_and_what_only_the_first_gives_is_marked() -> None:
+    first = "\n".join(
+        [
+            "Date limite de réception des offres : 10/01/2027 à 12h00.",
+            "Une visite des lieux est obligatoire pour le lot 05 menuiseries extérieures.",
+            "Les variantes ne sont pas autorisées.",
+        ]
+    )
+    reissued = "\n".join(
+        [
+            "Date limite de réception des offres : 24/01/2027 à 12h00.",
+            "La visite du site est facultative.",
+        ]
+    )
+    texts = {"RC.pdf": first, "RC_V1.pdf": reissued}
+    terms = read_folder(
+        [("RC.pdf", "rc", b""), ("RC_V1.pdf", "rc", b"")],
+        lambda data, path: [(1, texts[path])],
+        lots={"5"},
+        newer={"RC.pdf": "RC_V1.pdf"},
+    )
+    # the first issue's deadline and visit are gone, even its joinery lot's passage
+    assert [t.text for t in terms.fields["deadline"]] == ["2027-01-24 12:00"]
+    assert [(t.code, t.document) for t in terms.fields["visit"]] == [("optional", "RC_V1.pdf")]
+    # what the reissue does not say stays, marked as from the earlier issue
+    (variants,) = terms.fields["variants"]
+    assert (variants.document, variants.earlier) == ("RC.pdf", True)

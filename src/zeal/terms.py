@@ -14,6 +14,7 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from zeal.ingest.dce import newer_issues
 from zeal.ingest.parsers import docx_to_pdf, parse_document
 
 if TYPE_CHECKING:
@@ -46,6 +47,7 @@ class Term:
     unit: str | None = None
     text: str | None = None
     lot: str | None = None  # "joinery" or "other" when its passage names a lot
+    earlier: bool = False  # from a piece the folder also holds in a later issue
 
     @property
     def value(self) -> tuple[Any, ...]:
@@ -479,7 +481,7 @@ def read_terms(
 # a document issued again: its terms replace the first issue's
 _LATER = re.compile(
     r"(?<![a-z])(?:modif\w*|rectificatif|avenant|relance|ind(?:ice)? ?[b-z]|v[2-9]|"
-    r"mis(?:e)? a jour|maj|report)(?![a-z0-9])"
+    r"mis(?:e)? a jour|maj\d*|correctif|report)(?![a-z0-9])"
 )
 
 
@@ -498,6 +500,8 @@ def gather(found: Iterable[Term]) -> dict[str, list[Term]]:
         lot = {"joinery": 0, None: 1, "other": 2}
         terms.sort(
             key=lambda t: (
+                t.lot == "other",
+                t.earlier,
                 lot[t.lot],
                 0 if _LATER.search(_fold(re.sub(r"[_\-.]+", " ", t.document))) else 1,
                 rank.get(t.kind, 9),
@@ -512,10 +516,18 @@ Pages = Callable[[bytes, str], Sequence[tuple[int | None, str]]]
 
 
 def read_folder(
-    files: Iterable[tuple[str, str, bytes]], pages_of: Pages, lots: set[str] | None = None
+    files: Iterable[tuple[str, str, bytes]],
+    pages_of: Pages,
+    lots: set[str] | None = None,
+    newer: dict[str, str] | None = None,
 ) -> Terms:
     """The terms of a tender's RC, CCAP and AE: `files` gives each one's path, kind and
-    bytes; `pages_of` its text page by page; `lots` the joinery lot's numbers."""
+    bytes; `pages_of` its text page by page; `lots` the joinery lot's numbers; `newer`
+    each piece given again with its latest issue's path.
+
+    A later issue replaces the first, as an estimator reads it: an earlier issue's term is
+    dropped when the latest gives the same field, and shown last, marked, when it does not."""
+    newer = newer or {}
     terms = Terms()
     found: list[Term] = []
     for path, kind, data in files:
@@ -530,7 +542,16 @@ def read_folder(
             continue
         terms.read.append(path)
         found += read_terms(pages, path, kind, lots)
-    terms.fields = gather(found)
+    given = {(t.document, t.field) for t in found}
+    kept: list[Term] = []
+    for t in found:
+        latest = newer.get(t.document)
+        if latest in terms.read:
+            if (latest, t.field) in given:
+                continue
+            t.earlier = True
+        kept.append(t)
+    terms.fields = gather(kept)
     return terms
 
 
@@ -579,7 +600,8 @@ def read_tender(workspace: Workspace, document_id: str, settings: Settings) -> d
     }
     if listed:
         lots = set(listed["numbers"].split(","))
-    found = read_folder(files, pages, lots).to_json()
+    newer = newer_issues((f["path"], f["kind"]) for f in listing)
+    found = read_folder(files, pages, lots, newer).to_json()
     found["lot"] = listed
     found["links"] = {f["path"]: f"/api/v1/documents/{document_id}/folder/{n}" for n, f in wanted}
     found["folder"] = bool(listing)

@@ -418,7 +418,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             job_id = state.jobs.submit(document_id)
         listing = [
             {"path": f.path, "kind": f.kind.value, "lot": f.lot, "joinery": f.joinery,
-             "size": len(f.data), "by": f.by}
+             "size": len(f.data), "by": f.by, "earlier": f.earlier}
             for f in dce.files
         ]  # fmt: skip
         await asyncio.to_thread(
@@ -772,6 +772,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     "path": f["path"],
                     "size": f["size"],
                     "lot": f.get("lot"),
+                    "earlier": bool(f.get("earlier")),
                     "read": None,
                     "url": f"/api/v1/documents/{document_id}/folder/{n}",
                 }
