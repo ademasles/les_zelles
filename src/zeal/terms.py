@@ -146,6 +146,13 @@ _DATE = re.compile(
     r"(?<!\d)(\d{1,2})\s*(?:er)?\s*[/.\-]\s*(\d{1,2})\s*[/.\-]\s*(\d{4}|\d{2})(?!\d)|"
     r"(?<!\d)(\d{1,2})\s*(?:er)?\s+(" + "|".join(_MONTHS) + r")\s+(\d{4})"
 )
+# a day given without its year, as a visit's often is: "le mardi 12 janvier", "le 12/01"
+_DAY = re.compile(
+    r"(?<!\d)(\d{1,2})\s*(?:er)?\s+(" + "|".join(_MONTHS) + r")(?!\s*\d)|"
+    r"\ble (?:(?:lun|mar|mercre|jeu|vendre|same)di |dimanche )?(\d{1,2})\s*/\s*(\d{1,2})(?![/\d])"
+)
+# a list of lots is not a date: "lots 01-02-04"
+_LOTS_BEFORE = re.compile(r"lots?\s*(?:n\s*°|n°|no\.?)?\s*$")
 _TIME = re.compile(r"(?<!\d)(\d{1,2})\s*(?:h|heures?|:)\s*(\d{2})?(?!\d)")
 _DURATION = r"(\d{1,3})\s*(mois|semaines?|jours?)"
 _UNITS = {
@@ -157,8 +164,21 @@ _UNITS = {
 }
 
 
+def _day(found: re.Match[str]) -> str | None:
+    """A day without its year, "--MM-DD" as ISO 8601 writes it."""
+    if found.group(1):
+        day, month = int(found.group(1)), _MONTHS[found.group(2)]
+    else:
+        day, month = int(found.group(3)), int(found.group(4))
+    if not (1 <= day <= 31 and 1 <= month <= 12):
+        return None
+    return f"--{month:02d}-{day:02d}"
+
+
 def _date(found: re.Match[str]) -> str | None:
     if found.group(1):
+        if found.group(3) and len(found.group(3)) == 2 and "-" in found.group(0):
+            return None  # "01-02-04" lists lots or articles far more often than a date
         day, month, year = int(found.group(1)), int(found.group(2)), int(found.group(3))
     else:
         day, month, year = int(found.group(4)), _MONTHS[found.group(5)], int(found.group(6))
@@ -191,52 +211,127 @@ def _deadline(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]
         yield a.start(), a.end() + date.end() + (time.end() if time else 0), {"text": when}
 
 
+# what names the site visit: "visite des lieux", "visite du chantier", "cette visite"
+_VISIT = re.compile(
+    r"visites? (?:du site|des lieux|sur (?:le |les )?(?:site|lieux)|de site|prealable|"
+    r"du chantier|des locaux|des batiments|de l'ouvrage|des ouvrages|des installations)"
+    r"|(?:pas de|aucune) visite|cette visite|la visite (?=(?:est|sera|n'est|reste|aura)\b)"
+)
+# its answers, read together so "non obligatoire" is one answer, not two
+_VISIT_ANSWER = re.compile(
+    r"(?P<none>(?:pas de|aucune) visite|sans objet)|"
+    r"(?P<optional>(?:non|pas|nullement) obligatoire\w*|facultati\w*|conseill\w*|"
+    r"recommand\w*|libre|souhait\w*|possible)|"
+    r"(?P<mandatory>obligatoire\w*)"
+)
+# a table cell that says there is none: "Visite du site | Sans", the next cell after it
+_VISIT_NONE_CELL = re.compile(r"\s*[:\-–]?\s*(?i:sans|n[ée]ant)(?=\s*$|\s*[.;|]|\s+[A-Z0-9])")
+# where the lines about a visit stop: a numbered heading or the next article
+_NEXT_HEADING = re.compile(r" (?:article|chapitre) \d| \d+(?:\.\d+)+ [a-z]| [ivx]{1,4} ?[-–.] ")
+_OTHER_LOTS = re.compile(r"(?:les |tous les )?autres(?: lots)?|reste des lots")
+_VISIT_REACH = 400
+
+
+def _visit_lots(near: str, said: re.Match[str], before: int, after: int) -> dict[str, Any]:
+    """The lots one of a clause's answers is for, when the clause gives each lot its own:
+    "obligatoire pour les lots 1 et 2, facultative pour les autres"."""
+    following = near[said.end() : after]
+    # the words right after the answer are its own; after a comma they open the next one's
+    lead = following if re.match(r"\s*(?:pour|aux?)\b", following) else near[before : said.start()]
+    if (named := _LOT_SAID.search(lead)) and lots_of(lot_numbers(named.group(1))):
+        return {"_lots": lots_of(lot_numbers(named.group(1)))}
+    if _OTHER_LOTS.search(lead):
+        return {"_others": True}
+    return {}
+
+
 def _visit(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]]]:
-    answers = [
-        ("none", re.compile(r"(?:pas de|aucune) visite|sans objet")),
-        (
-            "optional",
-            re.compile(
-                r"(?:non|pas|nullement) obligatoire|facultati\w*|conseill\w*|"
-                r"recommand\w*|libre|souhait\w*|possible"
-            ),
-        ),
-        ("mandatory", re.compile(r"obligatoire")),
-    ]
-    for a in re.finditer(
-        r"visites? (?:du site|des lieux|sur (?:le )?site|de site|prealable)"
-        r"|(?:pas de|aucune) visite",
-        folded,
-    ):
-        start = max(0, a.start() - 80, folded.rfind(" ; ", 0, a.start()) + 1)
-        near = folded[start : a.end() + 160]
+    for a in _VISIT.finditer(folded):
+        if a.group(0).startswith(("pas de", "aucune")):
+            yield a.start(), a.end(), {"code": "none"}
+            continue
+        if _VISIT_NONE_CELL.match(text, a.end()):
+            yield a.start(), a.end() + 6, {"code": "none"}
+            continue
+        # from the start of its sentence or clause, as far back as a short lead
+        start = max(
+            0,
+            a.start() - 80,
+            folded.rfind(" ; ", 0, a.start()) + 1,
+            folded.rfind(". ", 0, a.start()) + 2,
+        )
+        stop = min(len(folded), a.end() + _VISIT_REACH)
+        if heading := _NEXT_HEADING.search(folded, a.end(), stop):
+            stop = heading.start()
         # the sentence or clause: "… obligatoire ; pour le lot 5, facultative" says two
-        stops = [
-            i
-            for i in (near.find(". ", a.end() - start), near.find(" ; ", a.end() - start))
-            if i >= 0
-        ]
-        near = near[: min(stops) if stops else None]
-        for code, pattern in answers:
-            if said := pattern.search(near):
-                end = max(a.end(), start + said.end())
-                found: dict[str, Any] = {"code": code}
-                if code != "none" and (when := _visit_date(folded, a.end())):
-                    found["text"], end = when[0], max(end, when[1])
-                yield a.start(), end, found
-                break
+        cut = [i for i in (folded.find(". ", a.end()), folded.find(" ; ", a.end())) if i >= 0]
+        end = min([stop, *cut])
+        answers = list(_VISIT_ANSWER.finditer(folded, start, end))
+        if not answers:
+            # a heading, then the lines that answer: read on to the next heading
+            answers = list(_VISIT_ANSWER.finditer(folded, a.end(), stop))[:1]
+            end = answers[0].end() if answers else end
+        if not answers:
+            continue
+        each = []
+        if len({m.lastgroup for m in answers}) > 1:
+            for i, said in enumerate(answers):
+                before = answers[i - 1].end() if i else start
+                after = answers[i + 1].start() if i + 1 < len(answers) else end
+                each.append((said, _visit_lots(folded, said, before, after)))
+        if any(lots for _, lots in each):
+            # one clause, an answer per lot: each answer with the lots its words name, "the
+            # other lots" being those its other answers name
+            named = set().union(*(lots.get("_lots", set()) for _, lots in each))
+            for said, lots in each:
+                found: dict[str, Any] = {"code": said.lastgroup}
+                if "_lots" in lots:
+                    found["_lots"] = lots["_lots"]
+                elif lots.get("_others") and named:
+                    found["_others"] = named
+                if said.lastgroup != "none" and (when := _visit_date(folded, a.end())):
+                    found["text"] = when[0]
+                yield min(a.start(), said.start()), max(a.end(), said.end()), found
+            continue
+        # the answer closest after the words that name the visit, else the closest before
+        later = [m for m in answers if m.start() >= a.start()]
+        said = later[0] if later else answers[-1]
+        found = {"code": said.lastgroup}
+        stretch = max(a.end(), said.end())
+        if said.lastgroup != "none" and (when := _visit_date(folded, a.end())):
+            found["text"], stretch = when[0], max(stretch, when[1])
+        yield min(a.start(), said.start()), stretch, found
+
+
+# a date that is the offers' or the questions', not the visit's
+_OTHER_DATE = re.compile(
+    r"(?:remise|reception|depot|envoi) des (?:offres|plis|candidatures)|date limite|"
+    r"questions?|limite de"
+)
 
 
 def _visit_date(folded: str, at: int) -> tuple[str, int] | None:
     """The day (and hour) of a visit, when the lines after it give one before they turn to
-    another date: "Elle aura lieu le 8 janvier 2027 à 10h00"."""
-    window = folded[at : at + 250]
-    date = _DATE.search(window)
-    if not date or re.search(
-        r"remise|reception|depot|limite|offres?|questions?", window[: date.start()]
-    ):
+    another date or the next heading: "Elle aura lieu le 8 janvier 2027 à 10h00", "le mardi
+    12 janvier à 14 h" (the year is the offers' then)."""
+    window = folded[at : at + _VISIT_REACH]
+    if heading := _NEXT_HEADING.search(window):
+        window = window[: heading.start()]
+    dated = [
+        (m, _date(m))
+        for m in _DATE.finditer(window)
+        if not _LOTS_BEFORE.search(window[max(0, m.start() - 12) : m.start()])
+    ]
+    days = [
+        (m, _day(m))
+        for m in _DAY.finditer(window)
+        if not any(d.start() <= m.start() < d.end() for d, _ in dated)
+    ]
+    found = sorted([(m, d) for m, d in (*dated, *days) if d], key=lambda md: md[0].start())
+    if not found:
         return None
-    if not (day := _date(date)):
+    date, day = found[0]
+    if _OTHER_DATE.search(window[: date.start()]):
         return None
     time = _TIME.search(window[date.end() : date.end() + 40])
     if time and int(time.group(1)) < 24:
@@ -487,8 +582,24 @@ def _retention(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any
 
 # where the works are: "Lieu d'exécution : …", "Adresse du chantier : …"
 _PLACE = re.compile(
-    r"lieu(?:\(x\)|x)? d'execution|adresse (?:du chantier|des travaux|de l'operation|du site)|"
-    r"(?:situation|localisation) (?:du chantier|des travaux|de l'operation)"
+    r"lieu(?:\(x\)|x)? d'execution(?: (?:avec|et) adresses?,?)?|"
+    r"adresse (?:du chantier|des travaux|de l'operation|du site)|"
+    r"(?:situation|localisation) (?:du chantier|des travaux|de l'operation)|"
+    r"lieu de (?:rendez-vous|rdv)"
+)
+# an object sentence that says where: "… de l'école élémentaire, sise 2 rue …"
+_PLACE_IN_OBJECT = re.compile(
+    r"(?:travaux|marche|operation|chantier|batiments?|residence|logements|immeubles?|ecole|"
+    r"groupe scolaire|college|lycee|gymnase|mairie|equipement|site)\b[^.;]{0,200}?"
+    r"\b(?:sise?s?|situee?s?|localisee?s?|implantee?s?)\s*(?:(?:a|au|aux|sur|dans)\s|:\s*)?"
+)
+# a lead-in before the place itself: "Les travaux se dérouleront au …"
+_PLACE_LEAD = re.compile(
+    r"(?:les travaux|le chantier|l'operation|le site)\s+(?:se (?:derouleront|deroulent|situent|"
+    r"situe|trouvent|trouve)|sont situes?|seront (?:realises|executes)|auront lieu|ont lieu)\s*"
+    r"(?:(?:a|au|aux|en|sur|dans)\s)?|"
+    r"(?:\w+\W+){0,30}?(?:sise?s?|situee?s?|localisee?s?|implantee?s?)\s*"
+    r"(?:(?:a|au|aux|sur|dans)\s|:\s*)?"
 )
 _PLACE_SAID = re.compile(
     r"(?:\s*(?:des (?:travaux|prestations)|du (?:marche|chantier)|de l'operation))?"
@@ -506,9 +617,23 @@ _PLACE_END = re.compile(
     r"le (?:marche|delai|present)|les (?:travaux|prestations))(?![a-z])|"
     r" \d+(?:\.\d+)+ | [ivx]{1,4} ?[-–.] "
 )
-_TOWN = re.compile(
-    r"\d{5} [A-ZÀ-Ý][\wÀ-ÿ'\-]*(?: (?:l[eè]s|sur|sous|en|de|du|des|aux?|à) [A-ZÀ-Ý][\wÀ-ÿ'\-]*)*"
-)
+_TOWN_NAME = r"[A-ZÀ-Ý][\wÀ-ÿ'\-]*(?: (?:l[eè]s|sur|sous|en|de|du|des|aux?|à) [A-ZÀ-Ý][\wÀ-ÿ'\-]*)*"
+# a town with its postcode, "57000 Metz", "57 000 Metz", or "Metz (57000)"
+_TOWN = re.compile(rf"(?<!\d)\d{{2}} ?\d{{3}} {_TOWN_NAME}|{_TOWN_NAME} \(\d{{2}} ?\d{{3}}\)")
+
+
+def _place_value(text: str, folded: str, start: int, ends: list[int]) -> str:
+    """The place a passage gives from `start`: past a lead-in ("les travaux se dérouleront
+    au", an object's "… sis"), to its town or the end of its clause."""
+    raw = text[start : min([start + 300, len(text), *(e for e in ends if e >= 0)])]
+    lead = _PLACE_LEAD.match(_fold(raw))
+    if lead and re.match(r"[A-Z0-9]", raw[lead.end() : lead.end() + 1]):
+        raw = raw[lead.end() :]
+    value = raw[:140]
+    # an address ends with its town: "… 57000 Metz"
+    if town := _TOWN.search(raw[:200]):
+        value = raw[: town.end()]
+    return value.strip(" ,.:;-–")
 
 
 def _place(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]]]:
@@ -521,14 +646,20 @@ def _place(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]]]:
         ends = [folded.find(". ", start), folded.find(" ; ", start)]
         if cut := _PLACE_END.search(folded, start + 1):
             ends.append(cut.start())
-        value = text[start : min([start + 140, len(text), *(e for e in ends if e >= 0)])]
-        # an address ends with its town: "… 57000 Metz"
-        if town := _TOWN.search(value):
-            value = value[: town.end()]
-        value = value.strip(" ,.:;-–")
+        value = _place_value(text, folded, start, ends)
         said_again = _PLACE.match(_fold(value))  # a heading, then the line that gives it
         if sum(c.isalpha() for c in value) < 3 or said_again or _NO_PLACE.match(_fold(value)):
             continue
+        yield a.start(), start + len(value), {"text": value}
+    # no line given to the place: the object's sentence may say where ("… sis 2 rue …")
+    for a in _PLACE_IN_OBJECT.finditer(folded):
+        start = a.end()
+        if not re.match(r"[A-Z0-9]", text[start : start + 1]):
+            continue  # "situés en zone urbaine", "sis dans le périmètre"
+        ends = [folded.find(". ", start), folded.find(" ; ", start)]
+        value = _place_value(text, folded, start, ends)
+        if not _TOWN.search(value) or _NO_PLACE.match(_fold(value)):
+            continue  # an address without its town is too often another's
         yield a.start(), start + len(value), {"text": value}
 
 
@@ -636,6 +767,14 @@ def read_terms(
         folded = _fold(text)
         for name, reader in _READERS.items():
             for start, end, value in reader(text, folded):
+                lot = _lot_of(folded, breaks, start, end, lots or set(), own=own)
+                # a clause that answers lot by lot says itself whose each answer is
+                if "_lots" in value:
+                    named = value.pop("_lots")
+                    lot = ("joinery" if named & lots else "other") if lots else None
+                elif "_others" in value:
+                    named = value.pop("_others")
+                    lot = ("other" if named & lots else "joinery") if lots else None
                 found.append(
                     Term(
                         field=name,
@@ -643,7 +782,7 @@ def read_terms(
                         document=document,
                         kind=kind,
                         page=page,
-                        lot=_lot_of(folded, breaks, start, end, lots or set(), own=own),
+                        lot=lot,
                         **value,
                     )
                 )
@@ -675,12 +814,23 @@ def gather(found: Iterable[Term]) -> dict[str, list[Term]]:
                 t.lot == "other",
                 t.earlier,
                 lot[t.lot],
+                t.field == "place" and not _PLACE.search(_fold(t.quote)),
                 0 if _LATER.search(_fold(re.sub(r"[_\-.]+", " ", t.document))) else 1,
                 rank.get(t.kind, 9),
             )
         )
-        seen: set[tuple[Any, ...]] = set()
-        fields[name] = [t for t in terms if not (t.value in seen or seen.add(t.value))]  # type: ignore[func-returns-value]
+        kept: dict[tuple[Any, ...], int] = {}
+        shown: list[Term] = []
+        for t in terms:
+            if t.value not in kept:
+                kept[t.value] = len(shown)
+                shown.append(t)
+                continue
+            first = shown[kept[t.value]]
+            # the same visit told again with its day, for the same lot: the day is kept
+            if t.text and not first.text and t.lot == first.lot and t.earlier == first.earlier:
+                shown[kept[t.value]] = t
+        fields[name] = shown
     return {name: fields[name] for name in FIELDS if name in fields}
 
 
@@ -724,7 +874,21 @@ def read_folder(
             t.earlier = True
         kept.append(t)
     terms.fields = gather(kept)
+    _year_visits(terms.fields)
     return terms
+
+
+def _year_visits(fields: dict[str, list[Term]]) -> None:
+    """A visit's day given without its year takes the offers' year: the visit comes before
+    the offers are due, in the same year unless its month comes after theirs."""
+    deadline = next((t.text for t in fields.get("deadline", []) if t.text), None)
+    if not deadline:
+        return
+    year, month = int(deadline[:4]), int(deadline[5:7])
+    for t in fields.get("visit", []):
+        if t.text and t.text.startswith("--"):
+            visit_month = int(t.text[2:4])
+            t.text = f"{year - (visit_month > month):04d}{t.text[1:]}"
 
 
 _OLD_WORD = {".doc", ".rtf", ".odt"}
