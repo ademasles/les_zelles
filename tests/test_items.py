@@ -116,6 +116,26 @@ def test_a_title_with_no_text_names_an_item_only_with_a_mark_or_a_size() -> None
     ]
 
 
+def test_an_item_whose_heading_gives_only_a_mark_is_what_its_text_says() -> None:
+    sheet, chunks = _read(
+        "# 4 Menuiseries extérieures\n\n"
+        "## 4.2 Fenêtres\n\n"
+        "### 4.2.1 ME01\n\nFenêtre deux vantaux oscillo-battante, 1200 x 1350.\n\n"
+        "### 4.2.2 ME02\n\nPorte de service vitrée, serrure 3 points, 900 x 2150.\n\n"
+        "### 4.2.3 ME03\n\nFourniture et pose d'un bloc-porte plein du local vélos.\n\n"
+        "### 4.2.4 ME04\n\nLocalisation : séjour. Ensemble fixe vitré avec porte.\n\n"
+        "## 4.3 Porte d'entrée ME05\n\nFenêtre d'imposte au-dessus, vitrage feuilleté.\n"
+    )
+    kinds = {item.name: item.kind for item in build_items(sheet, chunks).items}
+    assert kinds == {
+        "4.2.1 ME01": ItemKind.WINDOW,
+        "4.2.2 ME02": ItemKind.DOOR,
+        "4.2.3 ME03": ItemKind.DOOR,
+        "4.2.4 ME04": ItemKind.WINDOW,  # its text opens on where it is: the mark's default
+        "4.3 Porte d'entrée ME05": ItemKind.DOOR,  # its heading names it
+    }
+
+
 def test_a_cover_line_read_as_a_title_names_no_item() -> None:
     articles = (
         "## 3 Description des ouvrages\n\n"

@@ -304,6 +304,38 @@ def kind_of(heading: str) -> ItemKind | None:
     return ItemKind.WINDOW if _CODE.search(heading) else None
 
 
+def _named_kind(heading: str) -> ItemKind | None:
+    """The kind a heading's words name, not its plan mark alone."""
+    return kind_of(_CODE.sub(" ", heading))
+
+
+# what opens an item's text when it describes the item: its kind, before any other words
+_TEXT_LEAD = re.compile(
+    r"^\W*(?:(?:fourniture|f\.?\s*et\s*p\.?|mise en (?:œ|oe)uvre)\s+(?:et\s+pose\s+)?"
+    r"(?:d['’]\s*|de\s+(?:la\s+|l['’]\s*)?|des\s+)|pose\s+(?:d['’]\s*|de\s+|des\s+))?"
+    r"(?:(?:une?|les?|la|l['’]|des)\s*)?",
+    _I,
+)
+
+
+def _without(text: str, heading: str) -> str:
+    """An item's text without its heading's lines, which each of its chunks opens with."""
+    return "\n".join(line for line in text.splitlines() if line.strip() != heading.strip())
+
+
+def _first_kind(text: str) -> ItemKind | None:
+    """The kind an item's text names first, when the text opens on the item itself:
+    "Porte d'entrée vitrée, …", "Fourniture et pose d'un bloc-porte …"."""
+    first = re.split(r"(?<=[.;:])\s|\n", text.strip(), maxsplit=1)[0][:160]
+    lead = _TEXT_LEAD.match(first)
+    rest = first[lead.end() :] if lead else first
+    # the kind is one of its first words: "Porte …", "Bloc-porte …", not "… pour les portes"
+    head = " ".join(rest.split()[:3])
+    if not any(pattern.search(head) for _, pattern in _KINDS):
+        return None
+    return _named_kind(rest)
+
+
 # What a heading says the item is fitted with: "avec store intérieur", "équipée de volets".
 # A door it is built with is part of what it is: "Ensemble menuisé avec bloc-porte".
 _FITTED = re.compile(
@@ -747,6 +779,15 @@ def build_items(
                 kind=kind_of(scope) or entry_kinds.get(scope) or ItemKind.WINDOW,
             )
     texts = _read_texts(items, chunks or ())
+    for scope, item in items.items():
+        # a heading that names no kind ("ME03", "Type B") or only its family's: the item's
+        # own first sentence says what it is ("Porte d'entrée vitrée …")
+        if (
+            scope not in entry_kinds
+            and _named_kind(scope) is None
+            and (said := _first_kind(_without(texts.get(scope, ""), scope))) is not None
+        ):
+            item.kind = said
     _note_priced_apart(items, outline, chunks or ())
     localised = _localised(chunks or (), keep=candidates | parents)
     sorted_ = _sort(
