@@ -367,7 +367,7 @@ def _penalty(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]]
         r"penalite journaliere (?:de |fixee a |egale a )?" + _SUM + r"\s*(?:€|euros?)"
     )
     fraction = re.compile(
-        r"(?<!\d)1\s*/\s*(\d{3,5})\s*(?:e|eme)?|p\s*=\s*v\s*[x×*.]\s*r\s*/\s*(\d{3,5})"
+        r"(?<!\d)1(?:[.,]0+)?\s*/\s*(\d{3,5})\s*(?:e|eme)?|p\s*=\s*v\s*[x×*.]\s*r\s*/\s*(\d{3,5})"
     )
     money = re.compile(_SUM + r"\s*(?:€|euros?)")
     bound = re.compile(
@@ -378,14 +378,23 @@ def _penalty(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]]
         lead = folded[max(0, a.start() - 160) : a.start()]
         cut = lead.rfind(". ")
         begin = a.start() - len(lead) + (cut + 2 if cut >= 0 else 0)
-        # the anchor's sentence, and the next when it only heads it ("Pénalités de retard.")
-        stops = [m.start() + 1 for m in re.finditer(r"\. ", folded[a.end() : a.end() + 400])]
-        if stops and stops[0] < 40:
-            stops = stops[1:]
-        reach = stops[0] if stops else 400
-        window = folded[begin : a.end() + max(reach, 60)]
-        if other.search(window[: a.end() - begin + 60]):
+        if other.search(folded[begin : a.end() + 60]):
             continue
+        # the anchor's sentence; when it gives no figure (a heading "Retard dans
+        # l'exécution", then "Par dérogation au CCAG. La pénalité est de 1/300e…"), the
+        # next sentences, up to one about another penalty
+        stops = [
+            a.end() + m.start() + 1 for m in re.finditer(r"\. ", folded[a.end() : a.end() + 400])
+        ]
+        ends = [e for e in stops if e - a.end() >= 40] + [a.end() + 400]
+        window = folded[begin : ends[0]]
+        for end in ends[1:3]:
+            if amount.search(window) or fraction.search(window) or daily.search(window):
+                break
+            more = folded[begin + len(window) : end]
+            if other.search(more):
+                break
+            window += more
         found = []
         # "for each day late, … 300 €": the day is in the anchor, any sum in the sentence
         per_day = [money] if "jour" in a.group(0) else []
@@ -459,7 +468,10 @@ _READERS: dict[str, Reader] = {
         r"(?:d'execution|des travaux|de realisation)(?: des travaux)?(?: du (?:present )?lot)?",
         skip=r"preparation|remise|documents?|doe|plans?|garantie|reception|offres?|etudes?",
     ),
-    "preparation": _figure(r"periode (?:de )?preparation"),
+    "preparation": _figure(
+        r"periode (?:de )?preparation(?! (?:exclue?|non comprise?|en sus))",
+        skip=r"exclue?|non comprise?",
+    ),
     "penalty": _penalty,
     "price": _price,
     "retention": _retention,
@@ -519,7 +531,10 @@ def _lot_of(
                 if line_end - b < 90 and not listed:
                     named = {str(int(heading.group(1)))}
                 break
-    named = named or (own or set())
+    if not named and own and lots:
+        # one piece per lot: another lot's sets its terms apart; the joinery lot's own
+        # piece ranks as any other, so the rules stay first for the rules' terms
+        return None if own & lots else "other"
     if not named or not lots:
         return None
     return "joinery" if named & lots else "other"
