@@ -213,7 +213,7 @@ def lots_of(lot: str | None) -> set[str]:
     return set(lot.split(",")) if lot else set()
 
 
-def _lot_numbers(said: str) -> str:
+def lot_numbers(said: str) -> str:
     """ "2 et 4 a 6" -> "2,4,5,6"; numbers without their leading zeros."""
     numbers: list[int] = []
     for part in re.split(r"\s*(?:et|,)\s*", said):
@@ -352,7 +352,7 @@ def kind_of_name(path: str) -> tuple[Kind, bool, str | None]:
     name = _said(PurePosixPath(path).stem)
     lot = _LOT.search(said)
     joinery = bool(_JOINERY.search(said)) and not _OTHER_JOINERY.search(said)
-    number = _lot_numbers(lot.group(1)) if lot else None
+    number = lot_numbers(lot.group(1)) if lot else None
     suffix = PurePosixPath(path).suffix.lower()
     kind = _kind(name, said, suffix)
     if number is None and kind in {Kind.CCTP, Kind.DPGF}:
@@ -548,7 +548,7 @@ def _cctp_by_cover(
     def names_joinery(head: str) -> bool:
         if known:
             lot = _LOT.search(head)
-            if lot and lots_of(_lot_numbers(lot.group(1))) <= known:
+            if lot and lots_of(lot_numbers(lot.group(1))) <= known:
                 return True
         return bool(_JOINERY.search(head)) and not _OTHER_JOINERY.search(head)
 
@@ -670,6 +670,7 @@ __all__ = [
     "issue_of",
     "joinery_lots",
     "kind_of_name",
+    "lot_numbers",
     "lots_listed",
     "newer_issues",
     "rules_pages",

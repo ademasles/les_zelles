@@ -14,7 +14,7 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from zeal.ingest.dce import newer_issues
+from zeal.ingest.dce import kind_of_name, lot_numbers, lots_of, newer_issues
 from zeal.ingest.parsers import docx_to_pdf, parse_document
 
 if TYPE_CHECKING:
@@ -197,10 +197,15 @@ def _visit(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]]]:
         r"|(?:pas de|aucune) visite",
         folded,
     ):
-        start = max(0, a.start() - 80)
+        start = max(0, a.start() - 80, folded.rfind(" ; ", 0, a.start()) + 1)
         near = folded[start : a.end() + 160]
-        stop = near.find(". ", a.end() - start)
-        near = near[: stop if stop >= 0 else None]
+        # the sentence or clause: "… obligatoire ; pour le lot 5, facultative" says two
+        stops = [
+            i
+            for i in (near.find(". ", a.end() - start), near.find(" ; ", a.end() - start))
+            if i >= 0
+        ]
+        near = near[: min(stops) if stops else None]
         for code, pattern in answers:
             if said := pattern.search(near):
                 yield a.start(), max(a.end(), start + said.end()), {"code": code}
@@ -263,7 +268,8 @@ def _criteria(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]
 
 
 def _qualifications(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]]]:
-    for a in re.finditer(r"qualibat[^0-9.]{0,25}((?:\d{4}(?:\s*(?:,|et|ou|/|-)\s*)?)+)", folded):
+    joins = r"\s*(?:,|et ?/ ?ou|et|ou|/|-)\s*"
+    for a in re.finditer(rf"qualibat[^0-9.]{{0,25}}((?:\d{{4}}(?:{joins})?)+)", folded):
         codes = list(dict.fromkeys(re.findall(r"\d{4}", a.group(1))))
         yield a.start(), a.end(), {"text": "Qualibat " + ", ".join(codes)}
     for a in re.finditer(r"(?<![a-z])rge(?![a-z])", folded):
@@ -415,7 +421,10 @@ _READERS: dict[str, Reader] = {
     "qualifications": _qualifications,
     "variants": _variants,
     "options": _options,
-    "validity": _figure(r"(?:delai de )?validite des (?:offres|propositions)"),
+    "validity": _figure(
+        r"(?:(?:delai de )?validite des (?:offres|propositions)|"
+        r"(?:offres|propositions) (?:sont|seront|restent|resteront|demeurent) valables)"
+    ),
     "duration": _figure(
         r"(?:delai|duree) (?:global |globale |contractuel |previsionnel |d'intervention )?"
         r"(?:d'execution|des travaux|de realisation)(?: des travaux)?(?: du (?:present )?lot)?",
@@ -428,26 +437,66 @@ _READERS: dict[str, Reader] = {
 }
 
 
-_LOT_SAID = re.compile(r"(?<![a-z0-9])lots?\s*(?:n\s*°|no\.?|numero|n°)?\s*0*(\d{1,2})(?!\d)")
+# "lot 5", "lots 1, 2 et 4", "lots n°3 a 6": the lots a clause is about
+_LOT_SAID = re.compile(
+    r"(?<![a-z0-9])lots?\s*(?:n\s*°|no\.?|numero|n°)?\s*"
+    r"(\d{1,2}(?:\s*(?:,|et|a|au|&)\s*(?:lots?\s*(?:n\s*°|n°)?\s*)?\d{1,2}(?!\d))*)(?!\d)"
+)
+_LOT_HEADING = re.compile(r"lots?\s*(?:n\s*°|no\.?|numero|n°)?\s*0*(\d{1,2})(?!\d)")
 _JOINERY_SAID = re.compile(r"menuiseries? (?:exterieures?|ext|aluminium|alu|pvc|bois exterieures?)")
 _ALL_LOTS = re.compile(r"(?:tous|chacun des|l'ensemble des|chaque) (?:les )?lots?|tous corps")
+_HEADING_REACH = 600
 
 
-def _lot_of(folded: str, breaks: Sequence[int], start: int, end: int, lots: set[str]) -> str | None:
-    """Whether the passage is about the joinery lot or another one: the lot it names in its
-    own lines, just before or in it. A list of lots, or every lot, says neither."""
-    line = max([0, *(b for b in breaks if b <= start)])
-    begin = max(line, start - 200)
-    after = min([len(folded), *(b for b in breaks if b > end)])
-    near = folded[begin : min(after, end + 80)]
+def _clause(folded: str, breaks: Sequence[int], start: int, end: int) -> tuple[int, int]:
+    """Where the sentence, list item or table line holding a match begins and ends."""
+    stops = [i + 2 for i in (folded.rfind(". ", 0, start), folded.rfind(" ; ", 0, start)) if i >= 0]
+    left = max([0, *stops, *(b for b in breaks if b <= start)])
+    after = [i for i in (folded.find(". ", end), folded.find(" ; ", end)) if i >= 0]
+    right = min([len(folded), *after, *(b for b in breaks if b > end)])
+    return left, max(right, end)
+
+
+def _lot_of(
+    folded: str,
+    breaks: Sequence[int],
+    start: int,
+    end: int,
+    lots: set[str],
+    *,
+    own: set[str] | None = None,
+) -> str | None:
+    """Whether a passage is about the joinery lot or another one, as an estimator tells it:
+    the lots its own clause names ("pour les lots 2 et 5 : …"), else the lot heading just
+    above it, else the lot the document is for (one form of agreement per lot, `own`).
+    Every lot, or no lot said, says neither."""
+    left, right = _clause(folded, breaks, start, end)
+    near = folded[left:right]
     if _ALL_LOTS.search(near):
         return None
     if _JOINERY_SAID.search(near):
         return "joinery"
-    named = {str(int(m.group(1))) for m in _LOT_SAID.finditer(near)}
-    if len(named) != 1 or not lots:
+    named = set().union(*(lots_of(lot_numbers(m.group(1))) for m in _LOT_SAID.finditer(near)))
+    if not named:
+        # a heading "Lot 05 - …" opening the lines above, in the same part of the document
+        # (a short line of its own: a line of a list of lots heads nothing)
+        above = sorted({b for b in (0, *breaks) if left - _HEADING_REACH <= b < left})
+        for b, line_end in reversed(
+            list(zip(above, [*above[1:], left][: len(above)], strict=True))
+        ):
+            heading = _LOT_HEADING.match(folded, b)
+            if heading:
+                listed = any(_LOT_HEADING.match(folded, x) for x in (line_end, *above) if x != b)
+                if line_end - b < 90 and not listed:
+                    named = {str(int(heading.group(1)))}
+                break
+    if not named and own and lots:
+        # one piece per lot: another lot's sets its terms apart; the joinery lot's own
+        # piece ranks as any other, so the rules stay first for the rules' terms
+        return None if own & lots else "other"
+    if not named or not lots:
         return None
-    return "joinery" if named <= lots else "other"
+    return "joinery" if named & lots else "other"
 
 
 def read_terms(
@@ -459,6 +508,7 @@ def read_terms(
     """Every term one document gives, page by page, in reading order; `lots` are the joinery
     lot's numbers, to tell a passage about another lot."""
     found: list[Term] = []
+    own = lots_of(kind_of_name(document)[2])
     for page, raw in pages:
         text, breaks = _clean(raw)
         folded = _fold(text)
@@ -471,7 +521,7 @@ def read_terms(
                         document=document,
                         kind=kind,
                         page=page,
-                        lot=_lot_of(folded, breaks, start, end, lots or set()),
+                        lot=_lot_of(folded, breaks, start, end, lots or set(), own=own),
                         **value,
                     )
                 )

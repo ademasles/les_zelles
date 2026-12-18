@@ -224,3 +224,57 @@ def test_a_reissued_piece_replaces_the_first_and_what_only_the_first_gives_is_ma
     # what the reissue does not say stays, marked as from the earlier issue
     (variants,) = terms.fields["variants"]
     assert (variants.document, variants.earlier) == ("RC.pdf", True)
+
+
+def test_the_lot_a_term_is_for_comes_from_its_clause_its_heading_or_its_piece() -> None:
+    rc = "\n".join(
+        [
+            "Pour le lot 02, la visite du site est obligatoire ; pour le lot 05, la visite du site "
+            "est facultative.",
+            "Lots 1, 3 et 5 : les offres sont valables 120 jours.",
+            "Lot 02 : les offres sont valables 90 jours.",
+        ]
+    )
+    terms = read_terms([(1, rc)], "RC.pdf", "rc", {"5"})
+    visit = {t.code: t.lot for t in terms if t.field == "visit"}
+    assert visit == {"mandatory": "other", "optional": "joinery"}
+    validity = {t.amount: t.lot for t in terms if t.field == "validity"}
+    assert validity == {120: "joinery", 90: "other"}
+    # a heading of its own above the passage
+    headed = "Lot 05 - Menuiseries\nArticle 3\nUne visite des lieux est obligatoire.\n"
+    assert [
+        t.lot
+        for t in read_terms(
+            [(1, headed.replace("Menuiseries", "Couverture"))], "RC.pdf", "rc", {"7"}
+        )
+        if t.field == "visit"
+    ] == ["other"]
+    # a list of lots heads nothing
+    listed = "Lot 04 : Peinture\nLot 05 : Sols\nUne visite des lieux est obligatoire.\n"
+    assert [
+        t.lot for t in read_terms([(1, listed)], "RC.pdf", "rc", {"7"}) if t.field == "visit"
+    ] == [None]
+    # one form of agreement per lot: another lot's is set apart, the joinery's ranks as any
+    # piece, so the rules stay first for the rules' terms
+    ae = "Le délai d'exécution est de 6 mois."
+    (other,) = [
+        t for t in read_terms([(1, ae)], "AE lot 02.pdf", "ae", {"5"}) if t.field == "duration"
+    ]
+    (mine,) = [
+        t for t in read_terms([(1, ae)], "AE lot 05.pdf", "ae", {"5"}) if t.field == "duration"
+    ]
+    assert (other.lot, mine.lot) == ("other", None)
+    form = "Date limite de remise des offres : 02/03/2026 à 12h00."
+    rules = "Date limite de réception des offres : 15/01/2027 à 12h00."
+    terms = read_folder(
+        [("AE lot 05.pdf", "ae", b""), ("RC.pdf", "rc", b"")],
+        lambda data, path: [(1, form if path.startswith("AE") else rules)],
+        lots={"5"},
+    )
+    assert terms.fields["deadline"][0].document == "RC.pdf"
+
+
+def test_qualification_codes_joined_by_and_or() -> None:
+    text = "Les candidats justifieront des qualifications Qualibat 3511 et/ou 3521 ou équivalent."
+    (codes,) = [t for t in read_terms([(1, text)], "RC.pdf", "rc") if t.field == "qualifications"]
+    assert codes.text == "Qualibat 3511, 3521"

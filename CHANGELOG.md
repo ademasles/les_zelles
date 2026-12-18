@@ -5,6 +5,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- The rules and contract terms tell your lot's value from another lot's the way an estimator does: by the lots the clause names ("lots 1, 3 et 5 : …", two clauses in one line apart), else a lot heading of its own just above, else the lot of the piece (one form of agreement per lot). Also read: "les offres sont valables N jours" and Qualibat codes joined by "et/ou".
 - A piece given again in a tender's folder ("V2", "V1" against none, an update dated in its name, a "Modif" folder, an indice) replaces the first issue, as an estimator reads it: the latest consultation rules give the lot and the terms, an earlier issue's term is dropped when the latest gives the same field and marked "(earlier issue)" when it does not, an earlier spec or price breakdown is never the one read, and the folder list marks earlier issues.
 - The joinery lot is read in the folder's consultation rules (their list of lots, else the CCAP's or the form of agreement's), as an estimator starts: its number then picks the lot's CCTP and DPGF when their names give only a number, sets apart another lot's pieces (shutters or glazing lots included), and shows first in "Rules and contract" with the page it comes from.
 - When a tender's folder holds no file named as a CCTP, the upload offers its written pieces (unsorted files first) to pick the one that holds it, instead of stopping.
