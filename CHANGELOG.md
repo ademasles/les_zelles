@@ -13,7 +13,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - When a tender's folder holds no file named as a CCTP, the upload offers its written pieces (unsorted files first) to pick the one that holds it, instead of stopping.
 - A CCTP written for every lot is taken as the joinery lot's when its first pages (the contents) list the lot the consultation rules give, or a joinery lot when the folder has no rules, as an estimator opens it at its contents; when two specs both list it, the choice stays yours.
 - A tender's consultation rules and contract terms, read from its RC, CCAP and AE: when the offers are due, whether the site visit is mandatory, the award criteria and their weights, the qualifications asked, variants and optional extras, how long the offers stay valid, the works and preparation periods, the delay penalty, the price form and the retention. Each term shows the passage, page and file it comes from; when two documents disagree, both show. A new step "Rules and contract" in the tender, and `GET /api/v1/documents/{id}/terms`.
-- A DPGF in the older Excel format (.xls) is read like a current one, from a tender's folder or added by hand (`xlrd`, BSD).
+- A DPGF in the older Excel format (.xls) is read like a current one, from a tender's folder or added by hand (`xlrd`, BSD). In a folder, a lot split into sub-lots (2A to 2E) keeps its own pieces apart from the other sub-lots', and a run of lots in a name ("lots 00-01-03 à 18") is read in full.
 
 ## [0.2.0] - 2026-12-16
 

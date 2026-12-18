@@ -106,6 +106,9 @@ _ISSUE_WORD = re.compile(
     r"(?:v|ver|version|rev|ind|indice)\d{0,2}|\d{4,8}|"
     r"(?:modif|rectif|correctif|erratum|avenant|relance|maj|mise|jour|report)\w*"
 )
+# a sub-lot: "lot 2B" of a lot split into 2A to 2E, each bid for apart
+_SUB_LOT = re.compile(r"([a-h])(?![a-z0-9])")
+_SUB_LETTERS = "ABCDEFGH"
 # "05-CCTP menuiseries.pdf": a lot's own pieces often start with its number
 _LOT_PREFIX = re.compile(r"^0*(\d{1,2})\s*[-_ ]")
 
@@ -210,19 +213,41 @@ def _pieces(files: list[DceFile]) -> dict[str, list[DceFile]]:
 
 
 def lots_of(lot: str | None) -> set[str]:
-    """The lot numbers a file's lot stands for: "5", or "1,2,3" for a shared piece."""
+    """The lot numbers a file's lot stands for: "5", or "1,2,3" for a shared piece; a
+    sub-lot ("2B") stands for its lot."""
+    return {n.rstrip(_SUB_LETTERS) for n in lot.split(",")} if lot else set()
+
+
+def _sub_lots(lot: str | None) -> set[str]:
+    """The lots a file's lot stands for, sub-lots told apart: "2B" is not "2C"."""
     return set(lot.split(",")) if lot else set()
+
+
+def _meet(mine: Set[str], lots: Set[str]) -> bool:
+    """Whether two sets of lots share one; a lot without a letter holds its sub-lots."""
+    return any(a == b or a == b.rstrip(_SUB_LETTERS) or a.rstrip(_SUB_LETTERS) == b
+               for a in mine for b in lots)  # fmt: skip
 
 
 def lot_numbers(said: str) -> str:
     """ "2 et 4 a 6" -> "2,4,5,6"; numbers without their leading zeros."""
     numbers: list[int] = []
     for part in re.split(r"\s*(?:et|,)\s*", said):
-        ends = [int(n) for n in re.findall(r"\d+", part)]
-        if re.search(r"\d\s*au?\s*\d", part) and len(ends) == 2 and 0 <= ends[1] - ends[0] < 100:
-            numbers += range(ends[0], ends[1] + 1)
-        else:
-            numbers += ends
+        # "00 01 03 a 18": numbers in a row, the last two a range
+        words = re.findall(r"\d+|(?<![a-z])au?(?![a-z])", part)
+        i = 0
+        while i < len(words):
+            if not words[i].isdigit():
+                i += 1
+                continue
+            start = int(words[i])
+            end = words[i + 2] if i + 2 < len(words) and not words[i + 1].isdigit() else ""
+            if end.isdigit() and 0 <= int(end) - start < 100:
+                numbers += range(start, int(end) + 1)
+                i += 3
+            else:
+                numbers.append(start)
+                i += 1
     return ",".join(str(n) for n in dict.fromkeys(numbers))
 
 
@@ -354,6 +379,9 @@ def kind_of_name(path: str) -> tuple[Kind, bool, str | None]:
     lot = _LOT.search(said)
     joinery = bool(_JOINERY.search(said)) and not _OTHER_JOINERY.search(said)
     number = lot_numbers(lot.group(1)) if lot else None
+    sub = _SUB_LOT.match(said, lot.end()) if lot else None
+    if number and sub and "," not in number:
+        number += sub.group(1).upper()
     suffix = PurePosixPath(path).suffix.lower()
     kind = _kind(name, said, suffix)
     if number is None and kind in {Kind.CCTP, Kind.DPGF}:
@@ -614,14 +642,14 @@ def _other_lots(dce: Dce, kind: Kind, other: Kind, known: Set[str] = frozenset()
                 f.kind, f.joinery = other, False
         return
     pieces = [f for f in dce.files if f.joinery and f.kind in {Kind.CCTP, Kind.DPGF}]
-    own = [lots_of(f.lot) for f in pieces if len(lots_of(f.lot)) == 1]
-    lots = set().union(*own) if own else set().union(*(lots_of(f.lot) for f in pieces))
+    own = [_sub_lots(f.lot) for f in pieces if len(_sub_lots(f.lot)) == 1]
+    lots = set().union(*own) if own else set().union(*(_sub_lots(f.lot) for f in pieces))
     if len(found) <= 1 or not (lots or any(f.joinery for f in found)):
         return
     for f in found:
-        if f.joinery or (lots and lots_of(f.lot) == lots):
+        if f.joinery or (lots and _sub_lots(f.lot) == lots):
             f.joinery = True
-        elif f.lot is not None and not lots_of(f.lot) & lots:
+        elif f.lot is not None and not _meet(_sub_lots(f.lot), lots):
             f.kind = other
         # no lot named (one spec for every lot), or several with the joinery's among them:
         # the file stays what it is, behind the joinery lot's own if there is one
