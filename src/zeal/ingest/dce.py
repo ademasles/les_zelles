@@ -414,6 +414,8 @@ def sort(
     _other_lots(dce, Kind.DPGF, Kind.DPGF_OTHER, known)
     if first_page and dce.cctp is None:
         _cctp_by_cover(dce, first_page, known)
+    if pages and dce.cctp is None:
+        _common_cctp(dce, pages, known)
     return dce
 
 
@@ -453,6 +455,27 @@ def newer_issues(files: Iterable[tuple[str, str]]) -> dict[str, str]:
             continue
         newer.update({p: latest[0] for p in paths if issue_of(p) < top})
     return newer
+
+
+def _common_cctp(dce: Dce, pages: Pages, known: Set[str]) -> None:
+    """One spec for every lot: an estimator opens it at its contents and goes to the
+    joinery lot's chapter. Among the specs no lot number sets apart, the only one whose
+    first pages list the joinery lot (the rules' number, else a joinery title) is the
+    joinery's; its other lots' chapters are left aside when it is read."""
+    candidates = [
+        f
+        for f in dce.of(Kind.CCTP)
+        if not f.earlier and (not f.lot or known <= lots_of(f.lot)) and f.suffix in _READABLE
+    ]
+    found = []
+    for piece in _pieces(candidates).values():
+        f = min(piece, key=lambda f: _READABLE[f.suffix])
+        text = "\n".join(t for _, t in pages(f)[:_RULES_PAGES])
+        listed = {n for n, _ in lots_listed(text)}
+        if (known and known <= listed) or (not known and joinery_lots(text)):
+            found.append(f)
+    if len(found) == 1:
+        found[0].joinery, found[0].by = True, "contents"
 
 
 def _names_window_lot(f: DceFile) -> bool:
