@@ -1,4 +1,4 @@
-// Step 7, "Asbestos": the pages of the tender's asbestos surveys to read before pricing,
+// Step 3, "Asbestos": the pages of the tender's asbestos surveys to read before pricing,
 // their conclusions and every page that finds asbestos in a material the joinery lot
 // removes or seals (putty, sealant, sill, shutter box), each with its passage. It never
 // says a building holds no asbestos: with no such page found, it says the survey is still

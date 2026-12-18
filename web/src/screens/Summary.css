@@ -1,0 +1,49 @@
+/* The summary: fixed headings, each fact as the rules and contract step shows a term */
+.summary-heading {
+  margin-top: var(--s6);
+  padding-bottom: var(--s1);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  border-bottom: 1px solid var(--ink);
+  max-width: 90ch;
+}
+.summary .terms { margin-top: 0; }
+.summary .terms > .term:first-child { border-top: 0; }
+.summary-tight .term { padding: var(--s2) 0; }
+.summary-missing { margin-top: var(--s2); max-width: 80ch; }
+.summary-pending { margin-top: var(--s3); }
+.summary-more { display: inline-block; margin-top: var(--s1); }
+.summary-late { color: var(--danger); font-weight: 600; }
+.summary-soon { color: var(--check); font-weight: 600; }
+.summary-ask { color: var(--check); }
+.summary-list { margin: 0; padding-left: var(--s5); display: grid; gap: 2px; overflow-wrap: anywhere; }
+.summary-source {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.summary-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--s4); align-items: baseline; }
+.summary-from { font-weight: 400; max-width: 30ch; text-align: right; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .summary-line { grid-template-columns: 1fr; }
+  .summary-from { max-width: none; text-align: left; }
+}
+.summary-from .term-file { min-height: 0; }
+.summary-quote { margin: 2px 0 0; padding-left: var(--s3); border-left: 2px solid var(--rule-strong); color: var(--ink-2); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.summary-print svg { width: 16px; height: 16px; }
+
+/* Printed, the summary is the page: no bar, steps, documents or source beside it */
+@media print {
+  .topbar, .ws-rail, .ws-actions, .ws-progress, .ws-source, .splitter, .summary-print, .summary-more { display: none !important; }
+  .ws { display: block; height: auto; }
+  .ws-head { display: block; padding: 0 0 var(--s3); border: 0; }
+  .ws-main { overflow: visible; padding: 0; }
+  .summary .term { break-inside: avoid; }
+  .summary-heading { break-after: avoid; }
+  a { text-decoration: none; }
+}

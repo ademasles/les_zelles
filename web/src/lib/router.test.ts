@@ -5,9 +5,9 @@ describe("routes", () => {
   it("reads a tender and its step from the address", () => {
     expect(parse("#/t/abc123/recap")).toEqual({ name: "tender", id: "abc123", step: "recap" });
   });
-  it("opens the queue when the step is missing or unknown", () => {
-    expect(parse("#/t/abc123")).toEqual({ name: "tender", id: "abc123", step: "check" });
-    expect(parse("#/t/abc123/nope")).toEqual({ name: "tender", id: "abc123", step: "check" });
+  it("opens the summary when the step is missing or unknown", () => {
+    expect(parse("#/t/abc123")).toEqual({ name: "tender", id: "abc123", step: "summary" });
+    expect(parse("#/t/abc123/nope")).toEqual({ name: "tender", id: "abc123", step: "summary" });
   });
   it("falls back to the list of tenders", () => {
     expect(parse("")).toEqual({ name: "tenders" });

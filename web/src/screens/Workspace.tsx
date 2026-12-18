@@ -1,4 +1,4 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useState } from "preact/hooks";
 import { Download, Paperclip } from "lucide-preact";
 import { Mark } from "../components/Mark";
 import { Menu, type MenuItem } from "../components/Menu";
@@ -18,12 +18,14 @@ import { CheckStep } from "./CheckStep";
 import { HandoverStep } from "./HandoverStep";
 import { QuestionsStep } from "./QuestionsStep";
 import { RecapStep } from "./RecapStep";
+import { SummaryStep } from "./SummaryStep";
 import { TermsStep } from "./TermsStep";
 import { AsbestosStep } from "./AsbestosStep";
 import { ValuesStep } from "./ValuesStep";
 import "./Workspace.css";
 
 const STEP_NAMES: Record<Step, string> = {
+  summary: say("Summary"),
   check: say("To check"),
   recap: say("Recap"),
   handover: say("Hand-over sheet"),
@@ -65,8 +67,8 @@ export function Workspace({ id, step }: { id: string; step: Step }) {
     void loadRecap();
   }, [language]);
 
-  // each step picks its own source
-  useEffect(() => showSource(null), [step]);
+  // each step picks its own source: cleared before the step's own effects run
+  useLayoutEffect(() => showSource(null), [step]);
 
   const addDpgf = async (file: File) => {
     setFilesError(null);
@@ -203,6 +205,8 @@ export function Workspace({ id, step }: { id: string; step: Step }) {
         <main id="main" tabIndex={-1} class="ws-main">
           {error ? (
             <p class="notice-error" role="alert">{t(error)}</p>
+          ) : step === "summary" ? (
+            <SummaryStep id={id} />
           ) : step === "check" && recap ? (
             <CheckStep id={id} reviewed={recap} onChanged={loadRecap} />
           ) : step === "recap" && recap ? (

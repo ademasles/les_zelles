@@ -1,66 +1,13 @@
-// Step 6, "Rules and contract": what the consultation rules and the contract say about the
+// Step 2, "Rules and contract": what the consultation rules and the contract say about the
 // offer and the works (deadline, visit, criteria, qualifications, variants, durations,
 // penalty, price form), each term with its passage, page and file. Read from the tender's
 // folder; nothing is guessed, a term no document gives says so.
 import { useEffect, useState } from "preact/hooks";
 import { FileText } from "lucide-preact";
-import { tenders, type Term, type TenderTerms } from "../lib/api";
-import { count, locale, say, t } from "../lib/i18n";
+import { tenders, type TenderTerms } from "../lib/api";
+import { count, t } from "../lib/i18n";
+import { FIELDS, shown } from "../lib/terms";
 import "./Sheet.css";
-
-const FIELDS: [string, string][] = [
-  ["deadline", say("Offers due")],
-  ["visit", say("Site visit")],
-  ["criteria", say("Award criteria")],
-  ["qualifications", say("Qualifications asked")],
-  ["variants", say("Variants")],
-  ["options", say("Optional extras (PSE)")],
-  ["validity", say("Offers valid for")],
-  ["duration", say("Works duration")],
-  ["preparation", say("Preparation period")],
-  ["penalty", say("Delay penalty")],
-  ["price", say("Price form")],
-  ["retention", say("Retention")],
-];
-
-const CODES: Record<string, string> = {
-  mandatory: say("mandatory"),
-  optional: say("optional"),
-  none: say("none"),
-  allowed: say("allowed"),
-  "not allowed": say("not allowed"),
-  yes: say("yes, see the passage"),
-  firm: say("firm"),
-  "firm, updatable": say("firm, updatable"),
-  revisable: say("revisable"),
-};
-
-const UNITS: Record<string, [string, string]> = {
-  days: [say("{n} day"), say("{n} days")],
-  weeks: [say("{n} week"), say("{n} weeks")],
-  months: [say("{n} month"), say("{n} months")],
-};
-
-function shown(term: Term): string {
-  if (term.code) return t(CODES[term.code] ?? term.code);
-  if (term.field === "deadline" && term.text) {
-    const [day, hour] = term.text.split(" ");
-    const when = new Date(`${day}T${hour ?? "00:00"}`);
-    return new Intl.DateTimeFormat(locale.value, {
-      dateStyle: "full",
-      ...(hour ? { timeStyle: "short" } : {}),
-    }).format(when);
-  }
-  const units = term.unit ? UNITS[term.unit] : undefined;
-  if (term.amount != null && units) {
-    return count(term.amount, units[0], units[1]);
-  }
-  const figure = term.amount != null ? new Intl.NumberFormat(locale.value).format(term.amount) : term.text ?? "";
-  if (term.unit === "€ per day") return t("{n} € per day", { n: figure });
-  if (term.unit === "of the price per day") return t("{n} of the price per day", { n: figure });
-  if (term.unit === "%") return `${figure} %`;
-  return figure;
-}
 
 export function TermsStep({ id }: { id: string }) {
   const [terms, setTerms] = useState<TenderTerms | null>(null);

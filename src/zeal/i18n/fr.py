@@ -770,6 +770,120 @@ _UI = {
     "No page found that names a joinery material with asbestos. This is no proof there is none: read the conclusions.": "Aucune page trouvée qui cite un matériau de menuiserie contenant de l'amiante. Ce n'est pas une preuve d'absence : lisez les conclusions.",
     "Joinery materials with asbestos found": "Matériaux de menuiserie où de l'amiante a été trouvé",
     "Conclusions": "Conclusions",
+    # go/no-go summary (1A.6)
+    "Summary": "Synthèse",
+    "What decides whether to answer, each fact with its passage and page. The other steps hold the rest.": (
+        "Ce qui décide de répondre ou non, chaque point avec son passage et sa page. Les "
+        "autres étapes donnent le reste."
+    ),
+    "Print": "Imprimer",
+    "Gathering what each document gives…": "Rassemblement de ce que donne chaque pièce…",
+    "The CCTP is still being read: this page fills in as it ends.": (
+        "Le CCTP est encore en lecture : cette page se complète à la fin."
+    ),
+    "The consultation rules and contract are still being read.": (
+        "Le règlement de la consultation et le contrat sont encore en lecture."
+    ),
+    "The asbestos surveys are still being read; the rest is here.": (
+        "Les repérages amiante sont encore en lecture ; le reste est là."
+    ),
+    "This tender started from its CCTP alone. Add it again from its whole folder to read its consultation rules, contract and surveys.": (
+        "Cet appel d'offres a été créé à partir de son seul CCTP. Ajoutez-le à nouveau avec "
+        "tout son dossier pour lire son règlement, son contrat et ses repérages."
+    ),
+    "The lot": "Le lot",
+    "Place of the works": "Lieu d'exécution",
+    "Frame materials": "Matériaux des menuiseries",
+    "aluminium": "aluminium",
+    "wood": "bois",
+    "steel": "acier",
+    "mixed materials": "mixte",
+    "Joinery to supply": "Menuiseries à fournir",
+    "in the CCTP": "dans le CCTP",
+    "priced in the DPGF": "chiffrées dans la DPGF",
+    "{n} window type": "{n} type de fenêtre",
+    "{n} window types": "{n} types de fenêtres",
+    "{n} window": "{n} fenêtre",
+    "{n} windows": "{n} fenêtres",
+    "{n} door type": "{n} type de porte",
+    "{n} door types": "{n} types de portes",
+    "{n} door": "{n} porte",
+    "{n} doors": "{n} portes",
+    "{n} glazed wall type": "{n} type d'ensemble vitré",
+    "{n} glazed wall types": "{n} types d'ensembles vitrés",
+    "{n} glazed wall": "{n} ensemble vitré",
+    "{n} glazed walls": "{n} ensembles vitrés",
+    "{n} shutter type": "{n} type de volet",
+    "{n} shutter types": "{n} types de volets",
+    "{n} shutter": "{n} volet",
+    "{n} shutters": "{n} volets",
+    "{n} of the DPGF's {m} lines give no quantity: they are to measure.": (
+        "{n} des {m} lignes de la DPGF ne donnent pas de quantité : elles sont à métrer."
+    ),
+    "See the recap": "Voir le récap",
+    "The CCTP names no frame material and no joinery item that could be read.": (
+        "Le CCTP ne nomme aucun matériau ni aucune menuiserie qui ait pu être lu."
+    ),
+    "Dates": "Dates",
+    "{answer}, on {date}": "{answer}, le {date}",
+    "in {n} day": "dans {n} jour",
+    "in {n} days": "dans {n} jours",
+    "today": "aujourd'hui",
+    "closed {n} day ago": "close depuis {n} jour",
+    "closed {n} days ago": "close depuis {n} jours",
+    "The documents give {n} other answer: ": "Les pièces donnent {n} autre réponse : ",
+    "The documents give {n} other answers: ": "Les pièces donnent {n} autres réponses : ",
+    "see Rules and contract": "voir Règlement et contrat",
+    "The folder holds no consultation rules (RC), contract terms (CCAP) or form of agreement (AE) that could be read.": (
+        "Le dossier ne contient ni règlement de la consultation (RC), ni CCAP, ni acte "
+        "d'engagement (AE) qui ait pu être lu."
+    ),
+    "Answering and contract": "Réponse et contrat",
+    "Asbestos and lead": "Amiante et plomb",
+    "Asbestos survey": "Repérage amiante",
+    "None in the folder": "Aucun dans le dossier",
+    "Ask for it before pricing work on existing frames.": (
+        "Demandez-le avant de chiffrer des travaux sur les menuiseries existantes."
+    ),
+    "{n} page to read": "{n} page à lire",
+    "{n} pages to read": "{n} pages à lire",
+    "See every page in Asbestos": "Voir toutes les pages dans Amiante",
+    "No page found": "Aucune page trouvée",
+    "This is no proof there is none: read the conclusions.": (
+        "Ce n'est pas une preuve d'absence : lisez les conclusions."
+    ),
+    "See the surveys' pages in Asbestos": "Voir les pages des repérages dans Amiante",
+    "Survey pages not read": "Pages de repérage non lues",
+    "{file}: no text could be read": "{file} : aucun texte n'a pu être lu",
+    "{file}: pages {pages}": "{file} : pages {pages}",
+    "{file}: page {pages}": "{file} : page {pages}",
+    "{file}: page {pages} of {n}": "{file} : page {pages} sur {n}",
+    "{n} of the DPGF's {m} lines gives no quantity: it is to measure.": (
+        "{n} des {m} lignes de la DPGF ne donne pas de quantité : elle est à métrer."
+    ),
+    "Read them by hand.": "Lisez-les vous-même.",
+    "Lead survey": "Repérage plomb",
+    "The folder": "Le dossier",
+    "Not in the folder": "Absent du dossier",
+    "Not given": "Non fourni",
+    "Not read: only a DPGF in Excel is read.": "Non lue : seule une DPGF Excel est lue.",
+    "Studies": "Études",
+    "No thermal or acoustic study in the folder": "Aucune étude thermique ou acoustique dans le dossier",
+    "{n} plan": "{n} plan",
+    "{n} plans": "{n} plans",
+    "{n} piece is given again in a later issue: the latest is read.": (
+        "{n} pièce est redonnée dans une version plus récente : la dernière est lue."
+    ),
+    "{n} pieces are given again in a later issue: the latest are read.": (
+        "{n} pièces sont redonnées dans une version plus récente : les dernières sont lues."
+    ),
+    "Pages with no text": "Pages sans texte",
+    "{file}: all {n} pages are images": "{file} : les {n} pages sont des images",
+    "{file}: pages {pages} of {n}": "{file} : pages {pages} sur {n}",
+    "They are read by OCR, which can misread: check what was read from them.": (
+        "Elles sont lues par OCR, qui peut se tromper : vérifiez ce qui en a été lu."
+    ),
+    "They are not read here: read them by hand.": "Elles ne sont pas lues ici : lisez-les vous-même.",
     # rules and contract (1A.3)
     "Rules and contract": "Règlement et contrat",
     "(for another lot)": "(pour un autre lot)",
