@@ -119,3 +119,20 @@ def test_an_upload_is_stored_whole_or_not_at_all(
     workspace.register(document_id, "cctp.md", "text/markdown", sample_bytes)
     assert workspace.original(document_id) == ("cctp.md", sample_bytes)
     workspace.close()
+
+
+def test_a_dpgf_removed_while_it_is_read_is_none(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workspace = Workspace(settings)
+    document_id = document_id_for(b"cctp")
+    workspace.register(document_id, "cctp.md", "text/markdown", b"cctp")
+    assert workspace.dpgf(document_id) is None
+    workspace.attach_dpgf(document_id, "dpgf.xlsx", b"book")
+    assert workspace.dpgf(document_id) is not None
+    # another request takes it away between reading what is known of it and its bytes
+    monkeypatch.setattr(
+        Path, "read_bytes", lambda self: (_ for _ in ()).throw(FileNotFoundError(self))
+    )
+    assert workspace.dpgf(document_id) is None
+    workspace.close()
