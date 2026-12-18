@@ -217,7 +217,9 @@ def test_a_page_of_images_under_a_header_is_read_again_by_ocr(
     data = bytes(pdf.output())
     monkeypatch.setattr(parsers, "_tesseract_available", lambda: True)
     monkeypatch.setattr(
-        parsers.PdfiumParser, "_ocr", lambda self, page: [("Mastic de vitrage : présence", None)]
+        parsers.PdfiumParser,
+        "_ocr",
+        lambda self, pdf, index: [("Mastic de vitrage : présence", None)],
     )
     doc, _ = parsers.parse_document(
         data, "amiante.pdf", reread=lambda text: len(text) < 150, ocr_most=1

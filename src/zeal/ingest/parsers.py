@@ -29,6 +29,7 @@ from zeal.domain.documents import BBox, Block, BlockKind, Page, ParsedDocument
 from zeal.ingest.cleaning import clean_text
 from zeal.ingest.furniture import strip_furniture
 from zeal.ingest.outline import Heading, detect_heading, opens
+from zeal.ingest.pdf_lock import PDFIUM
 
 log = logging.getLogger(__name__)
 
@@ -439,13 +440,19 @@ class PdfiumParser:
         import pypdfium2 as pdfium  # noqa: PLC0415
 
         doc = ParsedDocument(filename=filename, media_type=PDF, parser=self.name)
-        pdf = pdfium.PdfDocument(data)
+        with PDFIUM:
+            pdf = pdfium.PdfDocument(data)
+            pages = len(pdf)
         raw: list[tuple[list[tuple[str, BBox | None]], float | None]] = []
         try:
-            for index in range(len(pdf)):
-                page = pdf[index]
-                width, height = page.get_size()
-                raw.append((self._lines(page, height), height))
+            for index in range(pages):
+                with PDFIUM:  # page by page, so another thread waits a page, not a book
+                    page = pdf[index]
+                    try:
+                        width, height = page.get_size()
+                        raw.append((self._lines(page, height), height))
+                    finally:
+                        page.close()
                 doc.pages.append(Page(number=index + 1, width=width, height=height))
             textless = [i for i, (lines, _) in enumerate(raw) if sum(len(t) for t, _ in lines) < 20]
             if self.reread is not None:
@@ -464,7 +471,8 @@ class PdfiumParser:
             if textless and self.ocr:
                 self._ocr_pages(pdf, textless, raw, doc)
         finally:
-            pdf.close()
+            with PDFIUM:
+                pdf.close()
         opened = opened_numbers(text for lines, _ in raw for text, _ in lines)
         ranked = ranked_entries(text for lines, _ in raw for text, _ in lines)
         for page_info, lines in zip(doc.pages, strip_furniture(raw), strict=True):
@@ -485,7 +493,7 @@ class PdfiumParser:
         found: dict[int, list[tuple[str, BBox | None]]] = {}
         if engine == "tesseract":
             for index in indices:
-                found[index] = self._ocr(pdf[index])  # type: ignore[index]
+                found[index] = self._ocr(pdf, index)
         elif engine == "docling":
             try:
                 found = docling_ocr(pdf, indices)
@@ -518,11 +526,20 @@ class PdfiumParser:
         finally:
             textpage.close()
 
-    def _ocr(self, page: object) -> list[tuple[str, BBox | None]]:
+    def _ocr(self, pdf: Any, index: int) -> list[tuple[str, BBox | None]]:
         import pytesseract  # noqa: PLC0415
 
         scale = 300 / 72
-        image = page.render(scale=scale).to_pil()  # type: ignore[attr-defined]
+        with PDFIUM:  # rendered with the lock, read by Tesseract without it
+            page = pdf[index]
+            try:
+                bitmap = page.render(scale=scale)
+                try:
+                    image = bitmap.to_pil().copy()
+                finally:
+                    bitmap.close()
+            finally:
+                page.close()
         data = pytesseract.image_to_data(
             image, lang=self.ocr_language, output_type=pytesseract.Output.DICT
         )
@@ -696,7 +713,8 @@ def _docling_convert(data: bytes, filename: str) -> object:  # pragma: no cover 
     from docling.document_converter import DocumentConverter  # noqa: PLC0415
 
     stream = DocumentStream(name=filename, stream=io.BytesIO(data))
-    return DocumentConverter().convert(stream).document
+    with PDFIUM:  # Docling reads PDFs with PDFium too
+        return DocumentConverter().convert(stream).document
 
 
 def docling_ocr(pdf: object, indices: list[int]) -> dict[int, list[tuple[str, BBox | None]]]:
@@ -707,14 +725,21 @@ def docling_ocr(pdf: object, indices: list[int]) -> dict[int, list[tuple[str, BB
     """
     import pypdfium2 as pdfium  # noqa: PLC0415
 
-    subset = pdfium.PdfDocument.new()
-    try:
-        subset.import_pages(pdf, pages=indices)
-        buffer = io.BytesIO()
-        subset.save(buffer)
-    finally:
-        subset.close()
-    heights = {n + 1: pdf[i].get_size()[1] for n, i in enumerate(indices)}  # type: ignore[index]
+    with PDFIUM:
+        subset = pdfium.PdfDocument.new()
+        try:
+            subset.import_pages(pdf, pages=indices)
+            buffer = io.BytesIO()
+            subset.save(buffer)
+        finally:
+            subset.close()
+        heights = {}
+        for n, i in enumerate(indices):
+            page = pdf[i]  # type: ignore[index]
+            try:
+                heights[n + 1] = page.get_size()[1]
+            finally:
+                page.close()
     source = _docling_convert(buffer.getvalue(), "ocr.pdf")
     lines: dict[int, list[tuple[str, BBox | None]]] = {}
     for item, _level in source.iterate_items():  # type: ignore[attr-defined]

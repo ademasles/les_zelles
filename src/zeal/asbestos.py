@@ -22,6 +22,7 @@ from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from zeal.ingest.dce import Kind
+from zeal.ingest.pdf_lock import PDFIUM, page_text
 
 if TYPE_CHECKING:
     from zeal.config import Settings
@@ -331,13 +332,12 @@ def glance(data: bytes, path: str) -> str:
     try:
         import pypdfium2 as pdfium  # noqa: PLC0415
 
-        pdf = pdfium.PdfDocument(data)
-        try:
-            return "\n".join(
-                pdf[i].get_textpage().get_text_range() for i in range(min(len(pdf), _FIRST_PAGES))
-            )
-        finally:
-            pdf.close()
+        with PDFIUM:
+            pdf = pdfium.PdfDocument(data)
+            try:
+                return "\n".join(page_text(pdf, i) for i in range(min(len(pdf), _FIRST_PAGES)))
+            finally:
+                pdf.close()
     except Exception:
         return ""
 
