@@ -410,3 +410,17 @@ def test_files_named_for_the_windows_lot_outweigh_a_lot_read_outside_the_rules()
     ruled = sort(unpack([("RC.md", contract.encode()), *files[1:]]), None, rules_pages)
     assert ruled.lot is not None and ruled.lot.numbers == "4"
     assert {f.path: f.kind for f in ruled.files}[files[2][0]] is Kind.CCTP
+
+
+def test_an_older_excel_price_breakdown_is_the_one_read(tmp_path: Path) -> None:
+    old = (Path(__file__).parent / "data" / "dpgf_made_up.xls").read_bytes()
+    folder = _zip({"DCE/CCTP Lot 05 Menuiseries.md": CCTP.encode(), "DCE/DPGF Lot 05.xls": old})
+    with _client(tmp_path) as client:
+        sent = client.post("/api/v1/tenders", files=[("files", ("dce.zip", folder))])
+        assert sent.status_code == 202, sent.text
+        assert sent.json()["dpgf"] == "DPGF Lot 05.xls", sent.json()
+        doc = sent.json()["document_id"]
+        _wait(client, sent.json()["job_id"])
+        files = client.get(f"/api/v1/documents/{doc}/files").json()
+        dpgf = next(f for f in files if f["kind"] == "dpgf")
+        assert (dpgf["filename"], dpgf["read"] > 0) == ("DPGF Lot 05.xls", True)

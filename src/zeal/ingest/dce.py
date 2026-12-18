@@ -164,11 +164,12 @@ class Dce:
 
     @property
     def dpgf(self) -> DceFile | None:
-        books = [f for f in self.of(Kind.DPGF) if f.suffix in {".xlsx", ".xlsm"}]
+        books = [f for f in self.of(Kind.DPGF) if f.suffix in _BOOKS]
         return _one(books)
 
 
-_READABLE = {".pdf": 0, ".docx": 1, ".xlsx": 0, ".xlsm": 1, ".md": 2, ".txt": 3}
+_READABLE = {".pdf": 0, ".docx": 1, ".xlsx": 0, ".xlsm": 1, ".xls": 2, ".md": 2, ".txt": 3}
+_BOOKS = {".xlsx", ".xlsm", ".xls"}
 
 
 def _one(found: list[DceFile]) -> DceFile | None:
