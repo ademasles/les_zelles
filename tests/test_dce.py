@@ -380,3 +380,33 @@ def test_a_folder_s_rules_lot_picks_its_spec_and_shows_with_its_terms(tmp_path: 
             "path": "01 RC.md",
             "page": None,
         }
+
+
+def test_a_lot_that_only_mentions_joinery_as_a_material_is_not_the_windows_lot() -> None:
+    contract = "\n".join(
+        [
+            "Lot 04 : Porte automatique en menuiserie aluminium",
+            "Lot 06 : Menuiseries extérieures",
+            "Lot 07 : Peinture",
+        ]
+    )
+    assert joinery_lots(contract) == ("6", "Menuiseries extérieures")
+
+
+def test_files_named_for_the_windows_lot_outweigh_a_lot_read_outside_the_rules() -> None:
+    contract = "Lot 04 : Menuiseries extérieures\nLot 06 : Peinture\nLot 08 : Sols\n"
+    files = [
+        ("CCAP.md", contract.encode()),
+        ("CCTP lot 04.pdf", b"%PDF 4"),
+        ("CCTP lot 06 Menuiseries exterieures.pdf", b"%PDF 6"),
+        ("DPGF lot 06 Menuiseries exterieures.xlsx", b"PK 6"),
+    ]
+    dce = sort(unpack(files), None, rules_pages)
+    # the contract's numbering disagrees with the files' names: the names win
+    assert dce.lot is None
+    assert dce.cctp is not None and dce.cctp.path == "CCTP lot 06 Menuiseries exterieures.pdf"
+    assert dce.dpgf is not None and dce.dpgf.path.startswith("DPGF lot 06")
+    # the consultation rules are the estimator's reference: kept, the choice left open
+    ruled = sort(unpack([("RC.md", contract.encode()), *files[1:]]), None, rules_pages)
+    assert ruled.lot is not None and ruled.lot.numbers == "4"
+    assert {f.path: f.kind for f in ruled.files}[files[2][0]] is Kind.CCTP

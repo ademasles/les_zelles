@@ -388,12 +388,33 @@ def sort(
             f.by = "none"
     if pages:
         dce.lot = _lot_in_rules(dce, pages)
+    if dce.lot and _names_disagree(dce, lots_of(dce.lot.numbers)):
+        rules = next((f for f in dce.files if f.path == dce.lot.path), None)
+        # only the consultation rules outweigh a file named for the windows lot
+        if rules is None or rules.kind is not Kind.RC:
+            dce.lot = None
     known: Set[str] = lots_of(dce.lot.numbers) if dce.lot else frozenset()
     _other_lots(dce, Kind.CCTP, Kind.CCTP_OTHER, known)
     _other_lots(dce, Kind.DPGF, Kind.DPGF_OTHER, known)
     if first_page and dce.cctp is None:
         _cctp_by_cover(dce, first_page, known)
     return dce
+
+
+def _names_window_lot(f: DceFile) -> bool:
+    said = _said(f.path)
+    return bool(_OWN_JOINERY.search(said)) and not _OTHER_JOINERY.search(said)
+
+
+def _names_disagree(dce: Dce, known: Set[str]) -> bool:
+    """A spec or price breakdown named for the windows lot carries another number."""
+    return any(
+        f.kind in {Kind.CCTP, Kind.DPGF}
+        and _names_window_lot(f)
+        and lots_of(f.lot)
+        and not lots_of(f.lot) & known
+        for f in dce.files
+    )
 
 
 def lots_listed(text: str) -> list[tuple[str, str]]:
@@ -430,7 +451,10 @@ def joinery_lots(text: str) -> tuple[str, str] | None:
         for n, title in lots_listed(text)
         if _JOINERY.search(fold(title).lower()) and not _OTHER_JOINERY.search(fold(title).lower())
     ]
-    own = [(n, t) for n, t in joinery if _OWN_JOINERY.search(fold(t).lower())] or joinery
+    # the lot whose title starts with windows, then one that names them, then any joinery:
+    # "Porte automatique en menuiserie aluminium" is a door lot, not the windows'
+    led = [(n, t) for n, t in joinery if _OWN_JOINERY.match(fold(t).lower())]
+    own = led or [(n, t) for n, t in joinery if _OWN_JOINERY.search(fold(t).lower())] or joinery
     numbers = list(dict.fromkeys(n for n, _ in own))
     if not numbers or len(numbers) > 3:
         return None
@@ -504,7 +528,12 @@ def _other_lots(dce: Dce, kind: Kind, other: Kind, known: Set[str] = frozenset()
             mine = lots_of(f.lot)
             if mine and mine <= known:
                 f.joinery = True
-            elif mine and not mine & known and (has_own or not f.joinery):
+            elif (
+                mine
+                and not mine & known
+                and (has_own or not f.joinery)
+                and not _names_window_lot(f)
+            ):
                 f.kind, f.joinery = other, False
         return
     pieces = [f for f in dce.files if f.joinery and f.kind in {Kind.CCTP, Kind.DPGF}]
