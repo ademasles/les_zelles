@@ -789,6 +789,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if not state.workspace.path(document_id).is_dir():
                 raise HTTPException(404, "not found")
             found = await asyncio.to_thread(state.workspace.asbestos, document_id)
+            reading = state.jobs.surveying.get(document_id)
+            if found is None and reading is not None:
+                # read after the tender's job: wait for that reading rather than start one
+                await asyncio.shield(reading)
+                found = await asyncio.to_thread(state.workspace.asbestos, document_id)
             if found is None:
                 found = await asyncio.to_thread(
                     read_tender_surveys, state.workspace, document_id, settings

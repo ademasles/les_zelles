@@ -11,7 +11,7 @@ import pytest
 
 from tests.test_dce import _wait, _zip
 from tests.test_tender_files import CCTP, _client
-from zeal.asbestos import garbled, read_surveys, survey_pages
+from zeal.asbestos import garbled, read_surveys, survey_pages, survey_reader
 
 SURVEY = [
     (1, "Rapport de repérage des matériaux contenant de l'amiante avant travaux\nSommaire"),
@@ -137,6 +137,10 @@ def test_the_page_headed_conclusions_is_taken_over_a_cover_that_mentions_them() 
         (7, "3. CONCLUSIONS\nIl a été repéré des matériaux contenant de l'amiante."),
     ]
     assert [p.page for p in survey_pages(pages, "Amiante.pdf")] == [7]
+    # headed with a section letter, or with the plural in brackets
+    for head in ("F - CONCLUSIONS", "CONCLUSION(S)", "4.2. Conclusions du repérage"):
+        headed = [(1, "Voir conclusions"), (9, f"{head}\nPas d'amiante repéré en façade.")]
+        assert [p.page for p in survey_pages(headed, "Amiante.pdf")] == [9]
     # with no page headed so, the first ones that give them
     assert [p.page for p in survey_pages(pages[:2], "Amiante.pdf")] == [1, 2]
 
@@ -219,3 +223,91 @@ def test_a_page_of_images_under_a_header_is_read_again_by_ocr(
     # read as before when nothing asks for more
     plain, _ = parsers.parse_document(data, "amiante.pdf")
     assert [p.ocr for p in plain.pages] == [False, False, False]
+
+
+def test_a_material_under_the_list_of_those_with_asbestos_holds_some() -> None:
+    pages = [
+        (
+            3,
+            "\n".join(
+                [
+                    "Sommaire",
+                    "Liste des matériaux contenant de l'amiante ........ 4",
+                    "Menuiseries ........ 9",
+                ]
+            ),
+        ),
+        (
+            4,
+            "\n".join(
+                [
+                    "Liste des matériaux et produits contenant de l'amiante",
+                    "Zone | Matériau | Localisation",
+                    "Séjour | Joint noir de compression | Entre maçonnerie et fenêtre bois",
+                ]
+            ),
+        ),
+        (
+            5,
+            "\n".join(
+                [
+                    "Liste des matériaux et produits contenant de l'amiante",
+                    "Cuisine | Dalle de sol | Sol",
+                    "Liste des matériaux ne contenant pas d'amiante",
+                    "Chambre | Mastic de vitrage | Fenêtre",
+                ]
+            ),
+        ),
+    ]
+    found = [(p.page, p.reason) for p in survey_pages(pages, "Amiante.pdf")]
+    # the contents name the list but are not it
+    assert found == [(4, "conclusions"), (5, "conclusions"), (4, "joinery")]
+
+
+def test_a_first_look_leaves_out_a_ground_study_before_reading_it() -> None:
+    first = {
+        "R-2041.pdf": "Etude géotechnique de conception, mission G2 AVP. Amiante : non traité",
+        "D-17.pdf": "Constat de risque d'exposition au plomb",
+        "Amiante.pdf": "Repérage amiante avant travaux",
+    }
+    read: list[str] = []
+
+    def pages_of(data: bytes, path: str) -> tuple[list[tuple[int | None, str]], list[int]]:
+        read.append(path)
+        return [(1, "Appui de fenêtre : présence d'amiante")], []
+
+    found = read_surveys(
+        [
+            ("R-2041.pdf", "asbestos", b""),
+            ("D-17.pdf", "lead", b""),
+            ("Amiante.pdf", "asbestos", b""),
+        ],
+        pages_of,
+        lambda data, path: first[path],
+    )
+    assert read == ["Amiante.pdf"] and found.read == ["Amiante.pdf"]
+
+
+def test_the_ocr_of_a_tender_s_surveys_has_a_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from zeal.config import Settings
+    from zeal.ingest import parsers
+
+    asked: list[int | None] = []
+
+    def parse(data: bytes, filename: str, **options: object) -> tuple[object, None]:
+        most = options["ocr_most"]
+        assert isinstance(most, int)
+        asked.append(most)
+        pages = [SimpleNamespace(number=n + 1, text="x", ocr=n < most) for n in range(most + 2)]
+        warnings = [f"page {most + 1} was not read by OCR: over {most} pages"]
+        return SimpleNamespace(pages=pages, warnings=warnings), None
+
+    monkeypatch.setattr(parsers, "parse_document", parse)
+    monkeypatch.setattr(parsers, "ocr_engine", lambda: "tesseract")
+    read = survey_reader(Settings(ocr_enabled=True))
+    for _ in range(4):
+        _, skipped = read(b"%PDF", "Amiante.pdf")
+        assert asked[-1] + 1 in skipped
+    assert asked == [120, 120, 60, 0]

@@ -64,9 +64,27 @@ _OTHER_SEAL = re.compile(
 _ABOVE = 6  # lines above a bare joint where the frame or heading it belongs to is named
 # a conclusions page proper, headed so, rather than a cover or summary that mentions it
 _TITLE = re.compile(
-    r"^\W*(?:\d+(?:[.)]\d*)*\W*)?conclusions?(?: generales?| (?:du |de la )?"
+    r"^\W*(?:[a-z]\W{1,3}|\d+(?:[.)]\d*)*\W*)?conclusions?(?:\s*\(s\))?(?: generales?| (?:du |de la )?"
     r"(?:rapport|reperage|diagnostic|mission))?\W*$"
 )
+# the list of the materials found to hold asbestos: every material under it holds some,
+# whether or not its row says so, until a list of those that do not
+_LISTED = re.compile(
+    r"(?:liste|tableau|recapitulatif|synthese) des (?:materiaux|produits|elements)"
+    r"(?: et produits)?[^.]{0,30}(?:contenant de l'amiante|amiantes?(?![a-z]))|"
+    r"materiaux et produits contenant de l'amiante"
+)
+_NEGATED = re.compile(r"ne contenant pas|sans amiante|non amiantes?|n'ayant pas|(?<![a-z])absence")
+# a heading of the materials found without asbestos
+_SET = re.compile(r"(?:materiaux|produits|elements)[^|]{0,40}(?:" + _NEGATED.pattern + ")")
+# where such a list ends: another list, table or annex begins
+_NEXT_LIST = re.compile(r"^\W*(?:[a-z0-9]{1,3}\W{1,3})?(?:listes?|tableaux?|annexes?)(?![a-z])")
+# a study of the ground the folder sorts with the surveys, told by its first pages
+_GROUND = re.compile(
+    r"(?<![a-z])(?:etudes? geotechni\w*|mission g[1-5](?![a-z0-9])|pressiometr\w*|"
+    r"(?:etudes?|rapports?) de sols?(?![a-z]))"
+)
+_CONTENTS = re.compile(r"\.{4,}|…{2,}")  # a line of the table of contents
 _MENTION = re.compile(r"amiante")
 _QUOTE = 220
 _MOST = 30  # pages listed for one survey: the estimator reads them, not a hundred
@@ -80,6 +98,7 @@ _FIRST_PAGES = 3  # where a diagnostic of several kinds says it covers asbestos
 # laboratory's scanned report) and text layers that give no real words
 _THIN = 150
 _OCR_MOST = 120
+_OCR_TENDER = 300  # pages read by OCR for all of a tender's surveys
 _PUNCT = set(".,;:!?()[]«»\"'’/-–—°%+=|_€*")
 _STOP = frozenset(
     {
@@ -173,15 +192,27 @@ def survey_pages(pages: Sequence[tuple[int | None, str]], document: str) -> list
         folded = [_fold(line) for line in lines]
         titled = [i for i, line in enumerate(folded) if _TITLE.match(line) and len(line) < 60]
         heads = titled or [
-            i for i, line in enumerate(folded) if _CONCLUSION.search(line) and len(line) < 120
+            i
+            for i, line in enumerate(folded)
+            if _CONCLUSION.search(line) and len(line) < 120 and not _CONTENTS.search(line)
         ]
         if heads and _MENTION.search(" ".join(folded)):
             i = heads[0]
             quote = _cut(lines[i : i + 3])
             conclusions.append((not titled, Page(document, number, "conclusions", quote)))
+        listed = False
         for i, line in enumerate(folded):
+            if _CONTENTS.search(line):
+                continue
+            if _LISTED.search(line) and not _NEGATED.search(line):
+                listed = True
+                continue
+            if listed and len(line) < 90 and (_NEXT_LIST.search(line) or _SET.search(line)):
+                listed = False
             row = line if _FOUND.search(line) else " ".join(folded[i : i + 2])
-            if not _names_joinery(folded, i) or not _FOUND.search(row):
+            if not _names_joinery(folded, i):
+                continue
+            if not _FOUND.search(row) and not (listed and not _NOT_FOUND.search(row)):
                 continue
             # "absence" in the row says the material was cleared; a passage that also says
             # asbestos was found in it is kept: a missed finding costs more than a page read
@@ -218,6 +249,7 @@ KINDS = {Kind.ASBESTOS.value, Kind.SURVEY.value, Kind.LEAD.value}
 def read_surveys(
     files: Iterable[tuple[str, str, bytes]],
     pages_of: Callable[[bytes, str], SurveyText],
+    glance: Callable[[bytes, str], str] | None = None,
 ) -> Surveys:
     """The pages to read in a tender's surveys: `files` gives each one's path, kind and
     bytes, `pages_of` its text page by page and the pages that gave none to trust. Other
@@ -229,6 +261,11 @@ def read_surveys(
             continue
         asbestos = kind == Kind.ASBESTOS.value
         if not asbestos and _NO_SURVEY.search(_fold(path)):
+            continue
+        # a first look, before a slow read: a study of the ground, or another
+        # diagnostic whose first pages say nothing of asbestos
+        first = _fold(glance(data, path)) if glance and not _MENTION.search(_fold(path)) else ""
+        if _GROUND.search(first) or (first.strip() and not asbestos and not _MENTION.search(first)):
             continue
         try:
             pages, skipped = pages_of(data, path)
@@ -249,9 +286,29 @@ def read_surveys(
     return found
 
 
+def glance(data: bytes, path: str) -> str:
+    """The text of a PDF's first pages as its text layer gives it, without OCR: enough to
+    tell what a file is before reading it whole."""
+    if not path.lower().endswith(".pdf"):
+        return ""
+    try:
+        import pypdfium2 as pdfium  # noqa: PLC0415
+
+        pdf = pdfium.PdfDocument(data)
+        try:
+            return "\n".join(
+                pdf[i].get_textpage().get_text_range() for i in range(min(len(pdf), _FIRST_PAGES))
+            )
+        finally:
+            pdf.close()
+    except Exception:
+        return ""
+
+
 def survey_reader(settings: Settings) -> Callable[[bytes, str], SurveyText]:
     """Read a survey page by page, its pages of images and its unreadable text layers
-    again by OCR, up to a limit; the pages still unread are told apart."""
+    again by OCR, up to a limit per survey and per tender; the pages still unread are told
+    apart."""
     from zeal.ingest.parsers import ocr_engine, parse_document  # noqa: PLC0415
     from zeal.terms import pages_with  # noqa: PLC0415
 
@@ -262,6 +319,7 @@ def survey_reader(settings: Settings) -> Callable[[bytes, str], SurveyText]:
         ocr_language=settings.ocr_language,
     )
     can_ocr = settings.ocr_enabled and ocr_engine() is not None
+    left = [_OCR_TENDER]
 
     def read(data: bytes, path: str) -> SurveyText:
         if not path.lower().endswith(".pdf") or settings.parser == "docling":
@@ -273,8 +331,9 @@ def survey_reader(settings: Settings) -> Callable[[bytes, str], SurveyText]:
             ocr=settings.ocr_enabled,
             ocr_language=settings.ocr_language,
             reread=unreadable,
-            ocr_most=_OCR_MOST,
+            ocr_most=min(_OCR_MOST, left[0]),
         )
+        left[0] -= sum(p.ocr for p in doc.pages)
         over = {
             int(n) for n in re.findall(r"page (\d+) was not read by OCR", " ".join(doc.warnings))
         }
@@ -298,7 +357,7 @@ def read_tender_surveys(
     files = [
         (f["path"], f["kind"], workspace.folder_file(document_id, n) or b"") for n, f in wanted
     ]
-    found = read_surveys(files, survey_reader(settings)).to_json()
+    found = read_surveys(files, survey_reader(settings), glance).to_json()
     found["links"] = {f["path"]: f"/api/v1/documents/{document_id}/folder/{n}" for n, f in wanted}
     found["folder"] = bool(listing)
     found["surveys"] = sum(f["kind"] == Kind.ASBESTOS.value for f in listing)
