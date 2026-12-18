@@ -23,7 +23,16 @@ if TYPE_CHECKING:
 
 # Where each term is looked for first: the rules for the consultation, the contract for the
 # works. The other documents are read too, behind.
-RC_FIELDS = ("deadline", "visit", "criteria", "qualifications", "variants", "options", "validity")
+RC_FIELDS = (
+    "place",
+    "deadline",
+    "visit",
+    "criteria",
+    "qualifications",
+    "variants",
+    "options",
+    "validity",
+)
 CONTRACT_FIELDS = ("duration", "preparation", "penalty", "price", "retention")
 FIELDS = RC_FIELDS + CONTRACT_FIELDS
 KINDS = ("rc", "ccap", "ae")
@@ -51,6 +60,8 @@ class Term:
 
     @property
     def value(self) -> tuple[Any, ...]:
+        if self.field == "visit":  # a visit told with its day and without it is one answer
+            return (self.code,)
         return (self.code, self.amount, self.unit, self.text)
 
 
@@ -208,8 +219,30 @@ def _visit(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]]]:
         near = near[: min(stops) if stops else None]
         for code, pattern in answers:
             if said := pattern.search(near):
-                yield a.start(), max(a.end(), start + said.end()), {"code": code}
+                end = max(a.end(), start + said.end())
+                found: dict[str, Any] = {"code": code}
+                if code != "none" and (when := _visit_date(folded, a.end())):
+                    found["text"], end = when[0], max(end, when[1])
+                yield a.start(), end, found
                 break
+
+
+def _visit_date(folded: str, at: int) -> tuple[str, int] | None:
+    """The day (and hour) of a visit, when the lines after it give one before they turn to
+    another date: "Elle aura lieu le 8 janvier 2027 à 10h00"."""
+    window = folded[at : at + 250]
+    date = _DATE.search(window)
+    if not date or re.search(
+        r"remise|reception|depot|limite|offres?|questions?", window[: date.start()]
+    ):
+        return None
+    if not (day := _date(date)):
+        return None
+    time = _TIME.search(window[date.end() : date.end() + 40])
+    if time and int(time.group(1)) < 24:
+        day += f" {int(time.group(1)):02d}:{time.group(2) or '00'}"
+        return day, at + date.end() + time.end()
+    return day, at + date.end()
 
 
 _CRITERION_NAME = (
@@ -452,7 +485,55 @@ def _retention(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any
         yield a.start(), a.end(), {"code": "none"}
 
 
+# where the works are: "Lieu d'exécution : …", "Adresse du chantier : …"
+_PLACE = re.compile(
+    r"lieu(?:\(x\)|x)? d'execution|adresse (?:du chantier|des travaux|de l'operation|du site)|"
+    r"(?:situation|localisation) (?:du chantier|des travaux|de l'operation)"
+)
+_PLACE_SAID = re.compile(
+    r"(?:\s*(?:des (?:travaux|prestations)|du (?:marche|chantier)|de l'operation))?"
+    r"\s*(?:(?::|-|–|est|sont|se (?:situe|trouve)\w*)\s*(?:situee?s? )?(?:(?:a|au|aux|en|sur|:)\s)?)"
+)
+_NO_PLACE = re.compile(
+    r"(?:voir|cf\.?|precise|defini|indique|mentionne|figurant|sans objet|le titulaire|"
+    r"l'entreprise|les travaux|du present|des prestations|de livraison)(?![a-z])"
+)
+
+
+# where a place given in a line stops: the next clause, heading or article
+_PLACE_END = re.compile(
+    r" (?:article|chapitre|code nuts|durees?|delais?|dates?|forme|objet|nature|"
+    r"le (?:marche|delai|present)|les (?:travaux|prestations))(?![a-z])|"
+    r" \d+(?:\.\d+)+ | [ivx]{1,4} ?[-–.] "
+)
+_TOWN = re.compile(
+    r"\d{5} [A-ZÀ-Ý][\wÀ-ÿ'\-]*(?: (?:l[eè]s|sur|sous|en|de|du|des|aux?|à) [A-ZÀ-Ý][\wÀ-ÿ'\-]*)*"
+)
+
+
+def _place(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]]]:
+    for a in _PLACE.finditer(folded):
+        said = _PLACE_SAID.match(folded, a.end())
+        start = said.end() if said else a.end()
+        if not said and not re.match(r" [A-Z0-9]", text[a.end() : a.end() + 2]):
+            continue  # named in a sentence, not given: "… sur le lieu d'exécution."
+        start += len(text[start:]) - len(text[start:].lstrip(" :-–"))
+        ends = [folded.find(". ", start), folded.find(" ; ", start)]
+        if cut := _PLACE_END.search(folded, start + 1):
+            ends.append(cut.start())
+        value = text[start : min([start + 140, len(text), *(e for e in ends if e >= 0)])]
+        # an address ends with its town: "… 57000 Metz"
+        if town := _TOWN.search(value):
+            value = value[: town.end()]
+        value = value.strip(" ,.:;-–")
+        said_again = _PLACE.match(_fold(value))  # a heading, then the line that gives it
+        if sum(c.isalpha() for c in value) < 3 or said_again or _NO_PLACE.match(_fold(value)):
+            continue
+        yield a.start(), start + len(value), {"text": value}
+
+
 _READERS: dict[str, Reader] = {
+    "place": _place,
     "deadline": _deadline,
     "visit": _visit,
     "criteria": _criteria,

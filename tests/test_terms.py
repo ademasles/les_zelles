@@ -50,7 +50,9 @@ def _one(terms: list[Term], name: str) -> Term:
 def test_the_consultation_rules_give_each_term_with_its_passage_and_page() -> None:
     terms = read_terms([(3, RC)], "RC.pdf", "rc")
     assert _one(terms, "deadline").text == "2027-01-15 12:00"
-    assert _one(terms, "visit").code == "mandatory"
+    visit = _one(terms, "visit")
+    assert (visit.code, visit.text) == ("mandatory", "2027-01-08 10:00")
+    assert "8 janvier 2027" in visit.quote
     assert _one(terms, "variants").code == "not allowed"
     assert _one(terms, "options").code == "yes"
     assert _one(terms, "qualifications").text == "Qualibat 3511, 3521"
@@ -328,3 +330,37 @@ def test_a_preparation_said_left_out_and_a_penalty_under_its_heading() -> None:
     floor = "Pénalités : 1,00/3000 du montant par jour de retard, avec un minimum de 100 €."
     (penalty,) = [t for t in read_terms([(1, floor)], "CCAP.pdf", "ccap") if t.field == "penalty"]
     assert penalty.text == "1/3000"
+
+
+@pytest.mark.parametrize(
+    ("text", "place"),
+    [
+        (
+            "ARTICLE 2 - LIEU D'EXECUTION\nLieu d'exécution : Résidence des Acacias, 4 allée des "
+            "Pins, 54500 Vandœuvre-lès-Nancy.\nARTICLE 3 - DUREE",
+            "Résidence des Acacias, 4 allée des Pins, 54500 Vandœuvre-lès-Nancy",
+        ),
+        (
+            "1.3 Lieu(x) d'exécution\nGroupe scolaire du Centre\nCommune de Bellevue\n"
+            "1.4 Durée du marché\nLe marché est conclu pour 10 mois.",
+            "Groupe scolaire du Centre Commune de Bellevue",
+        ),
+        (
+            "Le lieu d'exécution des travaux est situé à Thionville (57100).",
+            "Thionville (57100)",
+        ),
+        (
+            "Adresse du chantier : 12 rue de la Gare 88000 Épinal Code NUTS FRF34",
+            "12 rue de la Gare 88000 Épinal",
+        ),
+        (
+            "Lieu d'exécution: 12, rue Haute - 57000 Metz Le délai d'exécution est de 6 mois.",
+            "12, rue Haute - 57000 Metz",
+        ),
+        ("Les pénalités sont appliquées sur le lieu d'exécution.", None),
+        ("Lieu d'exécution : voir article 3 du CCAP.", None),
+    ],
+)
+def test_where_the_works_are_is_read_where_a_line_gives_it(text: str, place: str | None) -> None:
+    found = [t.text for t in read_terms([(1, text)], "RC.pdf", "rc") if t.field == "place"]
+    assert found[:1] == ([place] if place else [])

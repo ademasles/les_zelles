@@ -339,7 +339,62 @@ export interface TenderSurveys {
   surveys: number;
 }
 
+/** A frame material the CCTP names, with the first passage that names it. */
+export interface MaterialSaid {
+  /** "pvc", "alu", "boi" (wood), "aci" (steel) or "mix". */
+  material: string;
+  value: string;
+  quote: string;
+  page: number | null;
+  chunk_id: string | null;
+}
+
+/** What a written piece of the folder gives no text for: scans, unreadable fonts. */
+export interface PagesUnread {
+  path: string;
+  kind: FileKind;
+  pages: number;
+  unread: number[];
+}
+
+/** The go/no-go summary: each part as its reader found it, with its passages. */
+export interface TenderSummary {
+  folder: boolean;
+  /** Parts still being read: ask again. */
+  pending: ("cctp" | "terms" | "asbestos")[];
+  lot: { numbers: string; title: string; path: string; page: number | null; link?: string } | null;
+  /** Each term's first answer, and how many others the documents give. */
+  terms: Record<string, Term & { others: number }>;
+  missing_terms: string[];
+  terms_read: boolean;
+  materials: MaterialSaid[];
+  /** The joinery items by kind; units where the DPGF counts them. */
+  items: { kind: string; items: number; units?: number }[];
+  dpgf: { filename: string; lines: number; for_memory: number; left: number } | null;
+  asbestos: {
+    surveys: number;
+    read: string[];
+    unread: string[];
+    skipped: Record<string, number[]>;
+    joinery: SurveyPage[];
+    joinery_count: number;
+    conclusions: SurveyPage[];
+    conclusions_count: number;
+  } | null;
+  pieces: Record<"rc" | "ccap" | "ae" | "cctp" | "dpgf", string[]>;
+  missing: ("rc" | "ccap" | "ae" | "cctp" | "dpgf")[];
+  lead: string[];
+  studies: { thermal: string[]; acoustic: string[] };
+  plans: number;
+  earlier: number;
+  unread: PagesUnread[];
+  /** Whether the server reads pages of images by OCR. */
+  ocr: boolean;
+  links: Record<string, string>;
+}
+
 export const tenders = {
+  summary: (id: string) => request<TenderSummary>(`/documents/${encodeURIComponent(id)}/summary`),
   terms: (id: string) => request<TenderTerms>(`/documents/${encodeURIComponent(id)}/terms`),
   asbestos: (id: string) => request<TenderSurveys>(`/documents/${encodeURIComponent(id)}/asbestos`),
   handover: (id: string, lang: string) =>

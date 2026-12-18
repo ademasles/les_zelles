@@ -14,7 +14,7 @@ interface Props {
   onRemoveDpgf: () => void;
 }
 
-const KIND: Record<FileKind, string> = {
+export const KIND: Record<FileKind, string> = {
   cctp: "CCTP",
   dpgf: "DPGF",
   rc: say("Consultation rules"),

@@ -55,12 +55,17 @@ test("the tenders list shows the sample tender", async ({ page }) => {
   await noSideScroll(page);
 });
 
-test("the workspace opens on the queue, with its progress and one export menu", async ({ page }) => {
+test("the workspace opens on the summary, with its progress and one export menu", async ({ page }) => {
   await signIn(page);
   await page.getByRole("link", { name: /Résidence Les Tilleuls/ }).click();
-  await expect(page.getByRole("heading", { name: "To check", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Summary", level: 2 })).toBeVisible();
   await expect(page.getByRole("img", { name: /to check, out of \d+/ })).toBeVisible();
-  await expect(page.getByRole("link", { name: /To check/ })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("link", { name: /Summary/ })).toHaveAttribute("aria-current", "page");
+  // a tender from its CCTP alone: what the CCTP gives, and the folder it lacks
+  const summary = page.locator(".summary");
+  await expect(summary.locator(".term").filter({ hasText: "Frame materials" })).toContainText("PVC");
+  await expect(summary.locator(".term").filter({ hasText: "Joinery to supply" })).toContainText(/window type/);
+  await expect(summary.getByText(/started from its CCTP alone/)).toBeVisible();
   await noViolations(page);
   await noSideScroll(page);
 
@@ -90,7 +95,7 @@ test("an estimator reaches a tender in three actions after the address", async (
   await page.getByLabel("Your key").fill(KEY); // 1
   await page.keyboard.press("Enter"); // 2
   await page.getByRole("link", { name: /Résidence Les Tilleuls/ }).click(); // 3
-  await expect(page.getByRole("heading", { name: "To check", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Summary", level: 2 })).toBeVisible();
 });
 
 test("the tender keeps its DPGF, lists it, and lets it go", async ({ page, isMobile }) => {
@@ -126,6 +131,7 @@ test("lines to check are taken, corrected, left out and undone from the keyboard
   test.skip(isMobile, "one project changes the shared tender's review");
   await signIn(page);
   await page.getByRole("link", { name: /Résidence Les Tilleuls/ }).click();
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("link", { name: /To check/ }).click();
   await expect(page.getByRole("heading", { name: "To check", level: 2 })).toBeVisible();
   const queue = page.locator(".check-pick");
   await expect(queue.first()).toBeVisible();
@@ -210,6 +216,7 @@ test("the line being checked shows its source on a wide screen", async ({ page, 
   test.skip(isMobile, "on a phone the line's passage is in the queue itself");
   await signIn(page);
   await page.getByRole("link", { name: /Résidence Les Tilleuls/ }).click();
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("link", { name: /To check/ }).click();
   await expect(page.locator(".check-pick").first()).toBeVisible();
   const pane = page.getByRole("complementary", { name: "Source" });
   await expect(pane.locator(".source-passage")).toBeVisible();
@@ -329,6 +336,14 @@ test("a tender comes from its folder, its files sorted by kind", async ({ page, 
   await expect(page.locator(".upload").filter({ hasText: "4 files" })).toContainText("Analysed", { timeout: 30_000 });
   await expect(page.locator("table.tenders tbody tr")).toHaveCount(before + 1);
   await page.locator(".upload").getByRole("link", { name: "Open" }).click();
+  // the summary first: the lot, the visit, the pieces the folder lacks, the survey to read
+  const summary = page.locator(".summary");
+  await expect(summary.locator(".term").filter({ hasText: "Joinery lot" })).toContainText("Lot 5: Menuiseries extérieures");
+  await expect(summary.locator(".term").filter({ hasText: "Site visit" })).toContainText("mandatory");
+  await expect(summary.locator(".term").filter({ hasText: "Offers due" })).toContainText(/2027|closed/);
+  await expect(summary.locator(".term").filter({ hasText: "Contract terms (CCAP)" })).toContainText("Not in the folder");
+  await expect(summary.locator(".term").filter({ hasText: "Survey pages not read" })).toContainText("Reperage amiante.pdf", { timeout: 15_000 });
+  await noViolations(page);
   const files = page.getByRole("region", { name: "Documents" });
   await expect(files.getByText("DPGF", { exact: true })).toBeVisible();
   await expect(files.getByText("Consultation rules")).toBeVisible();

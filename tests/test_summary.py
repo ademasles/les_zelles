@@ -1,0 +1,174 @@
+"""The go/no-go summary of a tender. Every passage here is made up, in the way such
+documents are usually worded."""
+
+from __future__ import annotations
+
+import time
+from pathlib import Path
+from typing import Any
+
+from fastapi.testclient import TestClient
+
+from tests.test_dce import _wait, _zip
+from tests.test_dpgf import DPGF
+from tests.test_tender_files import CCTP, _client
+from zeal.summary import scan_folder, summarise, text_layer
+
+RC = """ARTICLE 1 - OBJET
+Lot 02 : Menuiseries extérieures
+ARTICLE 2 - LIEU D'EXECUTION
+Lieu d'exécution : 4 allée des Pins, 54500 Vandœuvre-lès-Nancy.
+ARTICLE 3 - VISITE DU SITE
+Une visite des lieux est obligatoire.
+ARTICLE 9 - REMISE DES OFFRES
+Date et heure limites de réception des offres : 15/01/2027 à 12 h 00.
+"""
+
+CCAP = """4.5 Retenue de garantie
+Une retenue de garantie de 5 % est appliquée sur chaque acompte.
+"""
+
+
+def _pdf(*pages: str) -> bytes:
+    """A PDF whose pages carry these lines; an empty one is a page of images."""
+    from fpdf import FPDF
+
+    pdf = FPDF()
+    pdf.set_font("Helvetica", size=10)
+    for text in pages:
+        pdf.add_page()
+        for line in text.splitlines():
+            pdf.cell(0, 5, line, new_x="LMARGIN", new_y="NEXT")
+    return bytes(pdf.output())
+
+
+def test_pages_without_text_to_read_are_told_apart() -> None:
+    data = _pdf("Le titulaire remet son offre avant la date limite fixée.", "", "12")
+    assert text_layer(data, "RC.pdf") == (3, [2, 3])
+    assert text_layer(b"not a pdf", "RC.pdf") == (0, [])
+    assert text_layer(data, "notes.md") == (0, [])
+    found = scan_folder([("RC.pdf", "rc", data), ("plan.pdf", "plan", data)])
+    assert found == [{"path": "RC.pdf", "kind": "rc", "pages": 3, "unread": [2, 3]}]
+
+
+def _summary(**parts: Any) -> dict[str, Any]:
+    given: dict[str, Any] = {
+        "listing": [],
+        "links": {},
+        "lot": None,
+        "terms": None,
+        "asbestos": None,
+        "scans": None,
+        "sheet": None,
+        "recap": None,
+        "dpgf": None,
+        "cctp": "cctp.pdf",
+        "ocr": False,
+    }
+    return summarise(**{**given, **parts})
+
+
+def test_the_summary_names_what_the_folder_lacks_and_what_no_document_gives() -> None:
+    listing = [
+        {"path": "RC.pdf", "kind": "rc"},
+        {"path": "CCAP.pdf", "kind": "ccap", "earlier": True},
+        {"path": "CCAP indice B.pdf", "kind": "ccap"},
+        {"path": "CCTP lot 2.pdf", "kind": "cctp"},
+        {"path": "Plan RDC.pdf", "kind": "plan"},
+        {"path": "Plomb.pdf", "kind": "lead"},
+    ]
+    term = {"field": "visit", "quote": "visite obligatoire", "document": "RC.pdf", "page": 2}
+    found = _summary(
+        listing=listing,
+        terms={"fields": {"visit": [term, {**term, "code": "optional"}]}, "read": ["RC.pdf"]},
+        asbestos={
+            "pages": [
+                {"document": "A.pdf", "page": n, "reason": "joinery", "quote": "mastic"}
+                for n in range(5)
+            ],
+            "read": ["A.pdf"],
+            "surveys": 1,
+        },
+        scans=[
+            {"path": "RC.pdf", "kind": "rc", "pages": 4, "unread": []},
+            {"path": "CCAP indice B.pdf", "kind": "ccap", "pages": 9, "unread": [1, 2]},
+        ],
+        pending=["cctp"],
+    )
+    assert found["pending"] == ["cctp"]
+    assert found["pieces"]["ccap"] == ["CCAP indice B.pdf"]  # the latest issue only
+    assert found["pieces"]["cctp"] == ["CCTP lot 2.pdf"]
+    assert found["missing"] == ["ae", "dpgf"]
+    assert found["earlier"] == 1 and found["plans"] == 1 and found["lead"] == ["Plomb.pdf"]
+    assert found["terms"]["visit"]["others"] == 1
+    assert "deadline" in found["missing_terms"] and "visit" not in found["missing_terms"]
+    assert found["asbestos"]["joinery_count"] == 5 and len(found["asbestos"]["joinery"]) == 3
+    assert [s["path"] for s in found["unread"]] == ["CCAP indice B.pdf"]
+
+
+def test_a_tender_from_its_cctp_alone_lacks_nothing_it_was_never_given() -> None:
+    found = _summary(terms={"fields": {}, "read": [], "folder": False})
+    assert found["folder"] is False
+    assert found["missing"] == [] and found["missing_terms"] == []
+    assert found["pieces"]["cctp"] == ["cctp.pdf"]
+    assert found["asbestos"] is None and found["pending"] == []
+
+
+def _summary_done(client: TestClient, doc: str) -> dict[str, Any]:
+    for _ in range(200):
+        got = client.get(f"/api/v1/documents/{doc}/summary")
+        assert got.status_code == 200, got.text
+        if not got.json()["pending"]:
+            return dict(got.json())
+        time.sleep(0.05)
+    raise AssertionError("the summary was still being read")
+
+
+def test_a_tender_s_summary_gathers_what_each_reader_found(tmp_path: Path) -> None:
+    survey = _pdf(
+        "Rapport de reperage amiante avant travaux\nConclusions\n"
+        "Dans le cadre de la mission, il a ete repere des materiaux et produits contenant de\n"
+        "l'amiante sur decision de l'operateur ou apres analyse en laboratoire.\n"
+        "Mastic de vitrage des fenetres : presence d'amiante.",
+        "",
+    )
+    folder = _zip(
+        {
+            "DCE/01 RC.md": RC.encode(),
+            "DCE/02 CCAP.md": CCAP.encode(),
+            "DCE/CCTP Lot 02 Menuiseries exterieures.md": CCTP.encode(),
+            "DCE/DPGF Lot 02 Menuiseries exterieures.xlsx": DPGF,
+            "DCE/Diagnostics/Reperage amiante.pdf": survey,
+            "DCE/Plans/Facade nord.pdf": _pdf(""),
+        }
+    )
+    with _client(tmp_path) as client:
+        sent = client.post("/api/v1/tenders", files=[("files", ("dce.zip", folder))])
+        assert sent.status_code == 202, sent.text
+        doc = sent.json()["document_id"]
+        _wait(client, sent.json()["job_id"])
+        found = _summary_done(client, doc)
+        assert found["folder"] is True
+        assert found["lot"]["numbers"] == "2"
+        assert found["terms"]["place"]["text"] == "4 allée des Pins, 54500 Vandœuvre-lès-Nancy"
+        assert found["terms"]["deadline"]["text"] == "2027-01-15 12:00"
+        assert found["terms"]["retention"]["document"] == "02 CCAP.md"
+        assert {m["material"] for m in found["materials"]} == {"pvc", "alu"}
+        assert all(m["quote"] and m["chunk_id"] for m in found["materials"])
+        kinds = {i["kind"]: i for i in found["items"]}
+        assert kinds["window"]["items"] == 1 and kinds["window"]["units"] == 7
+        assert kinds["door"]["units"] == 1
+        assert found["dpgf"]["lines"] == 5 and found["dpgf"]["for_memory"] == 1
+        assert found["dpgf"]["left"] == 1
+        assert found["missing"] == ["ae"]
+        assert found["asbestos"]["joinery_count"] == 1
+        assert found["asbestos"]["joinery"][0]["page"] == 1
+        # the plan of images is no written piece; the survey's page of images is, and
+        # shows where the asbestos part lists it
+        assert found["asbestos"]["skipped"] == {"Diagnostics/Reperage amiante.pdf": [2]}
+        assert found["unread"] == []
+        assert found["pieces"]["dpgf"] == ["DPGF Lot 02 Menuiseries exterieures.xlsx"]
+        assert found["ocr"] is False
+        link = found["links"]["01 RC.md"]
+        assert client.get(link).content == RC.encode()
+        assert client.get("/api/v1/documents/0123456789abcdef/summary").status_code == 404

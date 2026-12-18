@@ -113,7 +113,7 @@ export function Tenders() {
                 </span>
                 <span class="upload-bar" aria-hidden="true"><span style={{ width: `${Math.round(u.progress * 100)}%` }} /></span>
                 {u.done && u.documentId && !u.error ? (
-                  <a class="small" href={href({ name: "tender", id: u.documentId, step: "check" })}>{t("Open")}</a>
+                  <a class="small" href={href({ name: "tender", id: u.documentId, step: "summary" })}>{t("Open")}</a>
                 ) : (
                   <span />
                 )}
@@ -152,7 +152,7 @@ export function Tenders() {
               {rows.map((doc) => (
                 <tr>
                   <td>
-                    <a class="row-link" href={href({ name: "tender", id: doc.id, step: "check" })}>
+                    <a class="row-link" href={href({ name: "tender", id: doc.id, step: "summary" })}>
                       <span class="tender-title">{doc.title || doc.filename}</span>
                       {doc.title && <span class="faint xs">{doc.filename}</span>}
                     </a>
