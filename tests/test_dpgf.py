@@ -132,7 +132,7 @@ def test_a_workbook_with_more_cells_than_a_dpgf_is_refused(
 
 def test_an_old_excel_file_is_read_like_a_current_one() -> None:
     # the same made-up DPGF, saved in the older format
-    old = (Path(__file__).parent / "data" / "dpgf_made_up.xls").read_bytes()
+    old = (Path(__file__).parent / "fixtures" / "dpgf_made_up.xls").read_bytes()
     assert read_dpgf(old, "dpgf.xls") == read_dpgf(DPGF, "dpgf.xlsx")
     with pytest.raises(ValueError, match=r"\.xls"):
         read_dpgf(b"", "dpgf.ods")

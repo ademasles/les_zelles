@@ -455,7 +455,7 @@ def test_the_latest_rules_give_the_lot_and_an_earlier_spec_is_left_aside() -> No
 
 
 def test_an_older_excel_price_breakdown_is_the_one_read(tmp_path: Path) -> None:
-    old = (Path(__file__).parent / "data" / "dpgf_made_up.xls").read_bytes()
+    old = (Path(__file__).parent / "fixtures" / "dpgf_made_up.xls").read_bytes()
     folder = _zip({"DCE/CCTP Lot 05 Menuiseries.md": CCTP.encode(), "DCE/DPGF Lot 05.xls": old})
     with _client(tmp_path) as client:
         sent = client.post("/api/v1/tenders", files=[("files", ("dce.zip", folder))])
