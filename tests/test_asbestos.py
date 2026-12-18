@@ -138,7 +138,12 @@ def test_the_page_headed_conclusions_is_taken_over_a_cover_that_mentions_them() 
     ]
     assert [p.page for p in survey_pages(pages, "Amiante.pdf")] == [7]
     # headed with a section letter, or with the plural in brackets
-    for head in ("F - CONCLUSIONS", "CONCLUSION(S)", "4.2. Conclusions du repérage"):
+    for head in (
+        "F - CONCLUSIONS",
+        "CONCLUSION(S)",
+        "4.2. Conclusions du repérage",
+        "II CONCLUSIONS",
+    ):
         headed = [(1, "Voir conclusions"), (9, f"{head}\nPas d'amiante repéré en façade.")]
         assert [p.page for p in survey_pages(headed, "Amiante.pdf")] == [9]
     # with no page headed so, the first ones that give them
@@ -311,3 +316,30 @@ def test_the_ocr_of_a_tender_s_surveys_has_a_limit(monkeypatch: pytest.MonkeyPat
         _, skipped = read(b"%PDF", "Amiante.pdf")
         assert asked[-1] + 1 in skipped
     assert asked == [120, 120, 60, 0]
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        # a laboratory's column header, and the result that clears the sample
+        "Échantillon | Matériau | Présence d'amiante\nE3 | Joint de vitrage | Non détecté",
+        "Photo 4 : mastic de la fenêtre, fibres d'amiante non détectées",
+        "Mastic de vitrage, fenêtre de la cuisine : présence d'amiante : non",
+        # the regulatory grid of a material's state, and a mission that names what it seeks
+        "Évaluation de l'état de conservation des matériaux contenant de l'amiante\n"
+        "Pièce ventilée par ouverture des fenêtres | oui",
+        "La mission consiste à identifier et localiser les matériaux et produits contenant "
+        "de l'amiante.\nLes fenêtres du séjour ont été visitées.",
+    ],
+)
+def test_a_page_that_clears_or_only_names_what_it_looks_for_is_no_finding(page: str) -> None:
+    assert [p for p in survey_pages([(3, page)], "Amiante.pdf") if p.reason == "joinery"] == []
+
+
+def test_a_report_s_own_title_is_not_its_conclusions() -> None:
+    pages = [
+        (3, "Rapport de repérage des matériaux et produits contenant de l'amiante\nSommaire"),
+        (49, "Fiche récapitulative\nMastic de vitrage : présence d'amiante (après analyse)"),
+    ]
+    found = survey_pages(pages, "DTA.pdf")
+    assert [(p.page, p.reason) for p in found] == [(49, "conclusions"), (49, "joinery")]

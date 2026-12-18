@@ -31,9 +31,11 @@ if TYPE_CHECKING:
 _CONCLUSION = re.compile(
     r"(?<![a-z])(?:conclusions?(?: du (?:rapport|reperage|diagnostic))?|synthese des resultats|"
     r"(?:liste|tableau|recapitulatif) des (?:materiaux|produits)(?: et produits)? "
-    r"(?:contenant|amiantes?)|materiaux et produits contenant de l'amiante|"
+    r"(?:contenant|amiantes?)|fiche recapitulative|"
     r"resultats? (?:du reperage|des investigations))(?![a-z])"
 )
+# a report's own title, which names what it looks for: no conclusions
+_REPORT_TITLE = re.compile(r"^\W*(?:rapport|dossier|reperage|diagnostic|mission|objet)(?![a-z])")
 # a material found to hold asbestos, by analysis or on the surveyor's judgement
 _SAID_FOUND = re.compile(
     r"presence d'amiante|(?<![a-z])(?:contient|contiennent|contenant) (?:de l')?amiante|"
@@ -43,7 +45,20 @@ _SAID_FOUND = re.compile(
 )
 # a table's result column: "Présence", which its header shares with "Absence"
 _FOUND = re.compile(_SAID_FOUND.pattern + r"|(?<![a-z])presence(?![a-z])")
-_NOT_FOUND = re.compile(r"(?<![a-z])(?:absence|negatif|non detecte|ne contient pas|pas d'amiante)")
+# a result that clears a material, with the column header or caption that says it
+_NEGATIVE = re.compile(
+    r"(?:presence (?:de fibres )?d'amiante\W{0,4})?(?<![a-z])(?:non (?:detecte|identifie|decele)\w*|"
+    r"negati\w*|neant|absence|non(?=\s*(?:$|[|;,)])))|"
+    r"(?:fibres? d')?amiante non (?:detecte|identifie|decele)\w*|ne contient pas(?: d'amiante)?|"
+    r"pas d'amiante|sans amiante"
+)
+# a heading's words, not a result: "the materials containing asbestos"
+_HEADING_WORDS = re.compile(
+    r"(?:materiaux|produits)(?: et produits)? (?:susceptibles de )?conten\w* (?:de l')?amiante"
+)
+# the regulatory grid of a material's state of repair, which names the windows that air
+# a room
+_GRID = re.compile(r"ventilee? par (?:l')?ouverture|ouverture des fenetres")
 # what the joinery lot removes, fits or seals: frames, their glazing putty and sealants,
 # sills and shutter boxes
 _JOINERY = re.compile(
@@ -64,15 +79,20 @@ _OTHER_SEAL = re.compile(
 _ABOVE = 6  # lines above a bare joint where the frame or heading it belongs to is named
 # a conclusions page proper, headed so, rather than a cover or summary that mentions it
 _TITLE = re.compile(
-    r"^\W*(?:[a-z]\W{1,3}|\d+(?:[.)]\d*)*\W*)?conclusions?(?:\s*\(s\))?(?: generales?| (?:du |de la )?"
+    r"^\W*(?:[ivxl]{1,5}\W{1,3}|[a-z]\W{1,3}|\d+(?:[.)]\d*)*\W*)?conclusions?(?:\s*\(s\))?(?: generales?| (?:du |de la )?"
     r"(?:rapport|reperage|diagnostic|mission))?\W*$"
 )
 # the list of the materials found to hold asbestos: every material under it holds some,
 # whether or not its row says so, until a list of those that do not
 _LISTED = re.compile(
-    r"(?:liste|tableau|recapitulatif|synthese) des (?:materiaux|produits|elements)"
-    r"(?: et produits)?[^.]{0,30}(?:contenant de l'amiante|amiantes?(?![a-z]))|"
-    r"materiaux et produits contenant de l'amiante"
+    r"^\W*(?:[a-z0-9]{1,4}\W{1,3})?(?:(?:liste|tableau|recapitulatif|synthese) des "
+    r"(?:materiaux|produits|elements)(?: et produits)?[^.]{0,30}(?:contenant de l'amiante|"
+    r"amiantes?(?![a-z]))|materiaux et produits contenant de l'amiante\W*$)"
+)
+# a mission, a programme or a grid that names the materials it looks for
+_NOT_LISTED = re.compile(
+    r"etat de conservation|evaluation|programme|composants?|a reperer|a sonder|susceptibles|"
+    r"mentionne|article|identifier|localiser|rechercher"
 )
 _NEGATED = re.compile(r"ne contenant pas|sans amiante|non amiantes?|n'ayant pas|(?<![a-z])absence")
 # a heading of the materials found without asbestos
@@ -194,7 +214,10 @@ def survey_pages(pages: Sequence[tuple[int | None, str]], document: str) -> list
         heads = titled or [
             i
             for i, line in enumerate(folded)
-            if _CONCLUSION.search(line) and len(line) < 120 and not _CONTENTS.search(line)
+            if _CONCLUSION.search(line)
+            and len(line) < 120
+            and not _CONTENTS.search(line)
+            and not _REPORT_TITLE.match(line)
         ]
         if heads and _MENTION.search(" ".join(folded)):
             i = heads[0]
@@ -204,19 +227,24 @@ def survey_pages(pages: Sequence[tuple[int | None, str]], document: str) -> list
         for i, line in enumerate(folded):
             if _CONTENTS.search(line):
                 continue
-            if _LISTED.search(line) and not _NEGATED.search(line):
+            if (
+                _LISTED.match(line)
+                and len(line) < 100
+                and not _NEGATED.search(line)
+                and not _NOT_LISTED.search(line)
+            ):
                 listed = True
                 continue
             if listed and len(line) < 90 and (_NEXT_LIST.search(line) or _SET.search(line)):
                 listed = False
-            row = line if _FOUND.search(line) else " ".join(folded[i : i + 2])
-            if not _names_joinery(folded, i):
+            if not _names_joinery(folded, i) or _GRID.search(line):
                 continue
-            if not _FOUND.search(row) and not (listed and not _NOT_FOUND.search(row)):
-                continue
-            # "absence" in the row says the material was cleared; a passage that also says
-            # asbestos was found in it is kept: a missed finding costs more than a page read
-            if _NOT_FOUND.search(row) and not _SAID_FOUND.search(row):
+            # the row's own result, else the next line's (a table row cut in two); a row
+            # that says both is kept: a missed finding costs more than a page read
+            said = _result(line)
+            if said is None and i + 1 < len(folded):
+                said = _result(folded[i + 1])
+            if said is False or (said is None and not listed):
                 continue
             joinery.append(Page(document, number, "joinery", _cut(lines[i : i + 2])))
             break
@@ -225,6 +253,15 @@ def survey_pages(pages: Sequence[tuple[int | None, str]], document: str) -> list
     headed = [page for untitled, page in conclusions if not untitled]
     first = headed[:3] or [page for _, page in conclusions[:2]]
     return first + joinery[:_MOST]
+
+
+def _result(line: str) -> bool | None:
+    """What a line says of asbestos: found, cleared, or nothing."""
+    rest = _HEADING_WORDS.sub(" ", line)
+    cleared = _NEGATIVE.search(rest)
+    if _FOUND.search(_NEGATIVE.sub(" ", rest)):
+        return True
+    return False if cleared else None
 
 
 def _names_joinery(folded: Sequence[str], i: int) -> bool:
