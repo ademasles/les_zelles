@@ -452,3 +452,21 @@ def test_the_latest_rules_give_the_lot_and_an_earlier_spec_is_left_aside() -> No
     assert dce.lot is not None and (dce.lot.numbers, dce.lot.path) == ("3", "RC_V2.md")
     assert dce.cctp is not None and dce.cctp.path == "CCTP lot 03 indice B.pdf"
     assert [f.path for f in dce.files if f.earlier] == ["RC.md", "CCTP lot 03 indice A.pdf"]
+
+
+def test_one_spec_for_every_lot_is_taken_when_its_contents_list_the_rules_lot() -> None:
+    contents = "Sommaire\nLot 01 Gros oeuvre ..... 3\nLot 03 Menuiseries extérieures ..... 21\n"
+    files = [
+        ("RC.md", RULES.encode()),
+        ("CCTP tous corps d'etat.md", contents.encode()),
+        ("CCTP annexe thermique.md", b"Annexe: etude thermique"),
+    ]
+    dce = sort(unpack(files), None, rules_pages)
+    assert dce.cctp is not None and dce.cctp.path == "CCTP tous corps d'etat.md"
+    assert dce.cctp.by == "contents"
+    # without the rules, a joinery chapter in the contents says it too
+    alone = sort(unpack(files[1:]), None, rules_pages)
+    assert alone.cctp is not None and alone.cctp.path == "CCTP tous corps d'etat.md"
+    # two specs that both list it: the estimator picks
+    twice = sort(unpack([*files, ("CCTP bis.md", contents.encode() + b" ")]), None, rules_pages)
+    assert twice.cctp is None
