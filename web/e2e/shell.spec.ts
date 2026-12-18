@@ -303,6 +303,9 @@ test("an administrator deletes a tender after saying so twice", async ({ page, i
 });
 
 const RC = [
+  "Article 1 - Allotissement",
+  "Lot 02 : Gros oeuvre",
+  "Lot 05 : Menuiseries extérieures",
   "Article 4 - Visite du site",
   "Une visite des lieux est obligatoire.",
   "Article 5 - Variantes",
@@ -335,6 +338,7 @@ test("a tender comes from its folder, its files sorted by kind", async ({ page, 
   // what the consultation rules say, each answer with its passage and file
   await page.getByRole("navigation", { name: "Steps" }).getByRole("link", { name: /Rules and contract/ }).click();
   const terms = page.locator(".terms");
+  await expect(terms.locator(".term").filter({ hasText: "Joinery lot" })).toContainText("Lot 5: Menuiseries extérieures");
   await expect(terms.locator(".term").filter({ hasText: "Site visit" })).toContainText("mandatory");
   await expect(terms.locator(".term").filter({ hasText: "Variants" })).toContainText("not allowed");
   await expect(terms.getByRole("link", { name: "01 RC.md" }).first()).toBeVisible();

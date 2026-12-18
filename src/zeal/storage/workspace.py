@@ -275,10 +275,15 @@ class Workspace:
 
     # ------------------------------------------------------------------ tender folder
     def keep_folder(
-        self, document_id: str, files: list[dict[str, Any]], datas: list[bytes]
+        self,
+        document_id: str,
+        files: list[dict[str, Any]],
+        datas: list[bytes],
+        lot: dict[str, Any] | None = None,
     ) -> None:
         """Keep every file of the tender's folder beside its CCTP, each under a number (a
-        path from an archive is never used as one), with what is known of it."""
+        path from an archive is never used as one), with what is known of it, and the
+        joinery lot as the consultation rules list it."""
         folder = self.path(document_id)
         if not folder.exists():
             raise DocumentNotFoundError(document_id)
@@ -289,7 +294,16 @@ class Workspace:
         for n, data in enumerate(datas):
             (kept / f"{n:04d}.bin").write_bytes(data)
         (folder / "dce.json").write_text(json.dumps(files, ensure_ascii=False, indent=2))
+        if lot:
+            (folder / "lot.json").write_text(json.dumps(lot, ensure_ascii=False, indent=2))
+        else:
+            (folder / "lot.json").unlink(missing_ok=True)
         (folder / "terms.json").unlink(missing_ok=True)
+
+    def folder_lot(self, document_id: str) -> dict[str, Any] | None:
+        """The joinery lot as the folder's consultation rules list it, when they do."""
+        about = self.path(document_id) / "lot.json"
+        return json.loads(about.read_text()) if about.exists() else None
 
     def folder_files(self, document_id: str) -> list[dict[str, Any]]:
         """The tender folder's files as they were sorted; empty for a tender started from

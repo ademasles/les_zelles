@@ -313,6 +313,8 @@ export interface TenderTerms {
   unread: string[];
   links: Record<string, string>;
   folder: boolean;
+  /** The joinery lot as the consultation rules list it, when they do. */
+  lot?: { numbers: string; title: string; path: string; page: number | null } | null;
 }
 
 export const tenders = {

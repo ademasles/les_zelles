@@ -111,8 +111,25 @@ export function TermsStep({ id }: { id: string }) {
         </p>
       )}
 
-      {given.length > 0 && (
+      {(given.length > 0 || terms?.lot) && (
         <dl class="terms">
+          {terms?.lot && (
+            <div class="term">
+              <dt>{t("Joinery lot")}</dt>
+              <dd>
+                <p class="term-value">
+                  {t("Lot {n}: {title}", { n: terms.lot.numbers.split(",").join(", "), title: terms.lot.title })}
+                </p>
+                <p class="small muted">
+                  <a href={terms.links[terms.lot.path]} class="term-file">
+                    <FileText aria-hidden="true" />
+                    {terms.lot.path}
+                  </a>
+                  {terms.lot.page != null && <>, {t("page {n}", { n: terms.lot.page })}</>}
+                </p>
+              </dd>
+            </div>
+          )}
           {given.map(([field, label]) => {
             const found = terms!.fields[field]!;
             return (

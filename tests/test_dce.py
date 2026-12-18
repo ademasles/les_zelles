@@ -15,7 +15,18 @@ from fastapi.testclient import TestClient
 
 from tests.test_dpgf import DPGF
 from tests.test_tender_files import CCTP, _client
-from zeal.ingest.dce import DceError, DceFile, Kind, Limits, kind_of_name, sort, unpack
+from zeal.ingest.dce import (
+    DceError,
+    DceFile,
+    Kind,
+    Limits,
+    joinery_lots,
+    kind_of_name,
+    lots_listed,
+    rules_pages,
+    sort,
+    unpack,
+)
 
 
 def _zip(files: dict[str, bytes]) -> bytes:
@@ -206,6 +217,76 @@ def test_the_covers_tell_the_joinery_spec_when_the_names_do_not() -> None:
     assert none.cctp.by == "first page"
 
 
+RULES = """ARTICLE 1.3 - Allotissement
+Les travaux sont répartis en lots :
+Lot n°01 : Gros oeuvre - Démolitions
+Lot n°02 : Charpente couverture
+LOT 03 – MENUISERIES EXTERIEURES PVC
+Lot 04 : Menuiseries intérieures bois
+Lot 05 : Occultations
+Les lots 1 à 5 seront traités par marchés séparés.
+"""
+
+
+def test_the_rules_list_of_lots_gives_the_joinery_lot() -> None:
+    assert lots_listed(RULES)[2] == ("3", "MENUISERIES EXTERIEURES PVC")
+    # the window lot before the shutters, interior joinery never
+    assert joinery_lots(RULES) == ("3", "MENUISERIES EXTERIEURES PVC")
+    table = "\n".join(
+        [
+            "N° Désignation du lot",
+            "01 Désamiantage",
+            "02 Plâtrerie .......... 4",
+            "03 Menuiseries extérieures aluminium",
+            "04 Peinture",
+            "Les offres sont valables 120 jours.",
+        ]
+    )
+    assert joinery_lots(table) == ("3", "Menuiseries extérieures aluminium")
+    # a range, a duration, a count: no list of lots
+    assert joinery_lots("Lots 1 à 5 : voir le CCAP\n12 fenêtres seront posées\n") is None
+    assert joinery_lots("Lot unique : menuiseries extérieures") is None
+
+
+def test_the_rules_lot_picks_the_spec_and_prices_the_names_do_not_tell() -> None:
+    files = [
+        ("01 RC.md", RULES.encode()),
+        ("CCTP lot 01.pdf", b"%PDF 1"),
+        ("CCTP lot 03.pdf", b"%PDF 3"),
+        ("CCTP lot 05 Occultations.pdf", b"%PDF 5"),
+        ("DPGF lot 03.xlsx", b"PK 3"),
+        ("DPGF lot 05.xlsx", b"PK 5"),
+    ]
+    dce = sort(unpack(files), None, rules_pages)
+    assert dce.lot is not None
+    assert (dce.lot.numbers, dce.lot.path) == ("3", "01 RC.md")
+    assert dce.cctp is not None and dce.cctp.path == "CCTP lot 03.pdf"
+    assert dce.dpgf is not None and dce.dpgf.path == "DPGF lot 03.xlsx"
+    kinds = {f.path: f.kind for f in dce.files}
+    # the shutters lot names joinery, but the rules say the firm's lot is the third
+    assert kinds["CCTP lot 05 Occultations.pdf"] is Kind.CCTP_OTHER
+    assert kinds["DPGF lot 05.xlsx"] is Kind.DPGF_OTHER
+    # the only spec is another lot's: none is taken for the joinery
+    alone = sort(unpack([files[0], files[1]]), None, rules_pages)
+    assert alone.cctp is None and alone.files[1].kind is Kind.CCTP_OTHER
+    # without the rules, the only name that says joinery is the shutters' spec
+    guessed = sort(unpack(files[1:4])).cctp
+    assert guessed is not None and guessed.path == "CCTP lot 05 Occultations.pdf"
+
+
+def test_a_cover_with_the_rules_lot_number_is_the_joinery_spec() -> None:
+    covers = {
+        "Pieces/CCTP A.pdf": "Cahier des clauses techniques particulieres\nLot 01",
+        "Pieces/CCTP B.pdf": "Cahier des clauses techniques particulieres\nLot 03",
+    }
+    dce = sort(
+        unpack([("RC.md", RULES.encode())] + [(p, b"%PDF" + p.encode()) for p in covers]),
+        lambda f: covers.get("Pieces/" + f.path.rsplit("/", 1)[-1], ""),
+        rules_pages,
+    )
+    assert dce.cctp is not None and dce.cctp.path.endswith("CCTP B.pdf")
+
+
 def _wait(client: TestClient, job: str) -> None:
     for _ in range(100):
         if client.get(f"/api/v1/jobs/{job}").json()["status"] == "done":
@@ -275,3 +356,27 @@ def test_a_folder_with_no_file_named_cctp_offers_its_written_pieces(tmp_path: Pa
         assert detail["cctps"] == ["Piece 3.md", "01 RC.md"]  # unsorted first, no plans
         picked = client.post("/api/v1/tenders?cctp=Piece%203.md", files=files)
         assert picked.status_code == 202 and picked.json()["cctp"] == "Piece 3.md"
+
+
+def test_a_folder_s_rules_lot_picks_its_spec_and_shows_with_its_terms(tmp_path: Path) -> None:
+    folder = _zip(
+        {
+            "DCE/01 RC.md": RULES.encode(),
+            "DCE/CCTP lot 01.md": b"# CCTP\n\nGros oeuvre.\n",
+            "DCE/CCTP lot 03.md": CCTP.encode(),
+        }
+    )
+    with _client(tmp_path) as client:
+        sent = client.post("/api/v1/tenders", files=[("files", ("dce.zip", folder))])
+        assert sent.status_code == 202, sent.text
+        doc = sent.json()["document_id"]
+        _wait(client, sent.json()["job_id"])
+        files = client.get(f"/api/v1/documents/{doc}/files").json()
+        assert files[0]["filename"] == "CCTP lot 03.md"
+        lot = client.get(f"/api/v1/documents/{doc}/terms").json()["lot"]
+        assert lot == {
+            "numbers": "3",
+            "title": "MENUISERIES EXTERIEURES PVC",
+            "path": "01 RC.md",
+            "page": None,
+        }

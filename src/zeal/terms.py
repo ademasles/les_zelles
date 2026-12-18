@@ -572,11 +572,15 @@ def read_tender(workspace: Workspace, document_id: str, settings: Settings) -> d
         ocr=settings.ocr_enabled,
         ocr_language=settings.ocr_language,
     )
+    listed = workspace.folder_lot(document_id)
     joinery = [f["lot"] for f in listing if f.get("joinery") and f.get("lot")]
     lots = {lot for lot in joinery if "," not in lot} or {
         n for lot in joinery for n in lot.split(",")
     }
+    if listed:
+        lots = set(listed["numbers"].split(","))
     found = read_folder(files, pages, lots).to_json()
+    found["lot"] = listed
     found["links"] = {f["path"]: f"/api/v1/documents/{document_id}/folder/{n}" for n, f in wanted}
     found["folder"] = bool(listing)
     workspace.save_terms(document_id, found)
