@@ -379,6 +379,17 @@ def test_a_preparation_said_left_out_and_a_penalty_under_its_heading() -> None:
             "2 rue de l'École, 54000 Nancy",
         ),
         ("Les travaux sont situés en zone urbaine dense.", None),
+        # a town found further on, past the next heading, is not this place's
+        (
+            "Lieu d'exécution : Groupe scolaire des Tilleuls, bâtiment B\nARTICLE 3 - ACHETEUR\n"
+            "Mairie, 1 place de la République, 54000 Nancy",
+            "Groupe scolaire des Tilleuls, bâtiment B",
+        ),
+        (
+            "Rendez-vous sur site : parvis de l'école, 8 rue des Écoles, 54600 Villers-lès-Nancy",
+            "parvis de l'école, 8 rue des Écoles, 54600 Villers-lès-Nancy",
+        ),
+        ("La visite se fait sur rendez-vous. Les candidats contactent la mairie.", None),
         ("Le chantier est situé 2 rue de l'École, à proximité de la mairie.", None),
     ],
 )
@@ -430,6 +441,13 @@ def test_a_place_given_on_a_line_ranks_before_one_read_in_the_object() -> None:
             "mandatory",
             None,
         ),
+        # a day to book by is not the visit's
+        (
+            "La visite des lieux est facultative, sur rendez-vous à prendre avant le 6 janvier "
+            "2027 ; elle aura lieu le 8 janvier 2027 à 14h.",
+            "optional",
+            "2027-01-08 14:00",
+        ),
         (
             "La visite du site est obligatoire. Pour cela, les candidats prennent rendez-vous "
             "avec le maître d'ouvrage afin d'établir leur offre au plus juste ; elle aura lieu le "
@@ -455,6 +473,13 @@ def test_one_clause_can_give_each_lot_its_own_visit() -> None:
         assert mine == {"mandatory": "other", "optional": "joinery"}, text
         theirs = {t.code: t.lot for t in read_terms([(1, text)], "RC.pdf", "rc", {"2"})}
         assert theirs == {"mandatory": "joinery", "optional": "other"}, text
+    # other trades named in words, not by number
+    text = (
+        "La visite des lieux est obligatoire pour les lots gros œuvre et électricité et "
+        "recommandée pour les autres lots."
+    )
+    mine = {t.code: t.lot for t in read_terms([(1, text)], "RC.pdf", "rc", {"5"})}
+    assert mine == {"mandatory": "other", "optional": "joinery"}
 
 
 def test_a_visit_day_takes_the_offers_year_and_its_dated_telling() -> None:

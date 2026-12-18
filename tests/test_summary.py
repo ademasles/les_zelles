@@ -126,9 +126,12 @@ SPEC = (
     "Porte en aluminium avec serrure 3 points.\n\n"
     "## 3.5 Portes de service acier P2\n\n"
     "Porte pleine, serrure 3 points, ferme-porte.\n\n"
-    "## 3.6 Volets roulants\n\n"
+    "## 3.6 Ensembles aluminium\n\n"
+    "### 3.6.1 Ensemble vitré E1 du hall\n\n"
+    "Châssis fixe et porte vitrée, 2400 x 2500.\n\n"
+    "## 3.7 Volets roulants\n\n"
     "Volets roulants à lames en aluminium, manœuvre électrique.\n\n"
-    "## 3.7 Dépose des menuiseries existantes\n\n"
+    "## 3.8 Dépose des menuiseries existantes\n\n"
     "Les menuiseries existantes en bois seront déposées et évacuées.\n"
 )
 
@@ -149,7 +152,7 @@ def test_the_materials_are_those_of_the_joinery_to_supply() -> None:
     # the old wooden joinery removed is only cited; the shutters' aluminium is not a frame's;
     # the service doors are steel by their heading
     found = materials(sheet, recap)
-    assert [(m["material"], m["items"]) for m in found] == [("pvc", 2), ("alu", 1), ("aci", 1)]
+    assert [(m["material"], m["items"]) for m in found] == [("pvc", 2), ("alu", 2), ("aci", 1)]
     assert found[0]["page"] is None and "PVC" in found[0]["quote"]
     # with no item, the materials the CCTP names
     assert [m["material"] for m in materials(sheet)] == ["pvc", "alu", "boi"]

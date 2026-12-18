@@ -104,11 +104,12 @@ def materials(sheet: SpecSheet, recap: Recap | None = None) -> list[dict[str, An
         if column.kind is None or column.kind == ItemKind.SHUTTER:
             continue
         said = [v for cell in column.cells for v in cell if v.field == SpecField.FRAME_MATERIAL]
-        # its own value, else what its heading names ("Portes acier"), else the clause above
+        # its own value, else what its heading names ("Portes acier") or the heading above
+        # it ("Ensembles aluminium"), else the clause it inherits
         own = [v for v in said if not v.inherited]
-        named = materials_in(column.title)
-        if not own and named:
-            own = [RecapValue(value=column.title, quote=column.title)]
+        for heading in (column.title, column.group or ""):
+            if not own and materials_in(heading):
+                own = [RecapValue(value=heading, quote=heading)]
         own = own or said
         for material in sorted(set().union(*(materials_in(v.value) for v in own))):
             value = next(v for v in own if material in materials_in(v.value))

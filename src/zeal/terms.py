@@ -232,6 +232,15 @@ _OTHER_LOTS = re.compile(r"(?:les |tous les )?autres(?: lots)?|reste des lots")
 _VISIT_REACH = 400
 
 
+# other trades named in words: "obligatoire pour les lots gros œuvre et électricité"
+_OTHER_TRADES = re.compile(
+    r"gros[- ](?:oe|œ)uvre|electricit\w*|plomberie|chauffage|\bcvc\b|ventilation|peinture|"
+    r"charpente|couverture|etancheite|platrerie|cloisons?|doublages?|carrelage|faience|"
+    r"revetements? de sols?|\bvrd\b|terrassements?|demolition|desamiantage|ascenseurs?|"
+    r"menuiseries? interieures?|espaces verts|courants? faibles?|ravalement|isolation"
+)
+
+
 def _visit_lots(near: str, said: re.Match[str], before: int, after: int) -> dict[str, Any]:
     """The lots one of a clause's answers is for, when the clause gives each lot its own:
     "obligatoire pour les lots 1 et 2, facultative pour les autres"."""
@@ -242,6 +251,10 @@ def _visit_lots(near: str, said: re.Match[str], before: int, after: int) -> dict
         return {"_lots": lots_of(lot_numbers(named.group(1)))}
     if _OTHER_LOTS.search(lead):
         return {"_others": True}
+    if _JOINERY_SAID.search(lead):
+        return {"_lot": "joinery"}
+    if _OTHER_TRADES.search(lead):
+        return {"_lot": "other"}
     return {}
 
 
@@ -283,12 +296,17 @@ def _visit(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]]]:
             # one clause, an answer per lot: each answer with the lots its words name, "the
             # other lots" being those its other answers name
             named = set().union(*(lots.get("_lots", set()) for _, lots in each))
+            trades = {lots.get("_lot") for _, lots in each}
             for said, lots in each:
                 found: dict[str, Any] = {"code": said.lastgroup}
                 if "_lots" in lots:
                     found["_lots"] = lots["_lots"]
+                elif "_lot" in lots:
+                    found["_lot"] = lots["_lot"]
                 elif lots.get("_others") and named:
                     found["_others"] = named
+                elif lots.get("_others") and "other" in trades and "joinery" not in trades:
+                    found["_lot"] = "joinery"  # the other trades are named: ours is the rest
                 if said.lastgroup != "none" and (when := _visit_date(folded, a.end())):
                     found["text"] = when[0]
                 yield min(a.start(), said.start()), max(a.end(), said.end()), found
@@ -303,6 +321,10 @@ def _visit(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]]]:
         yield min(a.start(), said.start()), stretch, found
 
 
+# a day to ask for the visit by: "sur rendez-vous à prendre avant le 8 janvier"
+_BOOK_BY = re.compile(
+    r"avant le|au plus tard|jusqu'au|reserv\w*|inscri\w*|demande\w*|prendre rendez-vous"
+)
 # a date that is the offers' or the questions', not the visit's
 _OTHER_DATE = re.compile(
     r"(?:remise|reception|depot|envoi) des (?:offres|plis|candidatures)|date limite|"
@@ -328,11 +350,19 @@ def _visit_date(folded: str, at: int) -> tuple[str, int] | None:
         if not any(d.start() <= m.start() < d.end() for d, _ in dated)
     ]
     found = sorted([(m, d) for m, d in (*dated, *days) if d], key=lambda md: md[0].start())
-    if not found:
+    # a day to book by is not the visit's: the next date may be
+    visit = next(
+        (
+            (m, d)
+            for m, d in found
+            if _OTHER_DATE.search(window[: m.start()])
+            or not _BOOK_BY.search(window[max(0, m.start() - 40) : m.start()])
+        ),
+        None,
+    )
+    if visit is None or _OTHER_DATE.search(window[: visit[0].start()]):
         return None
-    date, day = found[0]
-    if _OTHER_DATE.search(window[: date.start()]):
-        return None
+    date, day = visit
     time = _TIME.search(window[date.end() : date.end() + 40])
     if time and int(time.group(1)) < 24:
         day += f" {int(time.group(1)):02d}:{time.group(2) or '00'}"
@@ -585,7 +615,7 @@ _PLACE = re.compile(
     r"lieu(?:\(x\)|x)? d'execution(?: (?:avec|et) adresses?,?)?|"
     r"adresse (?:du chantier|des travaux|de l'operation|du site)|"
     r"(?:situation|localisation) (?:du chantier|des travaux|de l'operation)|"
-    r"lieu de (?:rendez-vous|rdv)"
+    r"(?:lieu de )?(?:rendez-vous|rdv)(?: (?:sur (?:le )?site|sur place))?(?=\s*:)"
 )
 # an object sentence that says where: "… de l'école élémentaire, sise 2 rue …"
 _PLACE_IN_OBJECT = re.compile(
@@ -631,8 +661,8 @@ def _place_value(text: str, folded: str, start: int, ends: list[int]) -> str:
         raw = raw[lead.end() :]
     value = raw[:140]
     # an address ends with its town: "… 57000 Metz"
-    if town := _TOWN.search(raw[:200]):
-        value = raw[: town.end()]
+    if town := _TOWN.search(value):
+        value = value[: town.end()]
     return value.strip(" ,.:;-–")
 
 
@@ -775,6 +805,8 @@ def read_terms(
                 elif "_others" in value:
                     named = value.pop("_others")
                     lot = ("other" if named & lots else "joinery") if lots else None
+                elif "_lot" in value:
+                    lot = value.pop("_lot")
                 found.append(
                     Term(
                         field=name,
