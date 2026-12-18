@@ -770,6 +770,7 @@ _UI = {
     # rules and contract (1A.3)
     "Rules and contract": "Règlement et contrat",
     "(for another lot)": "(pour un autre lot)",
+    "(earlier issue)": "(version antérieure)",
     "Joinery lot": "Lot menuiseries",
     "Lot {n}: {title}": "Lot {n} : {title}",
     "Award criteria": "Critères d'attribution",

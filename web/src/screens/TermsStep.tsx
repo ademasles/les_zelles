@@ -139,6 +139,7 @@ export function TermsStep({ id }: { id: string }) {
                   <p class="term-value">
                     {shown(found[0]!)}
                     {found[0]!.lot === "other" && <span class="term-lot"> {t("(for another lot)")}</span>}
+                    {found[0]!.earlier && <span class="term-lot"> {t("(earlier issue)")}</span>}
                   </p>
                   {found.length > 1 && (
                     <p class="small sheet-why">
@@ -152,6 +153,7 @@ export function TermsStep({ id }: { id: string }) {
                           <p class="term-value">
                             {shown(term)}
                             {term.lot === "other" && <span class="term-lot"> {t("(for another lot)")}</span>}
+                            {term.earlier && <span class="term-lot"> {t("(earlier issue)")}</span>}
                           </p>
                         )}
                         <blockquote>{term.quote}</blockquote>
