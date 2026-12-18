@@ -22,7 +22,9 @@ from zeal.ingest.dce import (
     Limits,
     joinery_lots,
     kind_of_name,
+    lot_numbers,
     lots_listed,
+    lots_of,
     newer_issues,
     rules_pages,
     sort,
@@ -185,6 +187,35 @@ def test_several_lots_specs_keep_the_joinery_one_and_set_the_others_apart() -> N
     # the same piece as PDF and Word counts once: the PDF, which has pages
     assert dce.cctp is not None and dce.cctp.path.endswith("exterieures.pdf")
     assert dce.dpgf is not None and dce.dpgf.path == "DPGF Lot 05.xlsx"
+
+
+def test_a_lot_split_in_sub_lots_keeps_the_joinery_one_apart_from_its_siblings() -> None:
+    dce = sort(
+        unpack(
+            [
+                ("Lot 2B Menuiseries exterieures/CCTP lot 2B.pdf", b"%PDF b"),
+                ("Lot 2B Menuiseries exterieures/DPGF lot 2B.xls", b"xls b"),
+                ("Lot 2C/BPU lot 2C.xls", b"xls c"),
+                ("Lot 2D/BPU lot 2D.xls", b"xls d"),
+                ("DPGF lot 2.xls", b"xls 2"),
+            ]
+        )
+    )
+    kinds = {f.path: (f.kind, f.lot) for f in dce.files}
+    assert kinds["Lot 2C/BPU lot 2C.xls"] == (Kind.DPGF_OTHER, "2C")
+    assert kinds["Lot 2D/BPU lot 2D.xls"] == (Kind.DPGF_OTHER, "2D")
+    # the lot without a letter holds its sub-lots: it stays a candidate
+    assert kinds["DPGF lot 2.xls"] == (Kind.DPGF, "2")
+    assert dce.dpgf is not None and dce.dpgf.path.endswith("DPGF lot 2B.xls")
+    # the rules give lot numbers: a sub-lot is in its lot
+    assert lots_of("2B") == {"2"}
+
+
+def test_lots_in_a_row_then_a_range_are_all_read() -> None:
+    assert lot_numbers("00 01 03 a 18") == ",".join(str(n) for n in [0, 1, *range(3, 19)])
+    assert lot_numbers("2 et 4 a 6") == "2,4,5,6"
+    assert kind_of_name("CCTP lots 00-01-03 à 18.pdf")[2] == lot_numbers("0 1 3 a 18")
+    assert kind_of_name("DPGF lot 5 a l'entreprise.xls")[2] == "5"
 
 
 def test_a_file_its_name_does_not_place_is_read_on_its_first_page() -> None:
@@ -452,6 +483,20 @@ def test_the_latest_rules_give_the_lot_and_an_earlier_spec_is_left_aside() -> No
     assert dce.lot is not None and (dce.lot.numbers, dce.lot.path) == ("3", "RC_V2.md")
     assert dce.cctp is not None and dce.cctp.path == "CCTP lot 03 indice B.pdf"
     assert [f.path for f in dce.files if f.earlier] == ["RC.md", "CCTP lot 03 indice A.pdf"]
+
+
+def test_an_older_excel_price_breakdown_is_the_one_read(tmp_path: Path) -> None:
+    old = (Path(__file__).parent / "fixtures" / "dpgf_made_up.xls").read_bytes()
+    folder = _zip({"DCE/CCTP Lot 05 Menuiseries.md": CCTP.encode(), "DCE/DPGF Lot 05.xls": old})
+    with _client(tmp_path) as client:
+        sent = client.post("/api/v1/tenders", files=[("files", ("dce.zip", folder))])
+        assert sent.status_code == 202, sent.text
+        assert sent.json()["dpgf"] == "DPGF Lot 05.xls", sent.json()
+        doc = sent.json()["document_id"]
+        _wait(client, sent.json()["job_id"])
+        files = client.get(f"/api/v1/documents/{doc}/files").json()
+        dpgf = next(f for f in files if f["kind"] == "dpgf")
+        assert (dpgf["filename"], dpgf["read"] > 0) == ("DPGF Lot 05.xls", True)
 
 
 def test_one_spec_for_every_lot_is_taken_when_its_contents_list_the_rules_lot() -> None:

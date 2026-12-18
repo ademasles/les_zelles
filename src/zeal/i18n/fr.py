@@ -593,8 +593,9 @@ _UI = {
         " corrigez-la ou écartez-la."
     ),
     "Add the DPGF": "Ajouter le DPGF",
-    "An .xlsx file, or drop it on the page. Its priced lines go into the recap.": (
-        "Un fichier .xlsx, ou déposez-le sur la page. Ses lignes chiffrées vont dans le récap."
+    "An Excel file (.xlsx or .xls), or drop it on the page. Its priced lines go into the recap.": (
+        "Un fichier Excel (.xlsx ou .xls), ou déposez-le sur la page. Ses lignes chiffrées vont "
+        "dans le récap."
     ),
     "Drop the DPGF to add it to this tender": "Déposez le DPGF pour l'ajouter à cet appel d'offres",
     "Keep": "Garder",
@@ -602,8 +603,8 @@ _UI = {
     "One column per joinery item, with the DPGF's priced lines": (
         "Une colonne par ouvrage de menuiserie, avec les lignes chiffrées du DPGF"
     ),
-    "Only the DPGF, as an .xlsx file, can be added to a tender for now.": (
-        "Pour l'instant, seul le DPGF, en fichier .xlsx, peut être ajouté à un appel d'offres."
+    "Only the DPGF, as an Excel file, can be added to a tender for now.": (
+        "Pour l'instant, seul le DPGF, en fichier Excel, peut être ajouté à un appel d'offres."
     ),
     "Reading the DPGF…": "Lecture du DPGF…",
     "Remove the DPGF": "Retirer le DPGF",

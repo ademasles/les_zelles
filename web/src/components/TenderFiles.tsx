@@ -122,11 +122,11 @@ export function TenderFiles({ files, busy, error, onAddDpgf, onRemoveDpgf }: Pro
             <Plus aria-hidden="true" />
             <span>{busy ? t("Reading the DPGF…") : t("Add the DPGF")}</span>
           </button>
-          <p class="xs faint file-hint">{t("An .xlsx file, or drop it on the page. Its priced lines go into the recap.")}</p>
+          <p class="xs faint file-hint">{t("An Excel file (.xlsx or .xls), or drop it on the page. Its priced lines go into the recap.")}</p>
           <input
             ref={input}
             type="file"
-            accept=".xlsx,.xlsm"
+            accept=".xlsx,.xlsm,.xls"
             hidden
             onChange={(e) => {
               const file = e.currentTarget.files?.[0];

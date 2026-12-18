@@ -55,10 +55,42 @@ class DpgfTooLargeError(ValueError):
     """A workbook with more cells than any DPGF holds."""
 
 
+def xls_to_xlsx(data: bytes) -> bytes:
+    """An older Excel workbook (.xls) as a current one, its cells' values only: many DPGFs
+    are still sent in the older format."""
+    import xlrd  # noqa: PLC0415
+    from openpyxl import Workbook  # noqa: PLC0415
+
+    old = xlrd.open_workbook(file_contents=data, on_demand=True)
+    book = Workbook()
+    book.remove(book.active)
+    cells = 0
+    try:
+        for n in range(old.nsheets):
+            sheet = old.sheet_by_index(n)
+            cells += sheet.nrows * sheet.ncols
+            if cells > _MAX_CELLS:
+                raise DpgfTooLargeError(f"over {_MAX_CELLS:,} cells, more than a DPGF holds")
+            new = book.create_sheet(sheet.name[:31] or f"Sheet{n + 1}")
+            for r in range(sheet.nrows):
+                for c, cell in enumerate(sheet.row(r)):
+                    if cell.ctype in {xlrd.XL_CELL_EMPTY, xlrd.XL_CELL_BLANK, xlrd.XL_CELL_ERROR}:
+                        continue
+                    new.cell(row=r + 1, column=c + 1, value=cell.value)
+            old.unload_sheet(n)
+    finally:
+        old.release_resources()
+    out = io.BytesIO()
+    book.save(out)
+    return out.getvalue()
+
+
 def read_dpgf(data: bytes, filename: str) -> list[DpgfLine]:
-    """The priced lines of a DPGF workbook (.xlsx, .xlsm)."""
+    """The priced lines of a DPGF workbook (.xlsx, .xlsm, or an older .xls)."""
+    if filename.lower().endswith(".xls"):
+        data, filename = xls_to_xlsx(data), filename + "x"
     if not filename.lower().endswith((".xlsx", ".xlsm")):
-        raise ValueError(f"{filename}: a DPGF is read from .xlsx or .xlsm (save an .xls as .xlsx)")
+        raise ValueError(f"{filename}: a DPGF is read from .xlsx, .xlsm or .xls")
     from openpyxl import load_workbook  # noqa: PLC0415
 
     workbook = load_workbook(io.BytesIO(data), read_only=True, data_only=True)

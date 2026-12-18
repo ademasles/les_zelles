@@ -70,8 +70,8 @@ export function Workspace({ id, step }: { id: string; step: Step }) {
 
   const addDpgf = async (file: File) => {
     setFilesError(null);
-    if (!/\.xls[xm]$/i.test(file.name)) {
-      setFilesError(say("Only the DPGF, as an .xlsx file, can be added to a tender for now."));
+    if (!/\.xls[xm]?$/i.test(file.name)) {
+      setFilesError(say("Only the DPGF, as an Excel file, can be added to a tender for now."));
       return;
     }
     setFilesBusy(true);
