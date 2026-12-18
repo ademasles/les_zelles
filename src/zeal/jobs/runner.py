@@ -22,6 +22,7 @@ from typing import Any
 
 from sqlalchemy import select
 
+from zeal.asbestos import read_tender_surveys
 from zeal.config import Settings
 from zeal.llm.base import LLM, Embedder
 from zeal.pipeline import analyze
@@ -165,6 +166,13 @@ class JobManager:
                 await asyncio.to_thread(read_tender, self.workspace, document_id, self.settings)
         except Exception:
             log.warning("the tender's terms could not be read", exc_info=True)
+        try:
+            if await asyncio.to_thread(self.workspace.folder_files, document_id):
+                await asyncio.to_thread(
+                    read_tender_surveys, self.workspace, document_id, self.settings
+                )
+        except Exception:
+            log.warning("the tender's asbestos surveys could not be read", exc_info=True)
 
     async def _run(self, task: _Task) -> None:
         await self._emit(
