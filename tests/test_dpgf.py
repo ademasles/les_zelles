@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import re
 import zipfile
+from pathlib import Path
 
 import pytest
 from openpyxl import Workbook, load_workbook
@@ -129,9 +130,12 @@ def test_a_workbook_with_more_cells_than_a_dpgf_is_refused(
         read_dpgf(DPGF, "dpgf.xlsx")
 
 
-def test_an_old_excel_file_is_refused_with_a_hint() -> None:
-    with pytest.raises(ValueError, match=r"\.xlsx"):
-        read_dpgf(b"", "dpgf.xls")
+def test_an_old_excel_file_is_read_like_a_current_one() -> None:
+    # the same made-up DPGF, saved in the older format
+    old = (Path(__file__).parent / "fixtures" / "dpgf_made_up.xls").read_bytes()
+    assert read_dpgf(old, "dpgf.xls") == read_dpgf(DPGF, "dpgf.xlsx")
+    with pytest.raises(ValueError, match=r"\.xls"):
+        read_dpgf(b"", "dpgf.ods")
 
 
 @pytest.mark.parametrize(

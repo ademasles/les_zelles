@@ -76,10 +76,14 @@ def test_full_flow(client: TestClient, sample_bytes: bytes, sample_pdf: bytes) -
     )
     assert priced.status_code == 200
     assert "DPGF" in load_workbook(io.BytesIO(priced.content)).sheetnames
-    old_excel = client.post(
+    damaged = client.post(
         f"/api/v1/documents/{doc_id}/recap.xlsx", files={"dpgf": ("dpgf.xls", b"\xd0\xcf")}
     )
-    assert old_excel.status_code == 415 and ".xlsx" in old_excel.json()["detail"]
+    assert damaged.status_code == 422 and "could not read" in damaged.json()["detail"]
+    other = client.post(
+        f"/api/v1/documents/{doc_id}/recap.xlsx", files={"dpgf": ("dpgf.ods", b"PK")}
+    )
+    assert other.status_code == 415 and ".xls" in other.json()["detail"]
     assert xlsx.status_code == 200 and xlsx.content[:2] == b"PK"
     assert "field,label" in client.get(f"/api/v1/documents/{doc_id}/export.csv").text.replace(
         "category,", ""
