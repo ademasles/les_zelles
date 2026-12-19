@@ -821,7 +821,8 @@ def test_a_daily_penalty_set_lot_by_lot_in_a_table() -> None:
         "Retard dans les délais partiels d'exécution, par jour calendaire, pénalité "
         "Lot n° 03 Lot n° 04 Lot n° 05 100 € 100 € 100 €\n"
         "Retard sur le délai global d'exécution des travaux, par jour calendaire, pénalité "
-        "Lot n° 03 Lot n° 04 Lot n° 05 1 000 800 500"
+        "Lot n° 01 Lot n° 02 Lot n° 03 Lot n° 04 Lot n° 05 Lot n° 06 1 000 800 700 650 500 "
+        "400"
     )
     assert penalties(columns)[0] == (500.0, "joinery")
     # with no joinery lot known, no lot's row is taken

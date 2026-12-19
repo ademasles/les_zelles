@@ -915,7 +915,8 @@ _CELL_AMOUNT = (
     r"(\d{1,4}(?:[ .]\d{3})?(?:[.,]\d{2})?)(?:\s*(?:€|euros?))?(?:\s*(?:ht|h\.t\.|ttc))?"
     r"(?![\d%])(?!\s*(?:mois|jours?|semaines?|ans?|%)(?![a-z]))"
 )
-_ROW = re.compile(_LOT_CELL.pattern + r"[^0-9€]{0,80}?" + _CELL_AMOUNT)
+# a row's name runs to its amount without another lot: "Lot 03 Lot 04" heads columns
+_ROW = re.compile(_LOT_CELL.pattern + r"(?:(?!lot)[^0-9€]){0,80}?" + _CELL_AMOUNT)
 _TABLE_LEAD = 400  # how far above a lot table its penalty's words are
 
 
