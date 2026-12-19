@@ -803,3 +803,28 @@ def test_the_contract_term_and_a_penalty_near_subcontracting() -> None:
         "de retard), égale à : 250 € HT."
     )
     assert first(penalty, "penalty") == (250, "€ per day")
+
+
+def test_a_daily_penalty_set_lot_by_lot_in_a_table() -> None:
+    def penalties(text: str) -> list[tuple[float | None, str | None]]:
+        found = gather(read_terms([(1, text)], "CCAP.pdf", "ccap", {"5"}))
+        return [(t.amount, t.lot) for t in found.get("penalty", [])]
+
+    rows = (
+        "En cas de retard, le titulaire subit une pénalité journalière fixée comme suit :\n"
+        "Lot(s) | Désignation | Montant de la pénalité journalière\n"
+        "Lot 01 - Gros œuvre | 300,00\nLot 02 - Charpente | 200,00\n"
+        "Lot 05 - Menuiseries extérieures | 150,00\nLot 06 - Plâtrerie | 100,00"
+    )
+    assert penalties(rows)[0] == (150.0, "joinery")
+    columns = (
+        "Retard dans les délais partiels d'exécution, par jour calendaire, pénalité "
+        "Lot n° 03 Lot n° 04 Lot n° 05 100 € 100 € 100 €\n"
+        "Retard sur le délai global d'exécution des travaux, par jour calendaire, pénalité "
+        "Lot n° 03 Lot n° 04 Lot n° 05 1 000 800 500"
+    )
+    assert penalties(columns)[0] == (500.0, "joinery")
+    # with no joinery lot known, no lot's row is taken
+    assert not [
+        t for t in read_terms([(1, rows)], "CCAP.pdf", "ccap") if t.field == "penalty" and t.lot
+    ]

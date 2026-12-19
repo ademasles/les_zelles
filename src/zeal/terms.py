@@ -910,6 +910,105 @@ def _penalty(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]]
         yield min(a.start(), at), max(a.end(), begin + m.end()), value
 
 
+_LOT_CELL = re.compile(r"lot\s*(?:n\s*°|no\.?|n°)?\s*0*(\d{1,2})(?![\d.,])")
+_CELL_AMOUNT = (
+    r"(\d{1,4}(?:[ .]\d{3})?(?:[.,]\d{2})?)(?:\s*(?:€|euros?))?(?:\s*(?:ht|h\.t\.|ttc))?"
+    r"(?![\d%])(?!\s*(?:mois|jours?|semaines?|ans?|%)(?![a-z]))"
+)
+_ROW = re.compile(_LOT_CELL.pattern + r"[^0-9€]{0,80}?" + _CELL_AMOUNT)
+_TABLE_LEAD = 400  # how far above a lot table its penalty's words are
+
+
+def _penalty_tables(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]]]:
+    """A daily penalty set lot by lot in a table: a row per lot ("Lot 05 - Menuiseries
+    | 150,00") or the lots as columns and their amounts under them. Each lot's amount is
+    its own term, so the joinery lot's shows first; a table under another delay than the
+    works' (intermediate deadlines) is not the delay penalty."""
+
+    def led(at: int) -> bool:
+        lead = folded[max(0, at - _TABLE_LEAD) : at]
+        return (
+            "penalit" in lead
+            and "retard" in lead
+            and "jour" in lead
+            # the words since the table above, if any
+            and not re.search(
+                r"delais? (?:partiels?|intermediaires?|distincts?)", re.split(r"\d", lead)[-1]
+            )
+        )
+
+    tables: list[tuple[int, list[tuple[int, int, str, float]]]] = []
+    # a row per lot
+    rows = list(_ROW.finditer(folded))
+    run: list[re.Match[str]] = []
+    for row in [*rows, None]:
+        if row is not None and (not run or row.start() - run[-1].end() <= 20):
+            run.append(row)
+            continue
+        if len(run) >= 3 and led(run[0].start()):
+            tables.append(
+                (
+                    run[0].start(),
+                    [(r.start(), r.end(), str(int(r.group(1))), _sum(r.group(2))) for r in run],
+                )
+            )
+        run = [row] if row is not None else []
+    # the lots as columns, then their amounts in the same order
+    cells = list(_LOT_CELL.finditer(folded))
+    i = 0
+    while i < len(cells):
+        j = i
+        while j + 1 < len(cells) and cells[j + 1].start() - cells[j].end() <= 3:
+            j += 1
+        heads = cells[i : j + 1]
+        i = j + 1
+        if len(heads) < 3 or not led(heads[0].start()):
+            continue
+        # the amounts in the same order, "1 000 800 500" split so that each lot has one
+        amounts = re.compile((r"\s*" + _CELL_AMOUNT) * len(heads) + r"(?!\s*\d)").match(
+            folded, heads[-1].end()
+        )
+        if amounts:
+            tables.append(
+                (
+                    heads[0].start(),
+                    [
+                        (h.start(), amounts.end(), str(int(h.group(1))), _sum(said))
+                        for h, said in zip(heads, amounts.groups(), strict=True)
+                    ],
+                )
+            )
+    # tables for several delays: the overall delay's when one says it
+    overall = [
+        t
+        for t in tables
+        if "global" in re.split(r"\d", folded[max(0, t[0] - _TABLE_LEAD) : t[0]])[-1]
+    ]
+    for _, cells_ in overall or tables:
+        for start, end, lot, amount in cells_:
+            yield (
+                start,
+                end,
+                {
+                    "amount": amount,
+                    "unit": "€ per day",
+                    "_lots": {lot},
+                    "_table": True,
+                },
+            )
+
+
+def _penalties(text: str, folded: str) -> list[tuple[int, int, dict[str, Any]]]:
+    """The delay penalty in sentences, and lot by lot in tables: a sentence's figure inside
+    a table is a lot's cell read alone, or the row run together."""
+    tables = list(_penalty_tables(text, folded))
+    said = list(_penalty(text, folded))
+    if tables:
+        first, last = min(t[0] for t in tables), max(t[1] for t in tables)
+        said = [t for t in said if not first <= t[1] <= last + 40]
+    return [*said, *tables]
+
+
 def _price(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]]]:
     said = re.compile(
         r"prix (?:sont |seront |est |du marche sont )?(?:reputes? |traites? (?:a|en) prix )?"
@@ -1067,7 +1166,7 @@ _READERS: dict[str, Reader] = {
         before=r"(?: calendaires| ouvres| ouvrables)? (?:de |d')(?:(?:la )?periode (?:de )?)?"
         r"preparation(?! (?:exclue?|non comprise?|en sus))",
     ),
-    "penalty": _penalty,
+    "penalty": lambda text, folded: _penalties(text, folded),
     "price": _price,
     "retention": _retention,
 }
@@ -1171,6 +1270,8 @@ def read_terms(
                     continue
                 lot = _lot_of(folded, breaks, start, end, lots or set(), own=own)
                 # a clause that answers lot by lot says itself whose each answer is
+                if value.pop("_table", False) and not lots:
+                    continue  # a lot's row of a table, with no joinery lot to pick it
                 if "_lots" in value:
                     named = value.pop("_lots")
                     lot = ("joinery" if named & lots else "other") if lots else None
