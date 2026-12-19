@@ -167,7 +167,8 @@ def items(recap: Recap) -> list[dict[str, Any]]:
     """The joinery items the CCTP describes, by kind, and how many units the DPGF prices
     for them where its lines count units (none where it gives no count). `uncounted` is
     how many items no DPGF line counts (a blank quantity is no count, never 0): their
-    kind's units then fall short. `titles` are the items' headings."""
+    kind's units then fall short. `titles` are the items' headings; `fire` the items given
+    a fire class of their own, with its passage."""
     kinds: dict[str, dict[str, Any]] = {}
     seen: set[tuple[str, int]] = set()
     for column in recap.columns:
@@ -179,6 +180,17 @@ def items(recap: Recap) -> list[dict[str, Any]]:
         )
         entry["items"] += 1
         entry["titles"].append(column.title)
+        # its own fire class (not a clause of its chapter): a fire door is a product apart
+        fire = next(
+            (v for cell in column.cells for v in cell
+             if v.field == SpecField.FIRE_RATING and not v.inherited),
+            None,
+        )  # fmt: skip
+        if fire is not None:
+            entry.setdefault("fire", []).append(
+                {"title": column.title, "value": fire.value, "quote": fire.quote or fire.value,
+                 "page": fire.page}
+            )  # fmt: skip
         counted = False
         for line in column.lines:
             if line.for_memory or not line.quantity:

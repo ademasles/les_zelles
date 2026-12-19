@@ -128,6 +128,8 @@ const UNCHECKED: Record<string, string> = {
   read_surveys: say("No survey page on the joinery was found. Zeal never says there is no asbestos: read the surveys."),
   no_penalty: say("No delay penalty was found."),
   penalty_form: say("The penalty is not given in the unit the rule sets."),
+  no_visit: say("No site visit clause was found."),
+  no_qualification: say("No qualification asked was found."),
 };
 
 const STATUS: Record<DropCheck["status"], [string, string]> = {
@@ -151,13 +153,17 @@ function read(d: DropCheck): string {
     const types = count(d.types, "{n} item type", "{n} item types");
     return d.units != null ? `${types}, ${count(d.units, "{n} unit", "{n} units")}` : types;
   }
+  if (d.kind === "fire_rated" && d.found?.length) return d.found.join(", ");
+  if (d.kind === "visit" && d.status === "drop") return t("mandatory visit");
+  if (d.kind === "qualification" && d.status === "drop" && d.found?.length)
+    return t("not held: {codes}", { codes: d.found.join(", ") });
   if (d.kind === "asbestos" && d.pages) return count(d.pages, "{n} survey page on the joinery", "{n} survey pages on the joinery");
   return "";
 }
 
 /** The company's drop rules, at the top: the broken ones with their passages, then those
  * that could not be checked, then those met. */
-function Drops({ drops }: { drops: DropCheck[] }) {
+function Drops({ drops, assumed }: { drops: DropCheck[]; assumed: boolean }) {
   if (!drops.length) return null;
   const broken = drops.filter((d) => d.status === "drop").length;
   return (
@@ -165,6 +171,11 @@ function Drops({ drops }: { drops: DropCheck[] }) {
       <h3 id="drops-title" class="summary-heading">
         {broken ? count(broken, "{n} drop reason", "{n} drop reasons") : t("The company's drop rules")}
       </h3>
+      {assumed && (
+        <p class="small sheet-why" role="note">
+          {t("Assumed rules: guesses the company has not confirmed yet.")}
+        </p>
+      )}
       <dl class="terms">
         {drops.map((d) => {
           const [word, tone] = STATUS[d.status];
@@ -282,7 +293,7 @@ export function SummaryStep({ id }: { id: string }) {
 
       {s && (
         <>
-          <Drops drops={s.drops ?? []} />
+          <Drops drops={s.drops ?? []} assumed={!!s.drops_assumed} />
           <h3 class="summary-heading">{t("The lot")}</h3>
           <dl class="terms">
             {lot && (

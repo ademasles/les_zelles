@@ -2,7 +2,9 @@
 #   zeal rules set drop-rules.toml
 # They are kept in the server's database (each change as a new version), never in the
 # code. `label` is shown on the summary as written: use the words of your agencies.
-# Each rule can be turned off with `on = false` and stays saved.
+# Each rule can be turned off with `on = false` and stays saved. Rules guessed before the
+# company confirms them can be marked so: the summary then says they are assumed.
+assumed = false
 
 [[rules]]
 kind = "material"                     # pvc, aluminium, wood, steel, mixed
@@ -38,3 +40,16 @@ kind = "penalty"                      # daily delay penalty: euros, or thousandt
 label = "Delay penalty above what we accept"
 max_per_day = 500
 max_per_mille = 1
+
+[[rules]]
+kind = "fire_rated"                   # an item with its own fire class (EI 30, coupe-feu…)
+label = "Fire doors are not our product"
+
+[[rules]]
+kind = "visit"                        # the site visit is mandatory
+label = "Mandatory visit: check who can go"
+
+[[rules]]
+kind = "qualification"                # codes asked that we do not hold
+label = "Qualification we do not hold"
+held = ["3511", "RGE"]

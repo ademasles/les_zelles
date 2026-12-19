@@ -18,6 +18,8 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from zeal.domain.items import materials_in
+
 # the frame materials a rule names, as the summary codes them
 MATERIALS = {"pvc": "pvc", "aluminium": "alu", "wood": "boi", "steel": "aci", "mixed": "mix"}
 Material = Literal["pvc", "aluminium", "wood", "steel", "mixed"]
@@ -91,6 +93,27 @@ class ItemKindRule(_Rule):
     not_made: list[Literal["window", "door", "facade", "shutter"]] = Field(min_length=1)
 
 
+class FireRule(_Rule):
+    """Fire-rated joinery the company does not supply: an item given a fire class of its
+    own (EI 30, E 60, coupe-feu…)."""
+
+    kind: Literal["fire_rated"]
+
+
+class VisitRule(_Rule):
+    """A site visit the company cannot attend: one the rules make mandatory."""
+
+    kind: Literal["visit"]
+
+
+class QualificationRule(_Rule):
+    """The qualifications the company holds (Qualibat codes, RGE): a tender asking for one
+    it lacks."""
+
+    kind: Literal["qualification"]
+    held: list[Annotated[str, Field(pattern=r"^(?:\d{4}|RGE)$")]] = Field(default_factory=list)
+
+
 class PenaltyRule(_Rule):
     """The highest daily delay penalty the company accepts, in euros or in thousandths of
     the price."""
@@ -115,6 +138,9 @@ Rule = Annotated[
     | DeadlineRule
     | LotSizeRule
     | AsbestosRule
+    | FireRule
+    | VisitRule
+    | QualificationRule
     | PenaltyRule,
     Field(discriminator="kind"),
 ]
@@ -126,6 +152,10 @@ class DropRules(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     rules: list[Rule] = Field(default_factory=list, max_length=100)
+    assumed: bool = Field(
+        default=False,
+        description="Rules guessed, not yet confirmed by the company: the summary says so.",
+    )
 
 
 def _passage(quote: str, document: str | None, page: int | None) -> dict[str, Any]:
@@ -144,21 +174,29 @@ def _terms_wait(summary: dict[str, Any]) -> bool:
 
 # a material named in a standard's reference or title says nothing of what is supplied
 _STANDARD = re.compile(
-    r"\b(?:NF\s*)?(?:EN|ISO|DTU|NF\s+[A-Z])\s*[\d.-]{2,}|\bnormes?\b|\bDTU\b|\bfascicule\b",
+    r"\b(?:NF\s*)?(?:EN|ISO|DTU|(?:NF|XP|FD|PR|GA)\s+[A-Z])\s*[\d.-]{2,}|\bnormes?\b|"
+    r"\bDTU\b|\bfascicule\b",
     re.IGNORECASE,
 )
-# roof windows are the roofer's in French tenders: a joinery lot that lists them
-# rarely supplies them
+# roof windows and smoke vents are the roofer's in French tenders: a joinery lot that
+# lists them rarely supplies them
 _ROOF_WINDOW = re.compile(
-    r"fen[êe]tres?\s+(?:de\s+)?toit|ch[âa]ssis\s+(?:de\s+)?toit|tabati[èe]res?|velux",
+    r"fen[êe]tres?\s+(?:de\s+)?toit|ch[âa]ssis\s+(?:de\s+)?toit|tabati[èe]res?|velux|"
+    r"d[ée]senfumage|exutoires?|lanterneaux?",
     re.IGNORECASE,
 )
+
+
+# a choice between materials ("acier ou aluminium") does not impose either
+_EITHER = re.compile(r"\bou\b|/", re.IGNORECASE)
 
 
 def _made_of(item: dict[str, Any]) -> bool:
     """Whether an item is one supplied made of the material: not from a standard's line,
-    not a roof window."""
-    return not _STANDARD.search(item["quote"]) and not _ROOF_WINDOW.search(item["title"])
+    not a roof window or smoke vent, not a choice between materials."""
+    quote = item["quote"]
+    either = len(materials_in(quote)) > 1 and _EITHER.search(quote)
+    return not _STANDARD.search(quote) and not _ROOF_WINDOW.search(item["title"]) and not either
 
 
 def _weighed(material: dict[str, Any]) -> dict[str, Any]:
@@ -371,6 +409,54 @@ def _penalty(rule: PenaltyRule, s: dict[str, Any], today: date) -> dict[str, Any
     return {"status": "drop" if over else "met", "passages": [_of(term)] if over else []}
 
 
+def _fire(rule: FireRule, s: dict[str, Any], today: date) -> dict[str, Any]:
+    if "cctp" in s.get("pending", []):
+        return {"status": "pending"}
+    if not s.get("items"):
+        return {"status": "unchecked", "why": "no_items"}
+    cctp = (s.get("pieces", {}).get("cctp") or [None])[0]
+    fire = [f for i in s["items"] for f in i.get("fire", [])]
+    if not fire:
+        return {"status": "met"}
+    return {
+        "status": "drop",
+        "types": len(fire),
+        "found": sorted({f["value"] for f in fire}),
+        "passages": [_passage(f["quote"], cctp, f.get("page")) for f in fire[:3]],
+    }
+
+
+def _visit(rule: VisitRule, s: dict[str, Any], today: date) -> dict[str, Any]:
+    term = _term(s, "visit")
+    if term is None:
+        return (
+            {"status": "pending"} if _terms_wait(s) else {"status": "unchecked", "why": "no_visit"}
+        )
+    if term.get("code") == "mandatory":
+        return {"status": "drop", "found": ["mandatory"], "passages": [_of(term)]}
+    return {"status": "met", "found": [term.get("code") or ""]}
+
+
+_QUALIFICATION = re.compile(r"\b\d{4}\b|\bRGE\b")
+
+
+def _qualification(rule: QualificationRule, s: dict[str, Any], today: date) -> dict[str, Any]:
+    term = _term(s, "qualifications")
+    if term is None:
+        return (
+            {"status": "pending"}
+            if _terms_wait(s)
+            else {"status": "unchecked", "why": "no_qualification"}
+        )
+    asked = _QUALIFICATION.findall(term.get("text") or "")
+    if not asked:
+        return {"status": "unchecked", "why": "no_qualification", "passages": [_of(term)]}
+    lacking = [q for q in dict.fromkeys(asked) if q not in rule.held]
+    if lacking:
+        return {"status": "drop", "found": lacking, "passages": [_of(term)]}
+    return {"status": "met", "found": asked}
+
+
 _CHECKS: dict[str, Callable[[Any, dict[str, Any], date], dict[str, Any]]] = {
     "material": _material,
     "item_kind": _item_kind,
@@ -379,6 +465,9 @@ _CHECKS: dict[str, Callable[[Any, dict[str, Any], date], dict[str, Any]]] = {
     "lot_size": _lot_size,
     "asbestos": _asbestos,
     "penalty": _penalty,
+    "fire_rated": _fire,
+    "visit": _visit,
+    "qualification": _qualification,
 }
 
 

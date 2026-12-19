@@ -870,6 +870,13 @@ _UI = {
         "qu'il n'y a pas d'amiante : lire les repérages."
     ),
     "No delay penalty was found.": "Aucune pénalité de retard n'a été trouvée.",
+    "No site visit clause was found.": "Aucune clause de visite n'a été trouvée.",
+    "No qualification asked was found.": "Aucune qualification demandée n'a été trouvée.",
+    "mandatory visit": "visite obligatoire",
+    "not held: {codes}": "non détenue : {codes}",
+    "Assumed rules: guesses the company has not confirmed yet.": (
+        "Règles supposées : hypothèses que l'entreprise n'a pas encore confirmées."
+    ),
     "The penalty is not given in the unit the rule sets.": (
         "La pénalité n'est pas donnée dans l'unité que fixe la règle."
     ),
