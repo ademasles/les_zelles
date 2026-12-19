@@ -480,6 +480,22 @@ def test_one_clause_can_give_each_lot_its_own_visit() -> None:
     )
     mine = {t.code: t.lot for t in read_terms([(1, text)], "RC.pdf", "rc", {"5"})}
     assert mine == {"mandatory": "other", "optional": "joinery"}
+    # … or in a sentence of their own, the joinery's in the next
+    text = (
+        "La visite des lieux est obligatoire pour les lots Gros-Œuvre, terrassement et VRD. "
+        "Pour les autres lots, elle est recommandée."
+    )
+    terms = read_folder([("RC.pdf", "rc", b"")], lambda data, path: [(1, text)], lots={"5"})
+    assert [(t.code, t.lot) for t in terms.fields["visit"]] == [
+        ("optional", "joinery"),
+        ("mandatory", "other"),
+    ]
+    text = text.replace("Gros-Œuvre, terrassement et VRD", "1 et 2")
+    terms = read_folder([("RC.pdf", "rc", b"")], lambda data, path: [(1, text)], lots={"2"})
+    assert [(t.code, t.lot) for t in terms.fields["visit"]] == [
+        ("mandatory", "joinery"),
+        ("optional", "other"),
+    ]
 
 
 def test_a_visit_day_takes_the_offers_year_and_its_dated_telling() -> None:

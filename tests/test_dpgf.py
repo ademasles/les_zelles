@@ -67,6 +67,41 @@ def test_lines_are_read_below_the_header_and_take_their_section_number() -> None
     assert lines[4].line() == "? ml · Habillages (row 10)"  # left for the bidder
 
 
+def test_an_estimating_software_s_export_spreads_a_line_over_several_rows() -> None:
+    # a technical header, the readable one under it, then each line as its code, its
+    # designation and where it goes, and a row with only its unit and quantity
+    data = _workbook(
+        {
+            "Export": [
+                ["CODE", "LIBELLE", "UNITE", "QTE", "PU", "MONTANT"],
+                [],
+                ["Code", "Désignation", "Unité", "Quantité", "Prix unitaire", "Montant"],
+                ["3.1", "FENETRES"],
+                ["3.1.1"],
+                [None, "Fenêtre 2 vantaux ME01 - 1200 x 1350"],
+                [None, "Localisation : logements"],
+                [None, None, "U", 8],
+                ["3.1.2"],
+                [None, "Porte-fenêtre ME02 - 900 x 2150"],
+                [None, None, "U", 2],
+                ["3.2", "Porte d'entrée ME05", "U", 1],
+            ]
+        }
+    )
+    lines = read_dpgf(data, "export.xlsx")
+    assert [(ln.number, ln.designation, ln.heading, ln.quantity) for ln in lines] == [
+        (
+            "3.1.1",
+            "Fenêtre 2 vantaux ME01 - 1200 x 1350 Localisation : logements",
+            "FENETRES",
+            8.0,
+        ),
+        ("3.1.2", "Porte-fenêtre ME02 - 900 x 2150", "FENETRES", 2.0),
+        ("3.2", "Porte d'entrée ME05", "FENETRES", 1.0),
+    ]
+    assert lines[0].marks == ("ME01",) and lines[0].dimensions == ("1200 x 1350",)
+
+
 def test_a_header_without_names_still_finds_numbers_and_designations() -> None:
     data = _workbook(
         {

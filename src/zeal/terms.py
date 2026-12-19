@@ -241,6 +241,12 @@ _OTHER_TRADES = re.compile(
 )
 
 
+# a clause for other trades it names: "pour les lots gros œuvre, terrassement et VRD"
+_TRADES_FOR = re.compile(
+    rf"(?:lots?|corps d'etats?|entreprises?|titulaires?)\b[^.;]{{0,40}}?(?:{_OTHER_TRADES.pattern})"
+)
+
+
 def _visit_lots(near: str, said: re.Match[str], before: int, after: int) -> dict[str, Any]:
     """The lots one of a clause's answers is for, when the clause gives each lot its own:
     "obligatoire pour les lots 1 et 2, facultative pour les autres"."""
@@ -319,6 +325,31 @@ def _visit(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]]]:
         if said.lastgroup != "none" and (when := _visit_date(folded, a.end())):
             found["text"], stretch = when[0], max(stretch, when[1])
         yield min(a.start(), said.start()), stretch, found
+        if rest := _visit_others(folded, start, end, stop, said.lastgroup):
+            yield rest
+
+
+def _visit_others(
+    folded: str, start: int, end: int, stop: int, code: str | None
+) -> tuple[int, int, dict[str, Any]] | None:
+    """After a clause about some lots, the next sentence's answer for "the other lots":
+    "… obligatoire pour les lots 1 et 2. Pour les autres lots, elle est recommandée"."""
+    clause = folded[start:end]
+    numbers = _LOT_SAID.search(clause)
+    if not (numbers or _TRADES_FOR.search(clause)) or _JOINERY_SAID.search(clause):
+        return None
+    following = folded[end:stop].lstrip(". ;")
+    at = stop - len(following)
+    sentence = following[: following.find(". ") if ". " in following else None]
+    other = _VISIT_ANSWER.search(sentence)
+    if not (_OTHER_LOTS.search(sentence) and other and other.lastgroup != code):
+        return None
+    found: dict[str, Any] = {"code": other.lastgroup}
+    if numbers:
+        found["_others"] = lots_of(lot_numbers(numbers.group(1)))
+    else:
+        found["_lot"] = "joinery"
+    return at, at + other.end(), found
 
 
 # a day to ask for the visit by: "sur rendez-vous à prendre avant le 8 janvier"
@@ -759,6 +790,8 @@ def _lot_of(
         return None
     if _JOINERY_SAID.search(near):
         return "joinery"
+    if _TRADES_FOR.search(near) and not _LOT_SAID.search(near):
+        return "other"  # "obligatoire pour les lots gros œuvre et VRD": other trades, in words
     named = set().union(*(lots_of(lot_numbers(m.group(1))) for m in _LOT_SAID.finditer(near)))
     if not named:
         # a heading "Lot 05 - …" opening the lines above, in the same part of the document
