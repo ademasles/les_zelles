@@ -1166,7 +1166,7 @@ _READERS: dict[str, Reader] = {
         before=r"(?: calendaires| ouvres| ouvrables)? (?:de |d')(?:(?:la )?periode (?:de )?)?"
         r"preparation(?! (?:exclue?|non comprise?|en sus))",
     ),
-    "penalty": lambda text, folded: _penalties(text, folded),
+    "penalty": _penalties,
     "price": _price,
     "retention": _retention,
 }
