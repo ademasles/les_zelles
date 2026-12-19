@@ -855,6 +855,13 @@ _UI = {
     "The deadline gives no year.": "La date limite ne donne pas l'année.",
     "No joinery item was found.": "Aucune menuiserie n'a été trouvée.",
     "The DPGF counts no units.": "La DPGF ne compte pas d'unités.",
+    "Some items have no quantity in the DPGF: the units read are too few to judge.": (
+        "Des menuiseries n'ont pas de quantité dans la DPGF : les unités lues sont trop "
+        "peu nombreuses pour juger."
+    ),
+    "The CCTP names it, but no item to supply is made of it: read the passage.": (
+        "Le CCTP le cite, mais aucune menuiserie à fournir n'en est faite : lire le passage."
+    ),
     "The folder holds no asbestos survey: ask for one.": (
         "Le dossier ne contient aucun repérage amiante : le demander."
     ),

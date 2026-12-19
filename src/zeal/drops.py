@@ -147,6 +147,17 @@ def _material(rule: MaterialRule, s: dict[str, Any], today: date) -> dict[str, A
         return {"status": "pending"}
     banned = {MATERIALS[m] for m in rule.not_made}
     said = [m for m in s.get("materials", []) if m["material"] in banned]
+    if said and not any(m.get("items") for m in said):
+        # only cited in the CCTP (a standard, another lot, the old joinery): no item is
+        # made of it, so it is shown to read, not taken for a reason
+        cctp = (s.get("pieces", {}).get("cctp") or [None])[0]
+        return {
+            "status": "unchecked",
+            "why": "material_cited",
+            "found": [m["material"] for m in said],
+            "passages": [_passage(m["quote"], cctp, m.get("page")) for m in said],
+        }
+    said = [m for m in said if m.get("items")]
     if said:
         cctp = (s.get("pieces", {}).get("cctp") or [None])[0]
         return {
@@ -159,12 +170,38 @@ def _material(rule: MaterialRule, s: dict[str, Any], today: date) -> dict[str, A
     return {"status": "met", "found": [m["material"] for m in s["materials"]]}
 
 
+# an item that is only taken out or made good, not supplied: "Dépose du mur-rideau"
+_REMOVED = re.compile(
+    r"^\W*(?:[\w.-]+\s+)?(?:d[ée]pose|d[ée]montage|d[ée]molition|retrait|"
+    r"[ée]tanch[ée]it[ée]|calfeutrement|reprise)s?\b(?!.*\b(?:fourniture|remplacement|"
+    r"repose|pose\s+(?:d|de|des)\b))",
+    re.IGNORECASE,
+)
+# glazing on a roof is no glazed wall: a skylight, a glass roof, a smoke vent
+_ROOF = re.compile(
+    r"verri[èe]res?|lanterneaux?|z[ée]nith|toitures?|couvertures?|sheds?|d[ôo]mes?|"
+    r"exutoires?|puits\s+de\s+lumi[èe]re",
+    re.IGNORECASE,
+)
+
+
+def _supplied(title: str, kind: str) -> bool:
+    """Whether an item's heading names one supplied of its kind, not one only removed or
+    sealed, nor, for a glazed wall, glazing on the roof."""
+    return not _REMOVED.search(title) and not (kind == "facade" and _ROOF.search(title))
+
+
 def _item_kind(rule: ItemKindRule, s: dict[str, Any], today: date) -> dict[str, Any]:
     if "cctp" in s.get("pending", []):
         return {"status": "pending"}
-    kinds = {i["kind"]: i["items"] for i in s.get("items", [])}
-    if not kinds:
+    if not s.get("items"):
         return {"status": "unchecked", "why": "no_items"}
+    kinds: dict[str, int] = {}
+    for i in s["items"]:
+        titles = i.get("titles")
+        kinds[i["kind"]] = (
+            sum(_supplied(t, i["kind"]) for t in titles) if titles is not None else i["items"]
+        )
     said = [k for k in rule.not_made if kinds.get(k)]
     if said:
         return {"status": "drop", "found": said, "counts": {k: kinds[k] for k in said}}
@@ -237,21 +274,25 @@ def _lot_size(rule: LotSizeRule, s: dict[str, Any], today: date) -> dict[str, An
     types = sum(i["items"] for i in joinery)
     counted = [i["units"] for i in joinery if "units" in i]
     units = sum(counted) if counted else None
+    # items no DPGF line counts: the units read are only a floor
+    uncounted = sum(i.get("uncounted", 0) for i in joinery)
     broken = []
     if rule.min_types is not None and types < rule.min_types:
         broken.append("few_types")
     if rule.max_types is not None and types > rule.max_types:
         broken.append("many_types")
-    if units is not None and rule.min_units is not None and units < rule.min_units:
+    low = rule.min_units
+    if low is not None and units is not None and not uncounted and units < low:
         broken.append("few_units")
     if units is not None and rule.max_units is not None and units > rule.max_units:
         broken.append("many_units")
-    found: dict[str, Any] = {"types": types, "units": units}
+    found: dict[str, Any] = {"types": types, "units": units, "uncounted": uncounted}
     if broken:
         return {"status": "drop", **found, "broken": broken}
-    only_units = rule.min_types is None and rule.max_types is None
-    if units is None and only_units:
-        return {"status": "unchecked", "why": "no_units", **found}
+    units_unknown = units is None or (uncounted and rule.min_units is not None)
+    if units_unknown and (rule.min_units is not None or rule.max_units is not None):
+        why = "no_units" if units is None else "units_partial"
+        return {"status": "unchecked", "why": why, **found}
     return {"status": "met", **found}
 
 

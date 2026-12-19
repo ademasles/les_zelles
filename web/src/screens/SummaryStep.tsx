@@ -122,6 +122,8 @@ const UNCHECKED: Record<string, string> = {
   no_year: say("The deadline gives no year."),
   no_items: say("No joinery item was found."),
   no_units: say("The DPGF counts no units."),
+  units_partial: say("Some items have no quantity in the DPGF: the units read are too few to judge."),
+  material_cited: say("The CCTP names it, but no item to supply is made of it: read the passage."),
   no_survey: say("The folder holds no asbestos survey: ask for one."),
   read_surveys: say("No survey page on the joinery was found. Zeal never says there is no asbestos: read the surveys."),
   no_penalty: say("No delay penalty was found."),

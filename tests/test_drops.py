@@ -62,8 +62,8 @@ def _one(rule: dict[str, Any], summary: dict[str, Any]) -> dict[str, Any]:
 
 
 def test_a_material_the_company_does_not_make_drops_the_tender_with_its_passage() -> None:
-    steel = {"material": "aci", "value": "acier", "quote": "Portes en acier", "page": 4}
-    pvc = {"material": "pvc", "value": "PVC", "quote": "Fenêtres PVC", "page": 3}
+    steel = {"material": "aci", "value": "acier", "quote": "Portes en acier", "page": 4, "items": 2}
+    pvc = {"material": "pvc", "value": "PVC", "quote": "Fenêtres PVC", "page": 3, "items": 5}
     rule = {"kind": "material", "not_made": ["steel"]}
     found = _one(rule, _summary(materials=[pvc, steel]))
     assert found["status"] == "drop" and found["found"] == ["aci"]
@@ -72,6 +72,11 @@ def test_a_material_the_company_does_not_make_drops_the_tender_with_its_passage(
     ]
     assert _one(rule, _summary(materials=[pvc]))["status"] == "met"
     assert _one(rule, _summary())["status"] == "unchecked"
+    # cited in the CCTP (a standard, another lot) but no item is made of it: no reason
+    cited = {"material": "aci", "value": "acier", "quote": "NF EN acier", "page": 9}
+    found = _one(rule, _summary(materials=[cited]))
+    assert found["status"] == "unchecked" and found["why"] == "material_cited"
+    assert found["passages"][0]["page"] == 9
     assert _one(rule, _summary(pending=["cctp"]))["status"] == "pending"
 
 
@@ -86,6 +91,15 @@ def test_a_kind_of_joinery_the_company_does_not_supply_drops_the_tender() -> Non
     )
     assert _one(rule, _summary(items=items[:1]))["status"] == "met"
     assert _one(rule, _summary())["why"] == "no_items"
+    # a glass roof, or a wall only taken out or sealed, is no glazed wall supplied
+    roof = [
+        {"kind": "facade", "items": 2, "titles": ["Verrière zénithale", "Dépose du mur-rideau"]}
+    ]
+    assert _one(rule, _summary(items=roof))["status"] == "met"
+    walls = [
+        {"kind": "facade", "items": 2, "titles": ["Mur-rideau hall", "Dépose et repose châssis"]}
+    ]
+    assert _one(rule, _summary(items=walls))["counts"] == {"facade": 2}
 
 
 def test_a_place_outside_the_company_s_departments_drops_the_tender() -> None:
@@ -147,6 +161,12 @@ def test_the_lot_s_size_is_its_units_and_types_without_shutters() -> None:
     uncounted = [{"kind": "window", "items": 3}]
     found = _one({"kind": "lot_size", "min_units": 10}, _summary(items=uncounted))
     assert found["why"] == "no_units"
+    # an item no DPGF line counts: the units read are a floor, too few is no reason
+    partial = [{"kind": "window", "items": 3, "units": 2, "uncounted": 1}]
+    found = _one({"kind": "lot_size", "min_units": 10}, _summary(items=partial))
+    assert found["status"] == "unchecked" and found["why"] == "units_partial"
+    found = _one({"kind": "lot_size", "max_units": 1}, _summary(items=partial))
+    assert found["status"] == "drop" and found["broken"] == ["many_units"]
     with pytest.raises(ValidationError):
         _rules({"kind": "lot_size"})
 
@@ -184,7 +204,7 @@ def test_broken_rules_come_first_and_rules_turned_off_are_not_checked() -> None:
         {"kind": "material", "not_made": ["wood"], "on": False},
         {"kind": "material", "not_made": ["pvc"]},
     )
-    pvc = {"material": "pvc", "value": "PVC", "quote": "Fenêtres PVC", "page": 3}
+    pvc = {"material": "pvc", "value": "PVC", "quote": "Fenêtres PVC", "page": 3, "items": 1}
     found = check(rules, _summary(materials=[pvc]), TODAY)
     assert [(f["rule"], f["status"]) for f in found] == [(2, "drop"), (0, "unchecked")]
 

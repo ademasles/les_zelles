@@ -403,7 +403,7 @@ export interface TenderSummary {
   terms_read: boolean;
   materials: MaterialSaid[];
   /** The joinery items by kind; units where the DPGF counts them. */
-  items: { kind: string; items: number; units?: number }[];
+  items: { kind: string; items: number; units?: number; uncounted?: number; titles?: string[] }[];
   dpgf: { filename: string; lines: number; for_memory: number; left: number } | null;
   asbestos: {
     surveys: number;
