@@ -542,6 +542,55 @@ def _weights(
     return parts, total, end
 
 
+# a table laid flat with its criteria numbered "1-", "2 -", "3)" and their parts "2.1", "2.1-"
+_MAIN_ITEM = re.compile(r"(?<![\w.,/])([1-9])\s*[-–)]\s*(?=[a-z])")
+_PART_ITEM = re.compile(r"(?<![\w.,/])[1-9]\.\d{1,2}\.?\s*[-–)]?\s*(?=[a-z])")
+_UNIT_WEIGHT = re.compile(_WEIGHT + r"\s*(%|points?|pts)(?![a-z])")
+_BARE_WEIGHT = re.compile(r"(?<![\w.,/])(\d{1,3}(?:[.,]\d+)?)\s*[.;,|]?\s*$")
+_NUMBERED_REACH = 400  # how far a numbered criterion's text may run to its weight
+
+
+def _numbered(text: str, window: str, at: int, head_unit: str | None) -> tuple[list[str], int]:
+    """The numbered main criteria of a table laid flat, each with the weight in its own
+    text, before its first part or the next criterion: the parts' names and weights (a
+    deadline in a part's name, a part's own weight) are not criteria."""
+    marks = sorted(
+        [(m.start(), m.end(), int(m.group(1))) for m in _MAIN_ITEM.finditer(window)]
+        + [(m.start(), m.end(), 0) for m in _PART_ITEM.finditer(window)]
+    )
+    parts: list[str] = []
+    total = 0.0
+    end = at
+    expected = 1
+    for i, (_start, stop, number) in enumerate(marks):
+        if number != expected:
+            continue
+        expected += 1
+        until = marks[i + 1][0] if i + 1 < len(marks) else len(window)
+        own = window[stop : min(until, stop + _NUMBERED_REACH)]
+        weighed = _UNIT_WEIGHT.search(own)
+        if weighed:
+            weight, unit, said = weighed.group(1), weighed.group(2), weighed.start()
+        else:
+            bare = _BARE_WEIGHT.search(own.rstrip())
+            if not bare or not head_unit:
+                return [], at
+            weight, unit, said = bare.group(1), head_unit, bare.start()
+        name = re.split(r" : | ?\(|;", text[at + stop : at + stop + said].strip(" :-–|"))[0]
+        name = " ".join(name.split()[:8]).rstrip(" :-–|,.")
+        amount = float(weight.replace(",", "."))
+        if not name or total + amount > 100.001:
+            return [], at
+        parts.append(f"{name} {weight} {'%' if unit == '%' else 'pts'}")
+        total += amount
+        end = at + stop + said + len(weight)
+        if total >= 99.999:
+            break
+    if len(parts) < 2 or abs(total - 100) > 0.001:
+        return [], at
+    return parts, end
+
+
 def _criteria(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]]]:
     anchor = re.compile(
         r"criteres? (?:d'attribution|de jugement|de choix|de selection des offres|"
@@ -558,8 +607,17 @@ def _criteria(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]
             (c.start(), c.end(), c.group(3), c.group(1), c.group(2))
             for c in _WEIGHT_FIRST.finditer(window)
         ]
-        parts, total, end = _weights(text, window, a.end(), _main(window, hits))
         head = window[:300]
+        head_unit = (
+            ("%" if "%" in head else "pts")
+            if re.search(r"%|ponderation|points|notes? maximales?|coefficient", head)
+            else None
+        )
+        parts, end = _numbered(text, window, a.end(), head_unit)
+        if parts and any(_PRICE_NAMED.search(_fold(p)) for p in parts):
+            yield a.start(), end, {"text": "; ".join(parts)}
+            continue
+        parts, total, end = _weights(text, window, a.end(), _main(window, hits))
         if not parts and re.search(r"%|ponderation|points|notes? maximales?|coefficient", head):
             # the unit only in a column's heading: the bare weights, when they make 100
             unit = "%" if "%" in head else "pts"
@@ -680,6 +738,10 @@ _LEFT_OUT = re.compile(
 )
 # a period set apart from the CCAG's: "1 mois (CCAG). Par dérogation, la période est de 3
 # semaines" is 3 weeks
+# a period given further on, after its dates: "… est de : … du 2 mars au 30 novembre soit 39
+# semaines"
+_LISTED = re.compile(r"[^.:]{0,60}?(?:est|sont) (?:de|fixee?s? a)\s*:")
+_LISTED_REACH = 320
 _DEROGATION = re.compile(r"(?:par |en )derogation")
 _DEROGATION_REACH = 300
 
@@ -707,22 +769,33 @@ def _figure(
 
     def read(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]]]:
         for a in anchor.finditer(folded):
-            opening = max(0, folded.rfind(". ", 0, a.start()) + 2, a.start() - 200)
+            opening = max(
+                0,
+                a.start() - 200,
+                # a list item's own words: "… comprenant : - une durée de préparation de 1 mois"
+                *(folded.rfind(c, 0, a.start()) + 2 for c in (". ", "; ", ": -")),
+            )
             if led and led.search(folded, opening, a.start()):
                 continue
             stop = folded.find(". ", a.end())
-            stop = min(len(folded), a.end() + 160, stop if stop >= 0 else len(folded))
+            # "est de : pour la tranche ferme : début … fin … soit 40 semaines"
+            listed = _LISTED.match(folded, a.end())
+            reach = _LISTED_REACH if listed else 160
+            stop = min(len(folded), a.end() + reach, stop if stop >= 0 else len(folded))
             for n in _DURATION.finditer(folded, a.end(), stop):
                 between = folded[a.end() : n.start()]
-                if len(between) > 110:
+                if listed and not folded.endswith("soit ", 0, n.start()):
+                    continue
+                if not listed and len(between) > 110:
                     break
                 if skipped and skipped.search(_LEFT_OUT.sub(" ", between)):
                     continue
                 d = _DEROGATION.search(folded, n.end(), n.end() + _DEROGATION_REACH)
-                other = d and _DURATION.search(folded, d.end(), d.end() + 200)
+                other = _DURATION.search(folded, d.end(), d.end() + 200) if d else None
                 # the derogation about this period: said in its sentence or named again
                 if (
-                    other
+                    d is not None
+                    and other is not None
                     and not anchor.search(folded, n.end(), d.start())
                     and (
                         ". " not in folded[n.end() : d.start()]
@@ -752,13 +825,16 @@ def _sum(said: str) -> float:
     return float(said.replace(".", "").replace(",", ""))
 
 
+_AROUND = 250
+
+
 def _penalty(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]]]:
     """The penalty for finishing late, not those for a missed meeting, late documents, the
     social clause or undeclared work, nor its floor or cap."""
     anchor = re.compile(
         r"penalites? (?:journalieres? )?(?:de |pour |en cas de |du )?retards?|"
         r"(?:par|pour chaque|chaque) jour (?:calendaire |ouvre |ouvrable )?de retard|"
-        r"retard (?:dans l'execution|d'execution|sur (?:le|les) delais?|dans l'achevement)|"
+        r"retard (?:dans l'execution|d'execution|sur (?:le |les )?delais?|dans l'achevement)|"
         r"depassement (?:du|des) delais?"
     )
     other = re.compile(
@@ -786,6 +862,13 @@ def _penalty(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]]
         cut = lead.rfind(". ")
         begin = a.start() - len(lead) + (cut + 2 if cut >= 0 else 0)
         if other.search(folded[begin : a.end() + 60]):
+            continue
+        # "par jour de retard" alone says nothing of what is late: the lines around may
+        # be about documents or plans
+        bare = a.group(0).startswith(("par", "pour", "chaque")) and not re.match(
+            r"[^.;]{0,20}(?:execution|delai|achevement)", folded[a.end() : a.end() + 40]
+        )
+        if bare and other.search(folded, max(0, a.start() - _AROUND), a.end() + _AROUND):
             continue
         # the anchor's sentence; when it gives no figure (a heading "Retard dans
         # l'exécution", then "Par dérogation au CCAG. La pénalité est de 1/300e…"), the
@@ -961,7 +1044,9 @@ _READERS: dict[str, Reader] = {
         r"(?: du (?:present )?lot)?|"
         r"delai global (?:maximum|maximal)|"
         r"(?:travaux|chantier|prestations) [^.]{0,60}?sur une (?:periode|duree) "
-        r"(?:previsionnelle )?(?:de |d')",
+        r"(?:previsionnelle )?(?:de |d')|"
+        # "le marché est conclu à compter de … pour une période de 14 mois"
+        r"marche [^.:]{0,200}?pour (?:une |la )?(?:periode|duree) (?:globale |totale )?(?:de |d')",
         # a threshold, bad weather or an extension is not the works' period
         skip=r"preparation|remise|documents?|doe|plans?|garantie|reception|offres?|etudes?|"
         r"excede|depasse|inferieure?|superieure?|egale?|au-dela|intemperi|prolong|"
@@ -973,7 +1058,8 @@ _READERS: dict[str, Reader] = {
         r"(?:periode|duree|delai) (?:de |d')?(?:la )?preparation"
         r"(?! (?:exclue?|non comprise?|en sus))|periode preparatoire",
         skip=r"exclue?|non comprise?|ordre de service|demarr|transmi|remise",
-        lead=r"ordre de service|demarr|transmi",
+        # the preparation as a start point: "à compter du début de la période de préparation"
+        lead=r"ordre de service|demarr|transmi|a compter|a partir|debut",
         before=r"(?: calendaires| ouvres| ouvrables)? (?:de |d')(?:(?:la )?periode (?:de )?)?"
         r"preparation(?! (?:exclue?|non comprise?|en sus))",
     ),

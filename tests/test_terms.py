@@ -4,6 +4,7 @@ way such documents are usually worded."""
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -723,3 +724,67 @@ def test_a_period_by_derogation_and_what_it_holds(
         (t.amount, t.unit) for t in read_terms([(1, text)], "CCAP.pdf", "ccap") if t.field == field
     ]
     assert found[:1] == [want], found
+
+
+@pytest.mark.parametrize(
+    ("text", "want"),
+    [
+        # the unit only in the heading, parts numbered without a dash
+        (
+            "Critères de jugement :\nPour tous les lots\nCritères Pondération 1- Valeur de la "
+            "note de méthode 60\n1.1 Organisation 30\n1.2 Moyens affectés 20\n1.3 Gestion des "
+            "déchets 10\n2- Prix des prestations 40",
+            "Valeur de la note de méthode 60 pts; Prix des prestations 40 pts",
+        ),
+        # a deadline in a part's name is not a criterion
+        (
+            "Critères de jugement :\nCritères Pondération\n1- Valeur technique 50 %\n1.1- Moyens "
+            "humains 20 %\n1.2- Respect du délai de préparation et du planning 30 %\n"
+            "2- Prix des prestations 40 %\n3- Performance en matière de protection de "
+            "l'environnement 10 % 3.1- Tri des déchets 10 %",
+            "Valeur technique 50 %; Prix des prestations 40 %; Performance en matière de "
+            "protection de l'environnement 10 %",
+        ),
+        # the weight after the criterion's bullets
+        (
+            "Critères de jugement :\nCritères Pondération 1- Prix des prestations 60 % "
+            "2- Valeur technique 30 % 2.1- Méthode 30 %\n3- Démarche environnementale : "
+            "appréciée sur\n- le tri sur chantier\n- les emballages ; 10 %",
+            "Prix des prestations 60 %; Valeur technique 30 %; Démarche environnementale 10 %",
+        ),
+    ],
+)
+def test_numbered_criteria_laid_flat(text: str, want: str) -> None:
+    found = [t.text for t in read_terms([(1, text)], "RC.pdf", "rc") if t.field == "criteria"]
+    assert found[:1] == [want], found
+
+
+def test_a_period_in_its_list_and_a_penalty_said_of_documents() -> None:
+    def first(text: str, field: str) -> tuple[Any, ...] | None:
+        found = [t for t in read_terms([(1, text)], "CCAP.pdf", "ccap") if t.field == field]
+        return (found[0].amount or found[0].text, found[0].unit) if found else None
+
+    lead = (
+        "Le marché prend effet à compter de la notification de l'ordre de service de démarrage "
+        "de la période de préparation, et pour une période de 14 mois sur l'ensemble de "
+        "l'opération et comprenant :\n- une durée de préparation de 2 mois ;\n- l'exécution "
+        "des travaux sur une période de 12 mois."
+    )
+    assert first(lead, "duration") == (14, "months")
+    assert first(lead, "preparation") == (2, "months")
+    dates = (
+        "Le délai global prévu pour l'exécution de l'ensemble des travaux est de :\nPour la "
+        "tranche ferme :\n- date de début (notification du marché) : 2 mars 2026 - date de "
+        "fin : 30 novembre 2026 soit 39 semaines (y compris la période de préparation)."
+    )
+    assert first(dates, "duration") == (39, "weeks")
+    documents = (
+        "Pénalités pendant la période de préparation\nEn cas de retard dans la remise des "
+        "documents d'exécution, une pénalité est appliquée. Le montant de cette pénalité est "
+        "fixé à 200 € par jour calendaire de retard."
+    )
+    assert first(documents, "penalty") is None
+    overall = (
+        "b. Retard sur délai global d'exécution, pénalité par jour calendaire : 400 € par jour."
+    )
+    assert first(overall, "penalty") == (400, "€ per day")
