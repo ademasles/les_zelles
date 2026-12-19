@@ -1051,11 +1051,11 @@ def test_coded_values_of_glazing_colour_and_steel() -> None:
     assert not _values(article, F.GLAZING_COMPOSITION)
 
 
-def test_the_steel_a_frame_stands_on_is_not_its_material() -> None:
+def test_the_steel_a_frame_is_stiffened_with_is_not_its_material() -> None:
     reqs = _extract(
         "Ensemble aluminium : toutes les menuiseries de ce chapitre comportent :\n"
-        "- cadre d'ossature galvanisé en profilés acier, scellé au gros œuvre ;\n"
-        "- des renforts en profilés acier galvanisé dans les montants.",
+        "- des renforts en profilés acier galvanisé dans les montants ;\n"
+        "- un pré-cadre en profilés acier scellé au gros œuvre.",
         heading="5.1.1 Façades vitrées et baies d'accès",
     )
     assert _values(reqs, F.FRAME_MATERIAL) == {"Aluminium"}

@@ -65,10 +65,9 @@ _PART_BEFORE = re.compile(
     rf"|{_PART_CLAUSE.pattern}",
     _I,
 )
-# What a frame stands on or is stiffened with, just before the steel it is made of.
+# What a frame is stiffened with or set in, just before the steel it is made of.
 _STIFFENER_BEFORE = re.compile(
-    r"\b(?:cadres?\s+d['’]\s?ossature|renforts?|raidisseurs?|pré-?cadres?|sous-?cadres?"
-    r"|premiers?\s+cadres?)"
+    r"\b(?:renforts?|raidisseurs?|pré-?cadres?|sous-?cadres?|premiers?\s+cadres?)"
     r"\b[^.;:\n]{0,30}$",
     _I,
 )
@@ -246,9 +245,9 @@ RULES: list[Rule] = [
             r"\b(?:portes?|menuiseries?|châssis|profilés?|blocs?-?portes?)\s+(?:en\s+)?acier\b", _I
         ),
         0.6,
-        # the steel a frame stands on or is stiffened with, not its material: "cadre
-        # d'ossature en profilés acier", "renforts en profilés acier galvanisé" (a frame's
-        # own "ossature en profilés acier" is its material)
+        # the steel a frame is stiffened with or set in, not its material: "renforts en
+        # profilés acier galvanisé", "pré-cadre en profilés acier" (a glazed wall's
+        # "ossature en profilés acier" is its frame, whatever fills it)
         before_excludes=_STIFFENER_BEFORE,
         normalize=lambda m: "Acier",
     ),
