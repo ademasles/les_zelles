@@ -8,6 +8,8 @@
   max-width: 90ch;
 }
 .summary .terms { margin-top: 0; }
+.summary-drops.is-drop { margin-top: var(--s4); padding: 0 var(--s4) var(--s2); border-left: 4px solid var(--danger); max-width: 90ch; }
+.summary-drops.is-drop .summary-heading { margin-top: var(--s3); color: var(--danger); border-bottom-color: var(--danger); }
 .summary .terms > .term:first-child { border-top: 0; }
 .summary-tight .term { padding: var(--s2) 0; }
 .summary-missing { margin-top: var(--s2); max-width: 80ch; }

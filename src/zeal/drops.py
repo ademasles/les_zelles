@@ -1,0 +1,300 @@
+"""The company's drop rules: the reasons it gives up a tender at once, checked on what the
+readers already found.
+
+A firm writes its own rules (a material it does not make, a place too far, too few days to
+price, a lot too small or too big, asbestos on the joinery, a delay penalty above what it
+accepts) as server settings, never in the code. Each rule is checked on the go/no-go
+summary and gives one of four answers: the tender breaks it, with the passage that shows
+it; it meets it; it cannot be checked because no document read gives the fact; or the
+reader is still at work. The asbestos rule never says a tender is clear: with no joinery
+page found, it is left to be checked by reading the surveys."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable
+from datetime import date
+from typing import Annotated, Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+# the frame materials a rule names, as the summary codes them
+MATERIALS = {"pvc": "pvc", "aluminium": "alu", "wood": "boi", "steel": "aci", "mixed": "mix"}
+Material = Literal["pvc", "aluminium", "wood", "steel", "mixed"]
+# a French department as a postcode starts: "57", Corsica's "2A"/"2B", overseas "974"
+Department = Annotated[str, Field(pattern=r"^(?:\d{2}|2[AB]|9[78]\d)$")]
+# a postcode in a place: "57000 Metz", "57 000", "Metz (57000)"
+_POSTCODE = re.compile(r"(?<![\d,.])(\d{2}) ?(\d{3})(?![\d,.])")
+_DAY = re.compile(r"^(\d{4})-(\d{2})-(\d{2})")
+
+Status = Literal["drop", "met", "unchecked", "pending"]
+
+
+class _Rule(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    label: str = Field(
+        min_length=1, max_length=200, description="The company's own words for the reason."
+    )
+    on: bool = Field(default=True, description="Off: kept, not checked.")
+
+
+class MaterialRule(_Rule):
+    """A frame material the company does not make: a tender whose joinery is made of it."""
+
+    kind: Literal["material"]
+    not_made: list[Material] = Field(min_length=1)
+
+
+class PlaceRule(_Rule):
+    """The departments the company works in: works whose postcode is in none of them."""
+
+    kind: Literal["place"]
+    departments: list[Department] = Field(min_length=1)
+
+
+class DeadlineRule(_Rule):
+    """The fewest whole days the company needs to price: an offer due sooner."""
+
+    kind: Literal["deadline"]
+    min_days: int = Field(ge=0, le=365)
+
+
+class LotSizeRule(_Rule):
+    """How much joinery the company answers for: units the DPGF counts, item types the CCTP
+    describes (windows, doors, glazed walls; shutters are not counted)."""
+
+    kind: Literal["lot_size"]
+    min_units: int | None = Field(default=None, ge=0)
+    max_units: int | None = Field(default=None, ge=0)
+    min_types: int | None = Field(default=None, ge=0)
+    max_types: int | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def _bounded(self) -> LotSizeRule:
+        if all(v is None for v in (self.min_units, self.max_units, self.min_types, self.max_types)):
+            raise ValueError("give at least one of min_units, max_units, min_types, max_types")
+        return self
+
+
+class AsbestosRule(_Rule):
+    """A survey's page that reports asbestos on or near the joinery."""
+
+    kind: Literal["asbestos"]
+
+
+class PenaltyRule(_Rule):
+    """The highest daily delay penalty the company accepts, in euros or in thousandths of
+    the price."""
+
+    kind: Literal["penalty"]
+    max_per_day: float | None = Field(default=None, gt=0, description="Euros per day.")
+    max_per_mille: float | None = Field(
+        default=None, gt=0, description="Thousandths of the price per day: 1/1000 is 1."
+    )
+
+    @model_validator(mode="after")
+    def _bounded(self) -> PenaltyRule:
+        if self.max_per_day is None and self.max_per_mille is None:
+            raise ValueError("give max_per_day, max_per_mille or both")
+        return self
+
+
+Rule = Annotated[
+    MaterialRule | PlaceRule | DeadlineRule | LotSizeRule | AsbestosRule | PenaltyRule,
+    Field(discriminator="kind"),
+]
+
+
+class DropRules(BaseModel):
+    """The company's drop rules, in the order it weighs them."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    rules: list[Rule] = Field(default_factory=list, max_length=100)
+
+
+def _passage(quote: str, document: str | None, page: int | None) -> dict[str, Any]:
+    return {"quote": quote, "document": document, "page": page}
+
+
+def _term(summary: dict[str, Any], name: str) -> dict[str, Any] | None:
+    """The summary's term for the joinery lot; one said for another lot checks nothing."""
+    term: dict[str, Any] | None = summary.get("terms", {}).get(name)
+    return term if term and term.get("lot") != "other" else None
+
+
+def _terms_wait(summary: dict[str, Any]) -> bool:
+    return bool({"cctp", "terms"} & set(summary.get("pending", [])))
+
+
+def _material(rule: MaterialRule, s: dict[str, Any], today: date) -> dict[str, Any]:
+    if "cctp" in s.get("pending", []):
+        return {"status": "pending"}
+    banned = {MATERIALS[m] for m in rule.not_made}
+    said = [m for m in s.get("materials", []) if m["material"] in banned]
+    if said:
+        cctp = (s.get("pieces", {}).get("cctp") or [None])[0]
+        return {
+            "status": "drop",
+            "found": [m["material"] for m in said],
+            "passages": [_passage(m["quote"], cctp, m.get("page")) for m in said],
+        }
+    if not s.get("materials"):
+        return {"status": "unchecked", "why": "no_material"}
+    return {"status": "met", "found": [m["material"] for m in s["materials"]]}
+
+
+def department(place: str) -> str | None:
+    """The department of the last postcode a place gives: "57" for "… 57000 Metz", "974"
+    overseas, "20" for Corsica (its postcodes do not tell 2A from 2B)."""
+    found = list(_POSTCODE.finditer(place))
+    if not found:
+        return None
+    head, rest = found[-1].group(1), found[-1].group(2)
+    return head + rest[0] if head in {"97", "98"} else head
+
+
+def _place(rule: PlaceRule, s: dict[str, Any], today: date) -> dict[str, Any]:
+    term = _term(s, "place")
+    if term is None:
+        return (
+            {"status": "pending"} if _terms_wait(s) else {"status": "unchecked", "why": "no_place"}
+        )
+    found = department(term.get("text") or term["quote"])
+    if found is None:
+        return {"status": "unchecked", "why": "no_postcode", "passages": [_of(term)]}
+    allowed = {d if not d.startswith("2") or d[1:].isdigit() else "20" for d in rule.departments}
+    if found in allowed:
+        return {"status": "met", "found": [found]}
+    return {"status": "drop", "found": [found], "passages": [_of(term)]}
+
+
+def _of(term: dict[str, Any]) -> dict[str, Any]:
+    return _passage(term["quote"], term.get("document"), term.get("page"))
+
+
+def days_left(deadline: str, today: date) -> int | None:
+    """Whole days from today to a deadline written "2027-01-15 12:00"; None for a day the
+    documents give without its year ("--01-15")."""
+    m = _DAY.match(deadline)
+    if not m:
+        return None
+    try:
+        due = date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+    except ValueError:
+        return None
+    return (due - today).days
+
+
+def _deadline(rule: DeadlineRule, s: dict[str, Any], today: date) -> dict[str, Any]:
+    term = _term(s, "deadline")
+    if term is None:
+        return (
+            {"status": "pending"}
+            if _terms_wait(s)
+            else {"status": "unchecked", "why": "no_deadline"}
+        )
+    left = days_left(term.get("text") or "", today)
+    if left is None:
+        return {"status": "unchecked", "why": "no_year", "passages": [_of(term)]}
+    status = "drop" if left < rule.min_days else "met"
+    return {"status": status, "days": left, "passages": [_of(term)] if status == "drop" else []}
+
+
+def _lot_size(rule: LotSizeRule, s: dict[str, Any], today: date) -> dict[str, Any]:
+    if "cctp" in s.get("pending", []):
+        return {"status": "pending"}
+    joinery = [i for i in s.get("items", []) if i["kind"] != "shutter"]
+    if not joinery:
+        return {"status": "unchecked", "why": "no_items"}
+    types = sum(i["items"] for i in joinery)
+    counted = [i["units"] for i in joinery if "units" in i]
+    units = sum(counted) if counted else None
+    broken = []
+    if rule.min_types is not None and types < rule.min_types:
+        broken.append("few_types")
+    if rule.max_types is not None and types > rule.max_types:
+        broken.append("many_types")
+    if units is not None and rule.min_units is not None and units < rule.min_units:
+        broken.append("few_units")
+    if units is not None and rule.max_units is not None and units > rule.max_units:
+        broken.append("many_units")
+    found: dict[str, Any] = {"types": types, "units": units}
+    if broken:
+        return {"status": "drop", **found, "broken": broken}
+    only_units = rule.min_types is None and rule.max_types is None
+    if units is None and only_units:
+        return {"status": "unchecked", "why": "no_units", **found}
+    return {"status": "met", **found}
+
+
+def _asbestos(rule: AsbestosRule, s: dict[str, Any], today: date) -> dict[str, Any]:
+    found = s.get("asbestos")
+    if found is None:
+        pending = "asbestos" in s.get("pending", [])
+        return {"status": "pending"} if pending else {"status": "unchecked", "why": "no_survey"}
+    if found.get("joinery_count"):
+        pages = found.get("joinery", [])
+        return {
+            "status": "drop",
+            "pages": found["joinery_count"],
+            "passages": [_passage(p["quote"], p.get("document"), p.get("page")) for p in pages],
+        }
+    # never "clear": a page the reader missed, a survey it could not read
+    why = "no_survey" if not found.get("surveys") else "read_surveys"
+    return {"status": "unchecked", "why": why}
+
+
+def _penalty(rule: PenaltyRule, s: dict[str, Any], today: date) -> dict[str, Any]:
+    term = _term(s, "penalty")
+    if term is None:
+        return (
+            {"status": "pending"}
+            if _terms_wait(s)
+            else {"status": "unchecked", "why": "no_penalty"}
+        )
+    over: bool | None = None
+    if term.get("unit") == "€ per day" and term.get("amount") is not None:
+        if rule.max_per_day is not None:
+            over = term["amount"] > rule.max_per_day
+    elif term.get("unit") == "of the price per day" and (term.get("text") or "").startswith("1/"):
+        try:
+            per_mille = 1000 / float(term["text"][2:].replace(" ", ""))
+        except (ValueError, ZeroDivisionError):
+            per_mille = None
+        if rule.max_per_mille is not None and per_mille is not None:
+            over = per_mille > rule.max_per_mille
+    if over is None:
+        return {"status": "unchecked", "why": "penalty_form", "passages": [_of(term)]}
+    return {"status": "drop" if over else "met", "passages": [_of(term)] if over else []}
+
+
+_CHECKS: dict[str, Callable[[Any, dict[str, Any], date], dict[str, Any]]] = {
+    "material": _material,
+    "place": _place,
+    "deadline": _deadline,
+    "lot_size": _lot_size,
+    "asbestos": _asbestos,
+    "penalty": _penalty,
+}
+
+
+def check(rules: DropRules, summary: dict[str, Any], today: date) -> list[dict[str, Any]]:
+    """Each rule that is on, checked on a summary: the tender breaks it (with the passages
+    that show it), meets it, cannot be checked (and why), or is still being read. A
+    passage's file links to the folder's copy when the summary has one."""
+    links = summary.get("links", {})
+    checked = []
+    for n, rule in enumerate(rules.rules):
+        if not rule.on:
+            continue
+        found = _CHECKS[rule.kind](rule, summary, today)
+        for p in found.get("passages", []):
+            p["link"] = links.get(p["document"])
+        checked.append({"rule": n, "kind": rule.kind, "label": rule.label, **found})
+    order: dict[str, int] = {"drop": 0, "pending": 1, "unchecked": 2, "met": 3}
+    return sorted(checked, key=lambda c: order[c["status"]])
+
+
+__all__ = ["DropRules", "Rule", "check", "days_left", "department"]

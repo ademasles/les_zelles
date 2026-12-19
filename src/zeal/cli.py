@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     from zeal.agent.loop import ToolCalls
     from zeal.evaluation.harness import EvalReport, ItemCounts, SizeCounts
     from zeal.pipeline import Analysis, RunPlan
+    from zeal.storage.company import CompanySettings
     from zeal.storage.users import Users
 
 app = typer.Typer(
@@ -503,6 +504,79 @@ def users_list(data_dir: DataDirOpt = None) -> None:
             f"{revoked:%Y-%m-%d}" if revoked else "",
         )
     console.print(table if rows else "No users: the server's own key, if any, signs in.")
+
+
+rules = typer.Typer(
+    help="The company's drop rules, checked on every tender's summary. Kept in the server's "
+    "database, never in the code.",
+    no_args_is_help=True,
+)
+app.add_typer(rules, name="rules")
+
+
+@contextlib.contextmanager
+def _company_of(data_dir: Path | None) -> Iterator[CompanySettings]:
+    from zeal.storage.company import CompanySettings  # noqa: PLC0415
+    from zeal.storage.workspace import Workspace  # noqa: PLC0415
+
+    settings = _settings(None, None)
+    if data_dir is not None:
+        settings = settings.model_copy(update={"data_dir": data_dir})
+    workspace = Workspace(settings)
+    try:
+        yield CompanySettings(workspace.sessions)
+    finally:
+        workspace.close()
+
+
+@rules.command("set")
+def rules_set(
+    path: Annotated[
+        Path,
+        typer.Argument(exists=True, dir_okay=False, help="TOML or JSON file: a list of [[rules]]."),
+    ],
+    data_dir: DataDirOpt = None,
+) -> None:
+    """Replace the drop rules with those of a file; the earlier ones stay in the history."""
+    import tomllib  # noqa: PLC0415
+
+    from pydantic import ValidationError  # noqa: PLC0415
+
+    from zeal.drops import DropRules  # noqa: PLC0415
+
+    try:
+        text = path.read_text(encoding="utf-8")
+        raw = json.loads(text) if path.suffix.lower() == ".json" else tomllib.loads(text)
+        found = DropRules.model_validate(raw)
+    except (ValueError, ValidationError) as exc:  # tomllib's and json's errors are ValueErrors
+        raise typer.BadParameter(str(exc), param_hint="PATH") from exc
+    with _company_of(data_dir) as company:
+        version = company.set_drop_rules(found, "console")
+    console.print(f"{len(found.rules)} drop rule(s) saved as version {version['version']}.")
+
+
+@rules.command("show")
+def rules_show(data_dir: DataDirOpt = None) -> None:
+    """The drop rules in force, as JSON."""
+    with _company_of(data_dir) as company:
+        found, version = company.drop_rules()
+    if version is None:
+        console.print("No drop rules: `zeal rules set FILE` sets them.")
+        return
+    typer.echo(json.dumps({**found.model_dump(mode="json"), "version": version}, indent=2))
+
+
+@rules.command("history")
+def rules_history(data_dir: DataDirOpt = None) -> None:
+    """Every version of the drop rules: who saved it, when, how many rules."""
+    with _company_of(data_dir) as company:
+        rows = company.history()
+    table = Table("Version", "Saved by", "At", "Rules")
+    for row in rows:
+        table.add_row(
+            str(row["version"]), row["by"] or "", row["at"][:16], str(len(row["value"]["rules"]))
+        )
+    console.print(table if rows else "No drop rules yet.")
 
 
 def _load_report(path: Path, hint: str) -> EvalReport:

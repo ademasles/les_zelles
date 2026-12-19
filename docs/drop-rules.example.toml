@@ -1,0 +1,35 @@
+# An example of a company's drop rules, made up: write your own, then load them with
+#   zeal rules set drop-rules.toml
+# They are kept in the server's database (each change as a new version), never in the
+# code. `label` is shown on the summary as written: use the words of your agencies.
+# Each rule can be turned off with `on = false` and stays saved.
+
+[[rules]]
+kind = "material"                     # pvc, aluminium, wood, steel, mixed
+label = "We do not make steel joinery"
+not_made = ["steel"]
+
+[[rules]]
+kind = "place"                        # by the postcode of the place of works
+label = "Works outside our area"
+departments = ["54", "55", "57", "88"]
+
+[[rules]]
+kind = "deadline"                     # whole days from today to the offer deadline
+label = "Too little time to price"
+min_days = 10
+
+[[rules]]
+kind = "lot_size"                     # units the DPGF counts, item types the CCTP describes
+label = "Lot too small to answer"
+min_units = 5
+
+[[rules]]
+kind = "asbestos"                     # a survey page on the joinery; never "no asbestos"
+label = "Asbestos on the joinery"
+
+[[rules]]
+kind = "penalty"                      # daily delay penalty: euros, or thousandths of the price
+label = "Delay penalty above what we accept"
+max_per_day = 500
+max_per_mille = 1

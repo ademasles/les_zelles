@@ -361,7 +361,36 @@ export interface PagesUnread {
 }
 
 /** The go/no-go summary: each part as its reader found it, with its passages. */
+/** A passage that shows why a drop rule is broken, met or left unchecked. */
+export interface DropPassage {
+  quote: string;
+  document: string | null;
+  page: number | null;
+  link?: string | null;
+}
+
+/** One of the company's drop rules, checked on the summary. */
+export interface DropCheck {
+  rule: number;
+  kind: "material" | "place" | "deadline" | "lot_size" | "asbestos" | "penalty";
+  /** The company's own words for the reason. */
+  label: string;
+  status: "drop" | "met" | "unchecked" | "pending";
+  /** Why it could not be checked. */
+  why?: string;
+  /** Materials ("aci"…) or the department ("67") read. */
+  found?: string[];
+  days?: number;
+  types?: number;
+  units?: number | null;
+  /** Survey pages on the joinery. */
+  pages?: number;
+  passages?: DropPassage[];
+}
+
 export interface TenderSummary {
+  /** The company's drop rules, broken ones first; empty when none are set. */
+  drops?: DropCheck[];
   folder: boolean;
   /** Parts still being read: ask again. */
   pending: ("cctp" | "terms" | "asbestos")[];

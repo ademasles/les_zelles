@@ -1,4 +1,5 @@
-"""Relational metadata: documents, jobs, reviewer feedback and recap reviews (SQLAlchemy 2, Alembic)."""
+"""Relational metadata: documents, jobs, reviewer feedback, recap reviews, users and company
+settings (SQLAlchemy 2, Alembic)."""
 
 from __future__ import annotations
 
@@ -132,6 +133,19 @@ class UserRow(Base):
     key_hash: Mapped[str] = mapped_column(String(64), unique=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class SettingRow(Base):
+    """One saved version of a company setting (its drop rules…): a change adds a row, so
+    the history of who changed what stays, and goes in backups with the database."""
+
+    __tablename__ = "company_settings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(64), index=True)
+    value: Mapped[dict[str, object]] = mapped_column(JSON)
+    user_name: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
 # The database's name before the product was named Zeal.

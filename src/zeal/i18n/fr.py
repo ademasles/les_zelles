@@ -831,6 +831,41 @@ _UI = {
     "in {n} day": "dans {n} jour",
     "in {n} days": "dans {n} jours",
     "today": "aujourd'hui",
+    # the company's drop rules on the summary
+    "{n} drop reason": "{n} motif d'abandon",
+    "{n} drop reasons": "{n} motifs d'abandon",
+    "The company's drop rules": "Règles d'abandon de l'entreprise",
+    "Drop reason": "Motif d'abandon",
+    "Still being read": "En cours de lecture",
+    "Not checked": "Non vérifié",
+    "Rule met": "Règle respectée",
+    "department {n}": "département {n}",
+    "{n} day left": "{n} jour restant",
+    "{n} days left": "{n} jours restants",
+    "{n} item type": "{n} type de menuiserie",
+    "{n} item types": "{n} types de menuiserie",
+    "{n} unit": "{n} unité",
+    "{n} units": "{n} unités",
+    "{n} survey page on the joinery": "{n} page de repérage sur les menuiseries",
+    "{n} survey pages on the joinery": "{n} pages de repérage sur les menuiseries",
+    "No frame material was found.": "Aucun matériau de menuiserie n'a été trouvé.",
+    "No place of works was found.": "Aucun lieu d'exécution n'a été trouvé.",
+    "The place gives no postcode.": "Le lieu ne donne pas de code postal.",
+    "No offer deadline was found.": "Aucune date limite de remise des offres n'a été trouvée.",
+    "The deadline gives no year.": "La date limite ne donne pas l'année.",
+    "No joinery item was found.": "Aucune menuiserie n'a été trouvée.",
+    "The DPGF counts no units.": "La DPGF ne compte pas d'unités.",
+    "The folder holds no asbestos survey: ask for one.": (
+        "Le dossier ne contient aucun repérage amiante : le demander."
+    ),
+    "No survey page on the joinery was found. Zeal never says there is no asbestos: read the surveys.": (
+        "Aucune page de repérage sur les menuiseries n'a été trouvée. Zeal ne dit jamais "
+        "qu'il n'y a pas d'amiante : lire les repérages."
+    ),
+    "No delay penalty was found.": "Aucune pénalité de retard n'a été trouvée.",
+    "The penalty is not given in the unit the rule sets.": (
+        "La pénalité n'est pas donnée dans l'unité que fixe la règle."
+    ),
     "closed {n} day ago": "close depuis {n} jour",
     "closed {n} days ago": "close depuis {n} jours",
     "The documents give {n} other answer: ": "Les pièces donnent {n} autre réponse : ",
