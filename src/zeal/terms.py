@@ -791,7 +791,7 @@ def _figure(
                 if skipped and skipped.search(_LEFT_OUT.sub(" ", between)):
                     continue
                 d = _DEROGATION.search(folded, n.end(), n.end() + _DEROGATION_REACH)
-                other = _DURATION.search(folded, d.end(), d.end() + 200) if d else None
+                other = _DURATION.search(folded, d.end(), d.end() + 260) if d else None
                 # the derogation about this period: said in its sentence or named again
                 if (
                     d is not None
@@ -825,7 +825,8 @@ def _sum(said: str) -> float:
     return float(said.replace(".", "").replace(",", ""))
 
 
-_AROUND = 250
+_AROUND = 160
+_LATE_PAPERS = re.compile(r"documents?|plans?|doe|dossiers?|remise|rendus?|reunions?|rapports?")
 
 
 def _penalty(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]]]:
@@ -840,7 +841,8 @@ def _penalty(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]]
     other = re.compile(
         r"absence|reunion|rendez|document|plans? d'execution|doe|dossier|remise|nettoyage|"
         r"repli|evacuation|levee des reserves|reserves|rapport|attestation|consultation|"
-        r"insertion|renseignements?|dissimul|sous-trait|reservations?|interruption"
+        r"insertion|renseignements?|dissimul|sous-trait|reservations?|interruption|"
+        r"delais? (?:partiels?|intermediaires?|distincts?)"
     )
     amount = re.compile(
         _SUM + r"\s*(?:€|euros?)\s*(?:ht|h\.t\.?|ttc)?\s*"
@@ -868,7 +870,7 @@ def _penalty(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]]
         bare = a.group(0).startswith(("par", "pour", "chaque")) and not re.match(
             r"[^.;]{0,20}(?:execution|delai|achevement)", folded[a.end() : a.end() + 40]
         )
-        if bare and other.search(folded, max(0, a.start() - _AROUND), a.end() + _AROUND):
+        if bare and _LATE_PAPERS.search(folded, max(0, a.start() - _AROUND), a.end() + _AROUND):
             continue
         # the anchor's sentence; when it gives no figure (a heading "Retard dans
         # l'exécution", then "Par dérogation au CCAG. La pénalité est de 1/300e…"), the
@@ -1045,8 +1047,10 @@ _READERS: dict[str, Reader] = {
         r"delai global (?:maximum|maximal)|"
         r"(?:travaux|chantier|prestations) [^.]{0,60}?sur une (?:periode|duree) "
         r"(?:previsionnelle )?(?:de |d')|"
-        # "le marché est conclu à compter de … pour une période de 14 mois"
-        r"marche [^.:]{0,200}?pour (?:une |la )?(?:periode|duree) (?:globale |totale )?(?:de |d')",
+        # "le marché court à compter de la période de préparation, pour une période de 14
+        # mois": the works' period, not the contract's term from its notification
+        r"marche [^.:]{0,200}?preparation[^.:]{0,40}?pour (?:une |la )?(?:periode|duree) "
+        r"(?:globale |totale )?(?:de |d')",
         # a threshold, bad weather or an extension is not the works' period
         skip=r"preparation|remise|documents?|doe|plans?|garantie|reception|offres?|etudes?|"
         r"excede|depasse|inferieure?|superieure?|egale?|au-dela|intemperi|prolong|"

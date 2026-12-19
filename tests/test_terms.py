@@ -788,3 +788,18 @@ def test_a_period_in_its_list_and_a_penalty_said_of_documents() -> None:
         "b. Retard sur délai global d'exécution, pénalité par jour calendaire : 400 € par jour."
     )
     assert first(overall, "penalty") == (400, "€ per day")
+
+
+def test_the_contract_term_and_a_penalty_near_subcontracting() -> None:
+    def first(text: str, field: str) -> tuple[Any, ...] | None:
+        found = [t for t in read_terms([(1, text)], "CCAP.pdf", "ccap") if t.field == field]
+        return (found[0].amount or found[0].text, found[0].unit) if found else None
+
+    term = "Durée du marché. Le marché est conclu pour une période de 16 mois à compter de sa notification."
+    assert first(term, "duration") is None
+    penalty = (
+        "Le titulaire peut sous-traiter une partie des prestations dans les conditions du CCAG. "
+        "En cas de dépassement, le titulaire encourt la pénalité suivante (calendaire par jour "
+        "de retard), égale à : 250 € HT."
+    )
+    assert first(penalty, "penalty") == (250, "€ per day")
