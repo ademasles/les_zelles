@@ -428,6 +428,20 @@ def test_what_is_not_a_period_or_a_weight() -> None:
         "criteria",
     )
     assert criteria == "Prix 60 pts; valeur technique 40 pts"
+    noted = first(
+        "Critères de jugement : le prix noté sur 60 points, la valeur technique notée sur 40 "
+        "points.",
+        "criteria",
+    )
+    assert noted == "prix 60 pts; valeur technique 40 pts"
+    assert first("Délai de paiement : délai global maximum de 30 jours.", "duration") is None
+    assert (
+        first(
+            "L'assurance couvre pendant toute la durée d'exécution du marché un délai de 10 jours.",
+            "duration",
+        )
+        is None
+    )
 
 
 def test_a_preparation_said_left_out_and_a_penalty_under_its_heading() -> None:

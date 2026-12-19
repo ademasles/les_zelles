@@ -477,7 +477,7 @@ _CRITERION_NAME = (
     r"(?:valeur|qualite|criteres?) environnementa(?:le|l)s?|environnement|"
     r"developpement durable|insertion (?:sociale|professionnelle)|moyens humains)"
 )
-_WEIGHT = r"(?<!sur )(?<!/)(\d{1,3}(?:[.,]\d+)?)"  # not a mark's scale: "notée sur 100 points"
+_WEIGHT = r"(?<!/)(?!(?<=sur )100(?!\d))(\d{1,3}(?:[.,]\d+)?)"  # not a mark's scale: "notée sur 100 points"
 _WEIGHT_FIRST = re.compile(
     _WEIGHT + r"\s*(%|points?|pts)\s*[:\-–)]?\s*(?:pour (?:le |la )?)?" + _CRITERION_NAME
 )
@@ -646,17 +646,25 @@ def _said(n: re.Match[str]) -> dict[str, Any]:
     return {"amount": amount, "unit": _UNITS[n.group(3)]}
 
 
-def _figure(pattern: str, skip: str | None = None, *, before: str | None = None) -> Reader:
+def _figure(
+    pattern: str, skip: str | None = None, *, before: str | None = None, lead: str | None = None
+) -> Reader:
     """A figure with its unit after a phrase, in the same sentence; `skip` passes over a
     figure whose words between say it is something else (the preparation inside the
     works' period, a documents' delay, a threshold), and the next figure may then be the
-    one; `before` reads a figure said ahead of its phrase too ("1 mois de préparation")."""
+    one; `before` reads a figure said ahead of its phrase too ("1 mois de préparation");
+    `lead` passes over a phrase in a sentence about something else ("Délai de paiement :
+    délai global maximum de 30 jours")."""
     anchor = re.compile(pattern)
     skipped = re.compile(skip) if skip else None
+    led = re.compile(lead) if lead else None
     ahead = re.compile(_DURATION.pattern + before) if before else None
 
     def read(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]]]:
         for a in anchor.finditer(folded):
+            opening = max(0, folded.rfind(". ", 0, a.start()) + 2, a.start() - 200)
+            if led and led.search(folded, opening, a.start()):
+                continue
             stop = folded.find(". ", a.end())
             stop = min(len(folded), a.end() + 160, stop if stop >= 0 else len(folded))
             for n in _DURATION.finditer(folded, a.end(), stop):
@@ -904,11 +912,14 @@ _READERS: dict[str, Reader] = {
         skip=r"preparation|remise|documents?|doe|plans?|garantie|reception|offres?|etudes?|"
         r"excede|depasse|inferieure?|superieure?|egale?|au-dela|intemperi|prolong|"
         r"paiement|reglement|mandat|validite|nouveau delai",
+        # a payment's or an insurance's sentence: "pendant toute la durée d'exécution …"
+        lead=r"paiement|reglement|assurance|pendant|garantie",
     ),
     "preparation": _figure(
         r"(?:periode|duree|delai) (?:de |d')?(?:la )?preparation"
         r"(?! (?:exclue?|non comprise?|en sus))|periode preparatoire",
         skip=r"exclue?|non comprise?|ordre de service|demarr|transmi|remise",
+        lead=r"ordre de service|demarr|transmi",
         before=r"(?: calendaires| ouvres| ouvrables)? (?:de |d')(?:(?:la )?periode (?:de )?)?"
         r"preparation(?! (?:exclue?|non comprise?|en sus))",
     ),
