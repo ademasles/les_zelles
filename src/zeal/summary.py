@@ -97,7 +97,8 @@ def materials(sheet: SpecSheet, recap: Recap | None = None) -> list[dict[str, An
     windows, doors and glazed walls are made of, each with how many of their types are
     (an item's own material, else the clause it inherits). A material the CCTP only cites
     (another lot's, the old joinery's, a shutter's, a comparison) is no item's, so it is
-    not shown. With no item that gives one, the materials the CCTP names, each with the
+    not shown. `made` lists each item with the passage it takes the material from. With no
+    item that gives one, the materials the CCTP names, each with the
     first passage that names it."""
     found: dict[str, dict[str, Any]] = {}
     for column in recap.columns if recap else []:
@@ -130,9 +131,14 @@ def materials(sheet: SpecSheet, recap: Recap | None = None) -> list[dict[str, An
                     "page": value.page,
                     "chunk_id": value.chunk_id,
                     "items": 0,
+                    "made": [],
                 },
             )
             entry["items"] += 1
+            # each item made of it, with the passage that says so: a drop rule weighs them
+            entry["made"].append(
+                {"title": column.title, "quote": value.quote or value.value, "page": value.page}
+            )
     if found:
         return sorted(found.values(), key=lambda m: -m["items"])
     for req in sheet.requirements:
@@ -159,20 +165,32 @@ def _unit(line: DpgfLine) -> bool:
 
 def items(recap: Recap) -> list[dict[str, Any]]:
     """The joinery items the CCTP describes, by kind, and how many units the DPGF prices
-    for them where its lines count units (none where it gives no count)."""
+    for them where its lines count units (none where it gives no count). `uncounted` is
+    how many items no DPGF line counts (a blank quantity is no count, never 0): their
+    kind's units then fall short. `titles` are the items' headings."""
     kinds: dict[str, dict[str, Any]] = {}
     seen: set[tuple[str, int]] = set()
     for column in recap.columns:
         if column.kind is None:
             continue
-        entry = kinds.setdefault(column.kind.value, {"kind": column.kind.value, "items": 0})
+        entry = kinds.setdefault(
+            column.kind.value,
+            {"kind": column.kind.value, "items": 0, "uncounted": 0, "titles": []},
+        )
         entry["items"] += 1
+        entry["titles"].append(column.title)
+        counted = False
         for line in column.lines:
-            if (line.sheet, line.row) in seen or line.for_memory or line.quantity is None:
+            if line.for_memory or not line.quantity:
+                continue
+            if not _unit(line) or _PART.search(line.designation):
+                continue
+            counted = True
+            if (line.sheet, line.row) in seen:
                 continue
             seen.add((line.sheet, line.row))
-            if _unit(line) and not _PART.search(line.designation):
-                entry["units"] = entry.get("units", 0) + line.quantity
+            entry["units"] = entry.get("units", 0) + line.quantity
+        entry["uncounted"] += not counted
     return list(kinds.values())
 
 

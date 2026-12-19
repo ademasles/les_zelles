@@ -6,7 +6,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { FileText, Printer } from "lucide-preact";
 import { KIND } from "../components/TenderFiles";
-import { tenders, type FileKind, type SurveyPage, type Term, type TenderSummary } from "../lib/api";
+import { tenders, type DropCheck, type FileKind, type SurveyPage, type Term, type TenderSummary } from "../lib/api";
 import { count, say, t } from "../lib/i18n";
 import { spans } from "../lib/pages";
 import { href, type Step } from "../lib/router";
@@ -113,6 +113,90 @@ function TermRow({ id, name, term, links }: { id: string; name: string; term: Te
   );
 }
 
+/** Why a drop rule could not be checked. */
+const UNCHECKED: Record<string, string> = {
+  no_material: say("No frame material was found."),
+  no_place: say("No place of works was found."),
+  no_postcode: say("The place gives no postcode."),
+  no_deadline: say("No offer deadline was found."),
+  no_year: say("The deadline gives no year."),
+  no_items: say("No joinery item was found."),
+  no_units: say("The DPGF counts no units."),
+  units_partial: say("Some items have no quantity in the DPGF: the units read are too few to judge."),
+  material_cited: say("The CCTP names it, but no item to supply is made of it: read the passage."),
+  no_survey: say("The folder holds no asbestos survey: ask for one."),
+  read_surveys: say("No survey page on the joinery was found. Zeal never says there is no asbestos: read the surveys."),
+  no_penalty: say("No delay penalty was found."),
+  penalty_form: say("The penalty is not given in the unit the rule sets."),
+};
+
+const STATUS: Record<DropCheck["status"], [string, string]> = {
+  drop: [say("Drop reason"), "summary-late"],
+  pending: [say("Still being read"), "muted"],
+  unchecked: [say("Not checked"), "summary-soon"],
+  met: [say("Rule met"), "muted"],
+};
+
+/** What was read for the rule, in words. */
+function read(d: DropCheck): string {
+  if (d.kind === "material" && d.found?.length) return d.found.map((m) => t(MATERIALS[m] ?? m)).join(", ");
+  if (d.kind === "item_kind" && d.counts)
+    return Object.entries(d.counts)
+      .map(([k, n]) => (ITEMS[k] ? count(n, ITEMS[k]![0], ITEMS[k]![1]) : k))
+      .join(", ");
+  if (d.kind === "place" && d.found?.length) return t("department {n}", { n: d.found[0]! });
+  if (d.kind === "deadline" && d.days != null)
+    return d.days < 0 ? count(-d.days, "closed {n} day ago", "closed {n} days ago") : count(d.days, "{n} day left", "{n} days left");
+  if (d.kind === "lot_size" && d.types != null) {
+    const types = count(d.types, "{n} item type", "{n} item types");
+    return d.units != null ? `${types}, ${count(d.units, "{n} unit", "{n} units")}` : types;
+  }
+  if (d.kind === "asbestos" && d.pages) return count(d.pages, "{n} survey page on the joinery", "{n} survey pages on the joinery");
+  return "";
+}
+
+/** The company's drop rules, at the top: the broken ones with their passages, then those
+ * that could not be checked, then those met. */
+function Drops({ drops }: { drops: DropCheck[] }) {
+  if (!drops.length) return null;
+  const broken = drops.filter((d) => d.status === "drop").length;
+  return (
+    <section class={broken ? "summary-drops is-drop" : "summary-drops"} aria-labelledby="drops-title">
+      <h3 id="drops-title" class="summary-heading">
+        {broken ? count(broken, "{n} drop reason", "{n} drop reasons") : t("The company's drop rules")}
+      </h3>
+      <dl class="terms">
+        {drops.map((d) => {
+          const [word, tone] = STATUS[d.status];
+          const said = read(d);
+          return (
+            <div class="term">
+              <dt>{d.label}</dt>
+              <dd>
+                <p class="term-value">
+                  <span class={tone}>{t(word)}</span>
+                  {said && <> · {said}</>}
+                </p>
+                {d.why && UNCHECKED[d.why] && <p class="small sheet-why">{t(UNCHECKED[d.why]!)}</p>}
+                {d.status !== "met" && d.passages?.length ? (
+                  <ul class="term-passages">
+                    {d.passages.map((p) => (
+                      <li>
+                        <blockquote class="summary-quote">{p.quote}</blockquote>
+                        {p.document && <Source file={p.document} page={p.page} link={p.link ?? undefined} />}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
+    </section>
+  );
+}
+
 function Missing({ names }: { names: string[] }) {
   if (!names.length) return null;
   return (
@@ -198,6 +282,7 @@ export function SummaryStep({ id }: { id: string }) {
 
       {s && (
         <>
+          <Drops drops={s.drops ?? []} />
           <h3 class="summary-heading">{t("The lot")}</h3>
           <dl class="terms">
             {lot && (

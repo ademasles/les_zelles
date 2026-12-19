@@ -213,10 +213,23 @@ def test_units_count_assemblies_and_not_a_shutter_s_controls() -> None:
         ],
     )
     recap = Recap(filename="cctp.pdf", template=DEFAULT_TEMPLATE, columns=[window, shutter])
+    titles = ["2.1 Ensemble menuisé"]
     assert items(recap) == [
-        {"kind": "window", "items": 1, "units": 6},
-        {"kind": "shutter", "items": 1, "units": 12},
+        {"kind": "window", "items": 1, "units": 6, "uncounted": 0, "titles": titles},
+        {
+            "kind": "shutter",
+            "items": 1,
+            "units": 12,
+            "uncounted": 0,
+            "titles": ["2.4 Volets roulants"],
+        },
     ]
+    # a blank quantity is no count: the item is uncounted, never 0 units
+    blank = RecapColumn(
+        title="2.2 Porte", kind=ItemKind.DOOR, lines=[line(12, "Porte d'entrée", "u", 0)]
+    )
+    recap = Recap(filename="cctp.pdf", template=DEFAULT_TEMPLATE, columns=[blank])
+    assert items(recap) == [{"kind": "door", "items": 1, "uncounted": 1, "titles": ["2.2 Porte"]}]
 
 
 def _summary_done(client: TestClient, doc: str) -> dict[str, Any]:

@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import datetime
 import json
 import logging
 import sys
@@ -44,6 +45,8 @@ from zeal.asbestos import read_tender_surveys
 from zeal.config import Settings, get_settings
 from zeal.domain.dpgf import DpgfLine
 from zeal.domain.spec import FIELD_CATALOG
+from zeal.drops import DropRules
+from zeal.drops import check as check_drops
 from zeal.exports import to_csv, to_xlsx
 from zeal.extraction.confidence import rules_to_check
 from zeal.handover import (
@@ -68,6 +71,7 @@ from zeal.qa import Answer, answer_question
 from zeal.recap import draft_for, load_templates, recap_to_xlsx
 from zeal.rendering import highlight_boxes, render_page
 from zeal.review import ReviewAction, ReviewedRecap, in_language, keys_zip, review_recap
+from zeal.storage.company import CompanySettings
 from zeal.storage.db import FeedbackRow
 from zeal.storage.users import UserError, Users
 from zeal.storage.workspace import DocumentNotFoundError, LoadedDocument, Workspace
@@ -89,6 +93,7 @@ class State:
         self.auth = Authenticator(
             server_key, Users(self.workspace.sessions), workspace_secret(settings.data_dir)
         )
+        self.company = CompanySettings(self.workspace.sessions)
         self.jobs = JobManager(settings, self.workspace, llm=self.llm, embedder=self.embedder)
         self.tools = ToolRegistry()
         self.tool_ctx = ToolContext(load=self.workspace.load, list_documents=self._list)
@@ -289,6 +294,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except UserError as exc:
             raise HTTPException(404, str(exc)) from exc
         return Response(status_code=204)
+
+    # --------------------------------------------------------- company settings
+    def settings_admin(who: Who) -> Principal:
+        if not who.admin:
+            raise HTTPException(403, "only an administrator changes the company's settings")
+        return who
+
+    SettingsAdmin = Annotated[Principal, Depends(settings_admin)]  # noqa: N806
+
+    @app.get("/api/v1/settings/drop-rules", tags=["settings"], dependencies=[api])
+    async def drop_rules(state: StateDep) -> dict[str, Any]:
+        """The company's drop rules, checked on every tender's summary, and their version
+        (none until an administrator sets them)."""
+        rules, version = await asyncio.to_thread(state.company.drop_rules)
+        return {**rules.model_dump(mode="json"), "version": version}
+
+    @app.put("/api/v1/settings/drop-rules", tags=["settings"])
+    async def set_drop_rules(
+        state: StateDep, who: SettingsAdmin, body: DropRules
+    ) -> dict[str, Any]:
+        """Replace the drop rules; the earlier version is kept in their history."""
+        version = await asyncio.to_thread(state.company.set_drop_rules, body, who.name)
+        return {**body.model_dump(mode="json"), "version": version}
+
+    @app.get("/api/v1/settings/drop-rules/history", tags=["settings"])
+    async def drop_rules_history(state: StateDep, who: SettingsAdmin) -> list[dict[str, Any]]:
+        """Every version of the drop rules, newest first, with who saved it and when."""
+        return await asyncio.to_thread(state.company.history)
 
     @app.get("/api/v1/info", tags=["meta"], dependencies=[api])
     async def info(state: StateDep) -> dict[str, Any]:
@@ -825,7 +858,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         materials and how much joinery the lot holds, the consultation's dates and terms,
         the asbestos surveys' pages on joinery, and what the folder holds, lacks or gives no
         text to read; each fact with its passage, page and file. A part still being read is
-        named in ``pending``: ask again to see it."""
+        named in ``pending``: ask again to see it. ``drops`` checks the company's drop
+        rules on it, the broken ones first."""
         ws = state.workspace
         try:
             if not ws.path(document_id).is_dir():
@@ -878,7 +912,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         links = {
             f["path"]: f"/api/v1/documents/{document_id}/folder/{n}" for n, f in enumerate(listing)
         }
-        return summarise(
+        found = summarise(
             listing=listing,
             links=links,
             lot=await asyncio.to_thread(ws.folder_lot, document_id),
@@ -892,6 +926,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ocr=settings.ocr_enabled and ocr_engine() is not None,
             pending=pending,
         )
+        rules, _ = await asyncio.to_thread(state.company.drop_rules)
+        found["drops"] = check_drops(rules, found, datetime.date.today())
+        return found
 
     @app.get("/api/v1/documents/{document_id}/folder/{n}", tags=["documents"], dependencies=[api])
     async def folder_file(state: StateDep, document_id: str, n: int) -> Response:
