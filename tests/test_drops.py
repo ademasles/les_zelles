@@ -77,6 +77,17 @@ def test_a_material_the_company_does_not_make_drops_the_tender_with_its_passage(
     found = _one(rule, _summary(materials=[cited]))
     assert found["status"] == "unchecked" and found["why"] == "material_cited"
     assert found["passages"][0]["page"] == 9
+    # items whose material comes from a standard's line, or roof windows (the roofer's)
+    made = [
+        {"title": "Fenêtres de toit", "quote": "fenêtres de toit en acier", "page": 5},
+        {"title": "Châssis A", "quote": "selon NF EN 10025 acier", "page": 6},
+    ]
+    steel_cited = {**steel, "items": 2, "made": made}
+    found = _one(rule, _summary(materials=[steel_cited]))
+    assert found["why"] == "material_cited"
+    doors = {"title": "Portes de service", "quote": "portes en acier galvanisé", "page": 7}
+    found = _one(rule, _summary(materials=[{**steel_cited, "made": [*made, doors]}]))
+    assert found["status"] == "drop" and found["passages"][0]["page"] == 7
     assert _one(rule, _summary(pending=["cctp"]))["status"] == "pending"
 
 
@@ -95,7 +106,9 @@ def test_a_kind_of_joinery_the_company_does_not_supply_drops_the_tender() -> Non
     roof = [
         {"kind": "facade", "items": 2, "titles": ["Verrière zénithale", "Dépose du mur-rideau"]}
     ]
-    assert _one(rule, _summary(items=roof))["status"] == "met"
+    assert _one(rule, _summary(items=roof)) | {"rule": 0} == {
+        "rule": 0, "kind": "item_kind", "label": "reason", "status": "met", "found": []
+    }  # fmt: skip
     walls = [
         {"kind": "facade", "items": 2, "titles": ["Mur-rideau hall", "Dépose et repose châssis"]}
     ]
@@ -167,6 +180,10 @@ def test_the_lot_s_size_is_its_units_and_types_without_shutters() -> None:
     assert found["status"] == "unchecked" and found["why"] == "units_partial"
     found = _one({"kind": "lot_size", "max_units": 1}, _summary(items=partial))
     assert found["status"] == "drop" and found["broken"] == ["many_units"]
+    # a floor that already reaches the minimum meets it; below a maximum, it cannot tell
+    assert _one({"kind": "lot_size", "min_units": 2}, _summary(items=partial))["status"] == "met"
+    found = _one({"kind": "lot_size", "max_units": 5}, _summary(items=partial))
+    assert found["why"] == "units_partial"
     with pytest.raises(ValidationError):
         _rules({"kind": "lot_size"})
 

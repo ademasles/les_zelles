@@ -97,7 +97,8 @@ def materials(sheet: SpecSheet, recap: Recap | None = None) -> list[dict[str, An
     windows, doors and glazed walls are made of, each with how many of their types are
     (an item's own material, else the clause it inherits). A material the CCTP only cites
     (another lot's, the old joinery's, a shutter's, a comparison) is no item's, so it is
-    not shown. With no item that gives one, the materials the CCTP names, each with the
+    not shown. `made` lists each item with the passage it takes the material from. With no
+    item that gives one, the materials the CCTP names, each with the
     first passage that names it."""
     found: dict[str, dict[str, Any]] = {}
     for column in recap.columns if recap else []:
@@ -130,9 +131,14 @@ def materials(sheet: SpecSheet, recap: Recap | None = None) -> list[dict[str, An
                     "page": value.page,
                     "chunk_id": value.chunk_id,
                     "items": 0,
+                    "made": [],
                 },
             )
             entry["items"] += 1
+            # each item made of it, with the passage that says so: a drop rule weighs them
+            entry["made"].append(
+                {"title": column.title, "quote": value.quote or value.value, "page": value.page}
+            )
     if found:
         return sorted(found.values(), key=lambda m: -m["items"])
     for req in sheet.requirements:

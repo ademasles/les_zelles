@@ -142,11 +142,42 @@ def _terms_wait(summary: dict[str, Any]) -> bool:
     return bool({"cctp", "terms"} & set(summary.get("pending", [])))
 
 
+# a material named in a standard's reference or title says nothing of what is supplied
+_STANDARD = re.compile(
+    r"\b(?:NF\s*)?(?:EN|ISO|DTU|NF\s+[A-Z])\s*[\d.-]{2,}|\bnormes?\b|\bDTU\b|\bfascicule\b",
+    re.IGNORECASE,
+)
+# roof windows are the roofer's in French tenders: a joinery lot that lists them
+# rarely supplies them
+_ROOF_WINDOW = re.compile(
+    r"fen[êe]tres?\s+(?:de\s+)?toit|ch[âa]ssis\s+(?:de\s+)?toit|tabati[èe]res?|velux",
+    re.IGNORECASE,
+)
+
+
+def _made_of(item: dict[str, Any]) -> bool:
+    """Whether an item is one supplied made of the material: not from a standard's line,
+    not a roof window."""
+    return not _STANDARD.search(item["quote"]) and not _ROOF_WINDOW.search(item["title"])
+
+
+def _weighed(material: dict[str, Any]) -> dict[str, Any]:
+    """A material with only the items truly made of it, by what their passage says, and
+    the first such passage."""
+    made = material.get("made")
+    if made is None:
+        return material
+    kept = [i for i in made if _made_of(i)]
+    first = (kept or made or [None])[0]
+    found = {**material, "items": len(kept)}
+    return {**found, "quote": first["quote"], "page": first["page"]} if first else found
+
+
 def _material(rule: MaterialRule, s: dict[str, Any], today: date) -> dict[str, Any]:
     if "cctp" in s.get("pending", []):
         return {"status": "pending"}
     banned = {MATERIALS[m] for m in rule.not_made}
-    said = [m for m in s.get("materials", []) if m["material"] in banned]
+    said = [_weighed(m) for m in s.get("materials", []) if m["material"] in banned]
     if said and not any(m.get("items") for m in said):
         # only cited in the CCTP (a standard, another lot, the old joinery): no item is
         # made of it, so it is shown to read, not taken for a reason
@@ -205,7 +236,7 @@ def _item_kind(rule: ItemKindRule, s: dict[str, Any], today: date) -> dict[str, 
     said = [k for k in rule.not_made if kinds.get(k)]
     if said:
         return {"status": "drop", "found": said, "counts": {k: kinds[k] for k in said}}
-    return {"status": "met", "found": sorted(kinds)}
+    return {"status": "met", "found": sorted(k for k, n in kinds.items() if n)}
 
 
 def department(place: str) -> str | None:
@@ -289,7 +320,10 @@ def _lot_size(rule: LotSizeRule, s: dict[str, Any], today: date) -> dict[str, An
     found: dict[str, Any] = {"types": types, "units": units, "uncounted": uncounted}
     if broken:
         return {"status": "drop", **found, "broken": broken}
-    units_unknown = units is None or (uncounted and rule.min_units is not None)
+    # the units read are a floor: reaching the minimum already, they meet it
+    reached = units is not None and rule.min_units is not None and units >= rule.min_units
+    short = rule.min_units is not None and not reached
+    units_unknown = units is None or (uncounted and (short or rule.max_units is not None))
     if units_unknown and (rule.min_units is not None or rule.max_units is not None):
         why = "no_units" if units is None else "units_partial"
         return {"status": "unchecked", "why": why, **found}
