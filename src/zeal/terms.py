@@ -154,7 +154,36 @@ _DAY = re.compile(
 # a list of lots is not a date: "lots 01-02-04"
 _LOTS_BEFORE = re.compile(r"lots?\s*(?:n\s*°|n°|no\.?)?\s*$")
 _TIME = re.compile(r"(?<!\d)(\d{1,2})\s*(?:h|heures?|:)\s*(\d{2})?(?!\d)")
-_DURATION = r"(\d{1,3})\s*(mois|semaines?|jours?)"
+# a number of months, weeks or days, in figures or words: "8 mois", "trois (3) mois", "d'un
+# mois", "(15) jours"
+_NUMBER_WORDS = {
+    "quatre-vingt-dix": 90,
+    "quarante-cinq": 45,
+    "dix-huit": 18,
+    "soixante": 60,
+    "quarante": 40,
+    "trente": 30,
+    "vingt": 20,
+    "quinze": 15,
+    "douze": 12,
+    "onze": 11,
+    "dix": 10,
+    "neuf": 9,
+    "huit": 8,
+    "sept": 7,
+    "six": 6,
+    "cinq": 5,
+    "quatre": 4,
+    "trois": 3,
+    "deux": 2,
+    "une": 1,
+    "un": 1,
+}
+_NUMBER = r"(\d{1,3}|" + "|".join(_NUMBER_WORDS) + r")"
+_DURATION = re.compile(
+    rf"(?<![\w-]){_NUMBER}\)?\s*(?:\(\s*(?:\d{{1,3}}|[a-z-]+)\s*\)\s*)?(mois|semaines?|jours?)"
+    r"(?![a-z])"
+)
 _UNITS = {
     "mois": "months",
     "semaine": "weeks",
@@ -440,21 +469,59 @@ def _visit_date(folded: str, at: int) -> tuple[str, int] | None:
 
 _CRITERION_NAME = (
     r"(prix(?: des prestations| global| de l'offre| des travaux)?|critere prix|"
+    r"cout(?: global)?(?: de l'offre)?|montant(?: de l'offre)?|offre (?:economique|financiere)|"
+    r"valeur (?:economique|financiere)|"
     r"valeur technique(?: de l'offre)?|qualite technique|delais?(?: d'execution)?|"
     r"memoire technique|methodologie|planning|"
     r"performances? (?:en matiere de )?(?:protection de l'environnement|environnementales?)|"
+    r"(?:valeur|qualite|criteres?) environnementa(?:le|l)s?|environnement|"
     r"developpement durable|insertion (?:sociale|professionnelle)|moyens humains)"
 )
+_WEIGHT = r"(\d{1,3}(?:[.,]\d+)?)"
 _WEIGHT_FIRST = re.compile(
-    r"(\d{1,3}(?:[.,]\d+)?)\s*(%|points?|pts)\s*[:\-–)]?\s*(?:pour (?:le |la )?)?" + _CRITERION_NAME
+    _WEIGHT + r"\s*(%|points?|pts)\s*[:\-–)]?\s*(?:pour (?:le |la )?)?" + _CRITERION_NAME
 )
-_CRITERION = re.compile(
-    r"(prix(?: des prestations| global| de l'offre| des travaux)?|valeur technique|"
-    r"qualite technique|delais?(?: d'execution)?|memoire technique|methodologie|planning|"
-    r"performances? (?:en matiere de )?(?:protection de l'environnement|environnementales?)|"
-    r"developpement durable|insertion (?:sociale|professionnelle)|moyens humains)"
-    r"[^%\d]{0,50}?(\d{1,3}(?:[.,]\d+)?)\s*(%|points?|pts)"
+_CRITERION = re.compile(_CRITERION_NAME + r"[^%\d]{0,50}?" + _WEIGHT + r"\s*(%|points?|pts)")
+# a weight in a table whose column heading gives the unit: "Critères | Pondération (%)"
+_CRITERION_BARE = re.compile(
+    _CRITERION_NAME + r"[^%\d]{0,50}?" + _WEIGHT + r"(?![\d%])"
+    r"(?!\s*(?:%|points?|pts|mois|semaines?|jours?|€|euros?|ans?)(?![a-z]))"
 )
+_PRICE_NAMED = re.compile(r"prix|cout|montant|economique|financier")
+
+
+def _criterion_key(name: str) -> str:
+    """One criterion however often it is named: "prix" and "prix des prestations" are one,
+    "valeur technique" and "valeur économique" two."""
+    words = re.sub(r"^criteres? ", "", name).split(" ")
+    return " ".join(words[:2]) if words[0] in ("valeur", "qualite", "offre") else words[0]
+
+
+def _weights(
+    text: str, window: str, at: int, hits: list[tuple[int, int, str, str, str]]
+) -> tuple[list[str], float, int]:
+    """The criteria a list gives in turn, to 100: a sub-criterion that would pass 100 is a
+    main one's part ("valeur technique 40 % : méthodologie 20, moyens 20"), not the next."""
+    parts: list[str] = []
+    names: set[str] = set()
+    total = 0.0
+    end = at
+    taken_to = -1
+    for start, stop, name, weight, unit in sorted(hits):
+        key = _criterion_key(name)
+        amount = float(weight.replace(",", "."))
+        if start < taken_to or key in names or total + amount > 100.001:
+            continue
+        names.add(key)
+        taken_to = stop
+        found = window.find(name, start, stop)
+        original = text[at + found : at + found + len(name)]
+        parts.append(f"{original} {weight} {'%' if unit == '%' else 'pts'}")
+        total += amount
+        end = at + stop
+        if total >= 100 or len(parts) >= 6:
+            break
+    return parts, total, end
 
 
 def _criteria(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]]]:
@@ -465,31 +532,27 @@ def _criteria(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]
     )
     for a in anchor.finditer(folded):
         window = folded[a.end() : a.end() + 1600]
-        hits: list[tuple[int, int, str, str, str]] = []
-        for c in _CRITERION.finditer(window):
-            hits.append((c.start(), c.end(), c.group(1), c.group(2), c.group(3)))
-        for c in _WEIGHT_FIRST.finditer(window):
-            hits.append((c.start(), c.end(), c.group(3), c.group(1), c.group(2)))
-        hits.sort()
-        parts: list[str] = []
-        names: set[str] = set()
-        total = 0.0
-        end = a.end()
-        taken_to = -1
-        for start, stop, name, weight, unit in hits:
-            key = re.sub(r"^critere ", "", name).split(" ")[0]
-            if start < taken_to or key in names:
-                continue
-            names.add(key)
-            taken_to = stop
-            at = window.find(name, start, stop)
-            original = text[a.end() + at : a.end() + at + len(name)]
-            parts.append(f"{original} {weight} {'%' if unit == '%' else 'pts'}")
-            total += float(weight.replace(",", "."))
-            end = a.end() + stop
-            if total >= 100 or len(parts) >= 6:
-                break
-        if parts and any("prix" in _fold(p) for p in parts):
+        hits = [
+            (c.start(), c.end(), c.group(1), c.group(2), c.group(3))
+            for c in _CRITERION.finditer(window)
+        ]
+        hits += [
+            (c.start(), c.end(), c.group(3), c.group(1), c.group(2))
+            for c in _WEIGHT_FIRST.finditer(window)
+        ]
+        parts, total, end = _weights(text, window, a.end(), hits)
+        head = window[:300]
+        if not parts and ("%" in head or "ponderation" in head or "points" in head):
+            # the unit only in a column's heading: the bare weights, when they make 100
+            unit = "%" if "%" in head else "pts"
+            bare = [
+                (c.start(), c.end(), c.group(1), c.group(2), unit)
+                for c in _CRITERION_BARE.finditer(window)
+            ]
+            parts, total, end = _weights(text, window, a.end(), bare)
+            if abs(total - 100) > 0.001 or len(parts) < 2:
+                parts = []
+        if parts and any(_PRICE_NAMED.search(_fold(p)) for p in parts):
             yield a.start(), end, {"text": "; ".join(parts)}
 
 
@@ -530,30 +593,83 @@ def _variants(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]
             yield a.start(), a.end(), {"code": "allowed"}
 
 
+_OPTION = re.compile(
+    r"prestations? supplementaires? eventuelles?|(?<![a-z])p\.?\s?s\.?\s?e(?![a-z])\.?"
+)
+_NO_OPTION = re.compile(
+    r"aucune|pas de|sans objet|ne comporte pas|neant|n'(?:est|sont) pas prevue?s?|"
+    r"ne (?:prevoit|sont|seront) pas|non prevue?s?|(?<![a-z])ni (?:de |d')?(?:pse|prestations?)|"
+    r"sans (?:pse|prestations?)"
+)
+# the variants' answer just before, which is not the options': "Variantes : aucune. PSE …"
+_VARIANTS_SAID = re.compile(
+    r"(?:aucune|pas de) variantes?|variantes?\s*:?\s*(?:aucune|sans objet|non autorisee?s?|"
+    r"interdites?|refusees?|(?:ne sont|n'est|ne seront) pas \w+|autorisee?s?|admises?)"
+)
+# a line of the contents: "Prestations supplémentaires éventuelles ........ 12"
+_CONTENTS_LINE = re.compile(r"[^.]{0,60}?(?:\.{4,}|…{2,}|_{4,})\s*\d{1,3}(?!\d)")
+
+
 def _options(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]]]:
-    for a in re.finditer(
-        r"prestations? supplementaires? eventuelles?|(?<![a-z])pse(?![a-z])", folded
-    ):
-        near = folded[max(0, a.start() - 60) : a.end() + 80]
-        code = (
-            "none" if re.search(r"aucune|pas de|sans objet|ne comporte pas|neant", near) else "yes"
-        )
-        yield a.start(), a.end(), {"code": code}
+    found = list(_OPTION.finditer(folded))
+    for i, a in enumerate(found):
+        if _CONTENTS_LINE.match(folded, a.end()):
+            continue
+        # a heading whose lines name each lot's options: those lines say whose they are
+        nxt = found[i + 1] if i + 1 < len(found) else None
+        if nxt and nxt.start() - a.end() < 300:
+            line = folded[max(a.end(), nxt.start() - 60) : nxt.end() + 60]
+            if _LOT_SAID.search(line) and not _LOT_SAID.search(
+                folded[max(0, a.start() - 40) : a.end()]
+            ):
+                continue
+        before = folded[max(0, a.start() - 60) : a.start()]
+        before = _VARIANTS_SAID.sub(" ", before[before.rfind(". ") + 1 :])
+        near = before + folded[a.start() : a.end() + 80]
+        yield a.start(), a.end(), {"code": "none" if _NO_OPTION.search(near) else "yes"}
 
 
-def _figure(pattern: str, skip: str | None = None) -> Reader:
-    """A figure with its unit after a phrase; `skip` passes over a figure whose words
-    between say it is something else (the preparation inside the works' period, a
-    documents' delay)."""
-    compiled = re.compile(pattern + r"([^.]{0,110}?)" + _DURATION)
+# what a period is said to hold or leave out, which says nothing of whose its figure is:
+# "(période de préparation exclue)", "préparation de 2 mois comprise", "hors DOE"
+_LEFT_OUT = re.compile(
+    r"(?:hors|y compris|non compris\w*|compris\w*|inclus\w*|exclu\w*|sans)\s+(?:la |le |les |l')?"
+    r"(?:(?:periode|duree|delai) (?:de |d')?)?(?:preparation|doe|documents?|etudes?)|"
+    r"(?:(?:la |le )?(?:periode|duree|delai) (?:de |d')?)?(?:preparation|doe)"
+    r"(?: (?:de |d')[^,;()]{0,20}?)?\s+(?:non )?(?:inclu|exclu|compris)\w*"
+)
+
+
+def _amount(said: str) -> float:
+    return float(said) if said.isdigit() else float(_NUMBER_WORDS[said])
+
+
+def _figure(pattern: str, skip: str | None = None, *, before: str | None = None) -> Reader:
+    """A figure with its unit after a phrase, in the same sentence; `skip` passes over a
+    figure whose words between say it is something else (the preparation inside the
+    works' period, a documents' delay, a threshold), and the next figure may then be the
+    one; `before` reads a figure said ahead of its phrase too ("1 mois de préparation")."""
+    anchor = re.compile(pattern)
     skipped = re.compile(skip) if skip else None
+    ahead = re.compile(_DURATION.pattern + before) if before else None
 
     def read(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]]]:
-        for a in compiled.finditer(folded):
-            between, n, unit = a.group(1), a.group(2), a.group(3)
-            if skipped and skipped.search(between):
-                continue
-            yield a.start(), a.end(), {"amount": float(n), "unit": _UNITS[unit]}
+        for a in anchor.finditer(folded):
+            stop = folded.find(". ", a.end())
+            stop = min(len(folded), a.end() + 160, stop if stop >= 0 else len(folded))
+            for n in _DURATION.finditer(folded, a.end(), stop):
+                between = folded[a.end() : n.start()]
+                if len(between) > 110:
+                    break
+                if skipped and skipped.search(_LEFT_OUT.sub(" ", between)):
+                    continue
+                yield (
+                    a.start(),
+                    n.end(),
+                    {"amount": _amount(n.group(1)), "unit": _UNITS[n.group(2)]},
+                )
+                break
+        for n in ahead.finditer(folded) if ahead else ():
+            yield n.start(), n.end(), {"amount": _amount(n.group(1)), "unit": _UNITS[n.group(2)]}
 
     return read
 
@@ -774,13 +890,23 @@ _READERS: dict[str, Reader] = {
         r"(?:offres|propositions) (?:sont|seront|restent|resteront|demeurent) valables)"
     ),
     "duration": _figure(
-        r"(?:delai|duree) (?:global |globale |contractuel |previsionnel |d'intervention )?"
-        r"(?:d'execution|des travaux|de realisation)(?: des travaux)?(?: du (?:present )?lot)?",
-        skip=r"preparation|remise|documents?|doe|plans?|garantie|reception|offres?|etudes?",
+        r"(?:delais?|durees?) (?:(?:global|globale|contractuel|contractuelle|previsionnel|"
+        r"previsionnelle|d'intervention|maximum|maximal|maximale|total|totale|prevus?|prevues?) )*"
+        r"(?:(?:pour |de )l'execution|d'execution|des travaux|de realisation)(?: des travaux)?"
+        r"(?: du (?:present )?lot)?|"
+        r"delai global(?: (?:maximum|maximal))?|"
+        r"(?:travaux|chantier|prestations) [^.]{0,60}?sur une (?:periode|duree) "
+        r"(?:previsionnelle )?(?:de |d')",
+        # a threshold, bad weather or an extension is not the works' period
+        skip=r"preparation|remise|documents?|doe|plans?|garantie|reception|offres?|etudes?|"
+        r"excede|depasse|inferieure?|superieure?|egale?|au-dela|intemperi|prolong",
     ),
     "preparation": _figure(
-        r"periode (?:de )?preparation(?! (?:exclue?|non comprise?|en sus))",
+        r"(?:periode|duree|delai) (?:de |d')?(?:la )?preparation"
+        r"(?! (?:exclue?|non comprise?|en sus))|periode preparatoire",
         skip=r"exclue?|non comprise?",
+        before=r"(?: calendaires| ouvres| ouvrables)? (?:de |d')(?:(?:la )?periode (?:de )?)?"
+        r"preparation(?! (?:exclue?|non comprise?|en sus))",
     ),
     "penalty": _penalty,
     "price": _price,
@@ -852,6 +978,9 @@ def _lot_of(
     return "joinery" if named & lots else "other"
 
 
+_NEXT_PAGE = 1500  # characters of the next page a passage at a page's foot reads on into
+
+
 def read_terms(
     pages: Sequence[tuple[int | None, str]],
     document: str,
@@ -862,11 +991,18 @@ def read_terms(
     lot's numbers, to tell a passage about another lot."""
     found: list[Term] = []
     own = lots_of(kind_of_name(document)[2])
-    for page, raw in pages:
-        text, breaks = _clean(raw)
+    for i, (page, raw) in enumerate(pages):
+        # a passage that runs on to the next page is read with that page's first lines
+        # ("Critères de jugement" at a page's foot, their table on the next one); what
+        # starts on the next page is that page's
+        own_end = len(_clean(raw)[0])
+        after = pages[i + 1][1][:_NEXT_PAGE] if i + 1 < len(pages) else ""
+        text, breaks = _clean(f"{raw}\n{after}")
         folded = _fold(text)
         for name, reader in _READERS.items():
             for start, end, value in reader(text, folded):
+                if start >= own_end:
+                    continue
                 lot = _lot_of(folded, breaks, start, end, lots or set(), own=own)
                 # a clause that answers lot by lot says itself whose each answer is
                 if "_lots" in value:
