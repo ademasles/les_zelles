@@ -407,6 +407,29 @@ def test_the_works_and_preparation_periods_in_the_ways_they_are_said(
         assert found[:1] == ([want] if want else []), (name, found)
 
 
+def test_what_is_not_a_period_or_a_weight() -> None:
+    def first(text: str, name: str) -> float | str | None:
+        found = [t for t in read_terms([(1, text)], "CCAP.pdf", "ccap") if t.field == name]
+        return (found[0].amount or found[0].text) if found else None
+
+    assert first("Le délai global de paiement est de 30 jours.", "duration") is None
+    assert first("Les offres restent valables cent vingt (120) jours.", "validity") == 120
+    assert (
+        first(
+            "La période de préparation débute à l'ordre de service, dans un délai de quinze jours.",
+            "preparation",
+        )
+        is None
+    )
+    # a mark's scale is not a weight
+    criteria = first(
+        "Critères de jugement : l'offre est notée sur 100 points. Prix : 60 points ; valeur "
+        "technique : 40 points.",
+        "criteria",
+    )
+    assert criteria == "Prix 60 pts; valeur technique 40 pts"
+
+
 def test_a_preparation_said_left_out_and_a_penalty_under_its_heading() -> None:
     ae = "Le délai d'exécution est de 8 mois, période de préparation exclue."
     assert not [t for t in read_terms([(1, ae)], "AE.pdf", "ae") if t.field == "preparation"]

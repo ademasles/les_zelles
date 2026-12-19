@@ -181,7 +181,7 @@ _NUMBER_WORDS = {
 }
 _NUMBER = r"(\d{1,3}|" + "|".join(_NUMBER_WORDS) + r")"
 _DURATION = re.compile(
-    rf"(?<![\w-]){_NUMBER}\)?\s*(?:\(\s*(?:\d{{1,3}}|[a-z-]+)\s*\)\s*)?(mois|semaines?|jours?)"
+    rf"(?<![\w-]){_NUMBER}\)?\s*(?:\(\s*(\d{{1,3}}|[a-z-]+)\s*\)\s*)?(mois|semaines?|jours?)"
     r"(?![a-z])"
 )
 _UNITS = {
@@ -477,7 +477,7 @@ _CRITERION_NAME = (
     r"(?:valeur|qualite|criteres?) environnementa(?:le|l)s?|environnement|"
     r"developpement durable|insertion (?:sociale|professionnelle)|moyens humains)"
 )
-_WEIGHT = r"(\d{1,3}(?:[.,]\d+)?)"
+_WEIGHT = r"(?<!sur )(?<!/)(\d{1,3}(?:[.,]\d+)?)"  # not a mark's scale: "notée sur 100 points"
 _WEIGHT_FIRST = re.compile(
     _WEIGHT + r"\s*(%|points?|pts)\s*[:\-–)]?\s*(?:pour (?:le |la )?)?" + _CRITERION_NAME
 )
@@ -639,8 +639,11 @@ _LEFT_OUT = re.compile(
 )
 
 
-def _amount(said: str) -> float:
-    return float(said) if said.isdigit() else float(_NUMBER_WORDS[said])
+def _said(n: re.Match[str]) -> dict[str, Any]:
+    """A period's figure, the one in brackets first: "cent vingt (120) jours" is 120."""
+    said = n.group(2) if n.group(2) and n.group(2).isdigit() else n.group(1)
+    amount = float(said) if said.isdigit() else float(_NUMBER_WORDS[said])
+    return {"amount": amount, "unit": _UNITS[n.group(3)]}
 
 
 def _figure(pattern: str, skip: str | None = None, *, before: str | None = None) -> Reader:
@@ -665,11 +668,11 @@ def _figure(pattern: str, skip: str | None = None, *, before: str | None = None)
                 yield (
                     a.start(),
                     n.end(),
-                    {"amount": _amount(n.group(1)), "unit": _UNITS[n.group(2)]},
+                    _said(n),
                 )
                 break
         for n in ahead.finditer(folded) if ahead else ():
-            yield n.start(), n.end(), {"amount": _amount(n.group(1)), "unit": _UNITS[n.group(2)]}
+            yield n.start(), n.end(), _said(n)
 
     return read
 
@@ -894,17 +897,18 @@ _READERS: dict[str, Reader] = {
         r"previsionnelle|d'intervention|maximum|maximal|maximale|total|totale|prevus?|prevues?) )*"
         r"(?:(?:pour |de )l'execution|d'execution|des travaux|de realisation)(?: des travaux)?"
         r"(?: du (?:present )?lot)?|"
-        r"delai global(?: (?:maximum|maximal))?|"
+        r"delai global (?:maximum|maximal)|"
         r"(?:travaux|chantier|prestations) [^.]{0,60}?sur une (?:periode|duree) "
         r"(?:previsionnelle )?(?:de |d')",
         # a threshold, bad weather or an extension is not the works' period
         skip=r"preparation|remise|documents?|doe|plans?|garantie|reception|offres?|etudes?|"
-        r"excede|depasse|inferieure?|superieure?|egale?|au-dela|intemperi|prolong",
+        r"excede|depasse|inferieure?|superieure?|egale?|au-dela|intemperi|prolong|"
+        r"paiement|reglement|mandat|validite|nouveau delai",
     ),
     "preparation": _figure(
         r"(?:periode|duree|delai) (?:de |d')?(?:la )?preparation"
         r"(?! (?:exclue?|non comprise?|en sus))|periode preparatoire",
-        skip=r"exclue?|non comprise?",
+        skip=r"exclue?|non comprise?|ordre de service|demarr|transmi|remise",
         before=r"(?: calendaires| ouvres| ouvrables)? (?:de |d')(?:(?:la )?periode (?:de )?)?"
         r"preparation(?! (?:exclue?|non comprise?|en sus))",
     ),
@@ -978,6 +982,7 @@ def _lot_of(
     return "joinery" if named & lots else "other"
 
 
+_OWN_PAGE = frozenset({"penalty"})
 _NEXT_PAGE = 1500  # characters of the next page a passage at a page's foot reads on into
 
 
@@ -1000,7 +1005,11 @@ def read_terms(
         text, breaks = _clean(f"{raw}\n{after}")
         folded = _fold(text)
         for name, reader in _READERS.items():
-            for start, end, value in reader(text, folded):
+            # a penalty's other clauses are told by the words after it, on its own page
+            alone = name in _OWN_PAGE
+            for start, end, value in reader(
+                text[:own_end] if alone else text, folded[:own_end] if alone else folded
+            ):
                 if start >= own_end:
                     continue
                 lot = _lot_of(folded, breaks, start, end, lots or set(), own=own)
