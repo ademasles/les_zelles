@@ -488,6 +488,24 @@ _CRITERION_BARE = re.compile(
     r"(?!\s*(?:%|points?|pts|mois|semaines?|jours?|€|euros?|ans?)(?![a-z]))"
 )
 _PRICE_NAMED = re.compile(r"prix|cout|montant|economique|financier")
+# a sub-criterion's number just before its name: "2.1 -", "1.3", "Sous-critère 1.2 :"
+_SUB_NUMBER = re.compile(
+    r"(?:sous-?criteres? (?:n\s*°\s*)?\d{1,2}(?:\.\d{1,2})?|(?<![\d.])\d{1,2}\.\d{1,2})"
+    r"\.?\s*[-–:)]?\s*$"
+)
+
+
+def _main(
+    window: str, hits: list[tuple[int, int, str, str, str]]
+) -> list[tuple[int, int, str, str, str]]:
+    """The main criteria of a list that also weighs their parts: a part is numbered under
+    its criterion ("2.1 - méthodologie 15 %"); with both % and points, the unit of the
+    first, as the parts are often given in points out of their criterion's weight."""
+    hits = [h for h in hits if not _SUB_NUMBER.search(window[max(0, h[0] - 25) : h[0]])]
+    if len({h[4] == "%" for h in hits}) > 1:
+        first = min(hits)[4] == "%"
+        hits = [h for h in hits if (h[4] == "%") == first]
+    return hits
 
 
 def _criterion_key(name: str) -> str:
@@ -540,16 +558,16 @@ def _criteria(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]
             (c.start(), c.end(), c.group(3), c.group(1), c.group(2))
             for c in _WEIGHT_FIRST.finditer(window)
         ]
-        parts, total, end = _weights(text, window, a.end(), hits)
+        parts, total, end = _weights(text, window, a.end(), _main(window, hits))
         head = window[:300]
-        if not parts and ("%" in head or "ponderation" in head or "points" in head):
+        if not parts and re.search(r"%|ponderation|points|notes? maximales?|coefficient", head):
             # the unit only in a column's heading: the bare weights, when they make 100
             unit = "%" if "%" in head else "pts"
             bare = [
                 (c.start(), c.end(), c.group(1), c.group(2), unit)
                 for c in _CRITERION_BARE.finditer(window)
             ]
-            parts, total, end = _weights(text, window, a.end(), bare)
+            parts, total, end = _weights(text, window, a.end(), _main(window, bare))
             if abs(total - 100) > 0.001 or len(parts) < 2:
                 parts = []
         if parts and any(_PRICE_NAMED.search(_fold(p)) for p in parts):
@@ -599,34 +617,57 @@ _OPTION = re.compile(
 _NO_OPTION = re.compile(
     r"aucune|pas de|sans objet|ne comporte pas|neant|n'(?:est|sont) pas prevue?s?|"
     r"ne (?:prevoit|sont|seront) pas|non prevue?s?|(?<![a-z])ni (?:de |d')?(?:pse|prestations?)|"
-    r"sans (?:pse|prestations?)"
+    r"sans (?:pse|prestations?)|non (?:autorisee?s?|admises?)|interdites?"
 )
 # the variants' answer just before, which is not the options': "Variantes : aucune. PSE …"
 _VARIANTS_SAID = re.compile(
     r"(?:aucune|pas de) variantes?|variantes?\s*:?\s*(?:aucune|sans objet|non autorisee?s?|"
     r"interdites?|refusees?|(?:ne sont|n'est|ne seront) pas \w+|autorisee?s?|admises?)"
 )
-# a line of the contents: "Prestations supplémentaires éventuelles ........ 12"
-_CONTENTS_LINE = re.compile(r"[^.]{0,60}?(?:\.{4,}|…{2,}|_{4,})\s*\d{1,3}(?!\d)")
+# a line of the contents: "Prestations supplémentaires éventuelles ........ 12", or its
+# page number then the next line's section number: "Variantes et PSE 4 2.4 Délais 5"
+_CONTENTS_LINE = re.compile(
+    r"[^.]{0,60}?(?:\.{4,}|…{2,}|_{4,})\s*\d{1,3}(?!\d)|\s*\d{1,3} \d{1,2}(?:\.\d{1,2})+ [a-z]"
+)
+# a lot said by its trade: "PSE n° 01 : … - Concerne le lot : plomberie"
+_LOT_BY_NAME = re.compile(r"concerne(?:nt)? (?:le |les )?lots?\s*:?\s*[a-z]")
+# another line's options named in passing: "… en remplacement de la PSE 2"
+_IN_PASSING = re.compile(r"(?:remplacement|place) (?:de |d')(?:la |les |l')?$")
+_OPTIONS_REACH = 600  # how far the lines a heading or an opening sentence heads run
 
 
 def _options(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]]]:
-    found = list(_OPTION.finditer(folded))
-    for i, a in enumerate(found):
-        if _CONTENTS_LINE.match(folded, a.end()):
-            continue
-        # a heading whose lines name each lot's options: those lines say whose they are
-        nxt = found[i + 1] if i + 1 < len(found) else None
-        if nxt and nxt.start() - a.end() < 300:
-            line = folded[max(a.end(), nxt.start() - 60) : nxt.end() + 60]
-            if _LOT_SAID.search(line) and not _LOT_SAID.search(
-                folded[max(0, a.start() - 40) : a.end()]
-            ):
-                continue
+    found = [
+        a
+        for a in _OPTION.finditer(folded)
+        if not _CONTENTS_LINE.match(folded, a.end())
+        and not _IN_PASSING.search(folded[max(0, a.start() - 30) : a.start()])
+    ]
+    codes = []
+    for a in found:
         before = folded[max(0, a.start() - 60) : a.start()]
         before = _VARIANTS_SAID.sub(" ", before[before.rfind(". ") + 1 :])
         near = before + folded[a.start() : a.end() + 80]
-        yield a.start(), a.end(), {"code": "none" if _NO_OPTION.search(near) else "yes"}
+        codes.append("none" if _NO_OPTION.search(near) else "yes")
+    for i, a in enumerate(found):
+        later = [
+            (b, code)
+            for b, code in zip(found[i + 1 :], codes[i + 1 :], strict=True)
+            if b.start() - a.end() < _OPTIONS_REACH
+        ]
+        if codes[i] == "yes" and later:
+            # a heading or an opening sentence whose lines answer: "Variantes et PSE" over
+            # "PSE exigées : le marché n'en comporte pas", or over each lot's own options
+            if any(code == "none" for _, code in later):
+                continue
+            own = folded[max(0, a.start() - 40) : a.end()]
+            if not (_LOT_SAID.search(own) or _LOT_BY_NAME.search(own)) and any(
+                _LOT_SAID.search(line) or _LOT_BY_NAME.search(line)
+                for b, _ in later
+                for line in (folded[max(a.end(), b.start() - 60) : b.end() + 80],)
+            ):
+                continue
+        yield a.start(), a.end(), {"code": codes[i]}
 
 
 # what a period is said to hold or leave out, which says nothing of whose its figure is:
@@ -970,6 +1011,8 @@ def _lot_of(
         return "joinery"
     if _TRADES_FOR.search(near) and not _LOT_SAID.search(near):
         return "other"  # "obligatoire pour les lots gros œuvre et VRD": other trades, in words
+    if _LOT_BY_NAME.search(near) and not _LOT_SAID.search(near):
+        return "other"  # "concerne le lot : plomberie", a trade that is not the joinery
     named = set().union(*(lots_of(lot_numbers(m.group(1))) for m in _LOT_SAID.finditer(near)))
     if not named:
         # a heading "Lot 05 - …" opening the lines above, in the same part of the document
