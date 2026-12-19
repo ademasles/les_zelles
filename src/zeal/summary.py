@@ -14,10 +14,10 @@ from typing import Any
 
 from zeal.asbestos import garbled
 from zeal.domain.dpgf import DpgfLine
-from zeal.domain.items import materials_in
+from zeal.domain.items import ItemKind, materials_in
 from zeal.domain.spec import RequirementStatus, SpecField, SpecSheet
 from zeal.ingest.pdf_lock import PDFIUM
-from zeal.recap import Recap
+from zeal.recap import Recap, RecapValue
 from zeal.terms import FIELDS
 
 # pieces whose words a reader uses or an estimator must read: a scan among them is read
@@ -29,7 +29,17 @@ WRITTEN = frozenset(
 EXPECTED = ("rc", "ccap", "ae", "cctp", "dpgf")
 _FEW_MARKS = 20  # a page number, a stamp: no text to read
 _SHOWN = 3  # asbestos passages shown; the asbestos step lists them all
-_COUNTED = re.compile(r"u|un|unite|unites|nb|nombre|pce|pc|pcs|piece|pieces|nbre")
+# a unit that counts openings: "U", "pce", "ens" (an assembly: a window with its fixed light)
+_COUNTED = re.compile(
+    r"u|un|unite|unites|nb|nombre|pce|pc|pcs|piece|pieces|nbre|ens|ensembles?|ensbl"
+)
+# a line that prices a part of the item, not more of it: a shutter's switch or motor
+_PART = re.compile(
+    r"\b(?:commandes?|automatismes?|motorisations?|moteurs?|t[ée]l[ée]commandes?|"
+    r"interrupteurs?|inverseurs?|centralisations?|[ée]metteurs?|capteurs?|horloges?|"
+    r"plus[- ]value|moins[- ]value)\b",
+    re.IGNORECASE,
+)
 
 
 def text_layer(data: bytes, path: str) -> tuple[int, list[int]]:
@@ -82,9 +92,41 @@ def scan_folder(files: Iterable[tuple[str, str, bytes]]) -> list[dict[str, Any]]
     return found
 
 
-def materials(sheet: SpecSheet) -> list[dict[str, Any]]:
-    """The frame materials the CCTP names, each with the first passage that names it."""
+def materials(sheet: SpecSheet, recap: Recap | None = None) -> list[dict[str, Any]]:
+    """The frame materials of the joinery to supply, most used first: those the recap's
+    windows, doors and glazed walls are made of, each with how many of their types are
+    (an item's own material, else the clause it inherits). A material the CCTP only cites
+    (another lot's, the old joinery's, a shutter's, a comparison) is no item's, so it is
+    not shown. With no item that gives one, the materials the CCTP names, each with the
+    first passage that names it."""
     found: dict[str, dict[str, Any]] = {}
+    for column in recap.columns if recap else []:
+        if column.kind is None or column.kind == ItemKind.SHUTTER:
+            continue
+        said = [v for cell in column.cells for v in cell if v.field == SpecField.FRAME_MATERIAL]
+        # its own value, else what its heading names ("Portes acier") or the heading above
+        # it ("Ensembles aluminium"), else the clause it inherits
+        own = [v for v in said if not v.inherited]
+        for heading in (column.title, column.group or ""):
+            if not own and materials_in(heading):
+                own = [RecapValue(value=heading, quote=heading)]
+        own = own or said
+        for material in sorted(set().union(*(materials_in(v.value) for v in own))):
+            value = next(v for v in own if material in materials_in(v.value))
+            entry = found.setdefault(
+                material,
+                {
+                    "material": material,
+                    "value": value.value,
+                    "quote": value.quote or value.value,
+                    "page": value.page,
+                    "chunk_id": value.chunk_id,
+                    "items": 0,
+                },
+            )
+            entry["items"] += 1
+    if found:
+        return sorted(found.values(), key=lambda m: -m["items"])
     for req in sheet.requirements:
         if req.field != SpecField.FRAME_MATERIAL or req.status == RequirementStatus.INVALID:
             continue
@@ -121,7 +163,7 @@ def items(recap: Recap) -> list[dict[str, Any]]:
             if (line.sheet, line.row) in seen or line.for_memory or line.quantity is None:
                 continue
             seen.add((line.sheet, line.row))
-            if _unit(line):
+            if _unit(line) and not _PART.search(line.designation):
                 entry["units"] = entry.get("units", 0) + line.quantity
     return list(kinds.values())
 
@@ -204,7 +246,7 @@ def summarise(
         "terms": found_terms,
         "missing_terms": missing_terms if terms and terms.get("read") else [],
         "terms_read": bool(terms and terms.get("read")),
-        "materials": materials(sheet) if sheet else [],
+        "materials": materials(sheet, recap) if sheet else [],
         "items": items(recap) if recap else [],
         "dpgf": dpgf_lines(dpgf[1], dpgf[0]) if dpgf else None,
         "asbestos": _asbestos(asbestos) if asbestos is not None else None,

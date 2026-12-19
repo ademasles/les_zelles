@@ -359,8 +359,135 @@ def test_a_preparation_said_left_out_and_a_penalty_under_its_heading() -> None:
         ),
         ("Les pénalités sont appliquées sur le lieu d'exécution.", None),
         ("Lieu d'exécution : voir article 3 du CCAP.", None),
+        (
+            "Lieu d'exécution : Les travaux se dérouleront au 4 rue des Lilas, 57 000 Metz.",
+            "4 rue des Lilas, 57 000 Metz",
+        ),
+        (
+            "Objet et lieu d'exécution : Réhabilitation de 24 logements collectifs avec "
+            "remplacement des menuiseries, sis 12 avenue des Tilleuls, 54000 Nancy.",
+            "12 avenue des Tilleuls, 54000 Nancy",
+        ),
+        (
+            "Lieu d'exécution avec adresse : 3 place du Marché, Épinal (88000)\nDurée : 6 mois",
+            "3 place du Marché, Épinal (88000)",
+        ),
+        # no line for it: the object's sentence says where, with the town
+        (
+            "Le présent marché porte sur le remplacement des menuiseries du groupe scolaire "
+            "situé 2 rue de l'École, 54000 Nancy.",
+            "2 rue de l'École, 54000 Nancy",
+        ),
+        ("Les travaux sont situés en zone urbaine dense.", None),
+        # a town found further on, past the next heading, is not this place's
+        (
+            "Lieu d'exécution : Groupe scolaire des Tilleuls, bâtiment B\nARTICLE 3 - ACHETEUR\n"
+            "Mairie, 1 place de la République, 54000 Nancy",
+            "Groupe scolaire des Tilleuls, bâtiment B",
+        ),
+        (
+            "Rendez-vous sur site : parvis de l'école, 8 rue des Écoles, 54600 Villers-lès-Nancy",
+            "parvis de l'école, 8 rue des Écoles, 54600 Villers-lès-Nancy",
+        ),
+        ("La visite se fait sur rendez-vous. Les candidats contactent la mairie.", None),
+        ("Le chantier est situé 2 rue de l'École, à proximité de la mairie.", None),
     ],
 )
 def test_where_the_works_are_is_read_where_a_line_gives_it(text: str, place: str | None) -> None:
     found = [t.text for t in read_terms([(1, text)], "RC.pdf", "rc") if t.field == "place"]
     assert found[:1] == ([place] if place else [])
+
+
+def test_a_place_given_on_a_line_ranks_before_one_read_in_the_object() -> None:
+    text = (
+        "Le marché porte sur les menuiseries de l'école sise 1 rue Basse, 54000 Nancy.\n"
+        "Lieu d'exécution : 3 rue Haute, 54000 Nancy."
+    )
+    terms = read_folder([("RC.pdf", "rc", b"")], lambda data, path: [(1, text)])
+    assert [t.text for t in terms.fields["place"]] == [
+        "3 rue Haute, 54000 Nancy",
+        "1 rue Basse, 54000 Nancy",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("text", "code", "day"),
+    [
+        # a table cell, the next cell after it
+        ("Visite du site Sans\nVariantes Non autorisées", "none", None),
+        ("Visite du site Obligatoire\nVariantes Sans objet", "mandatory", None),
+        # a heading, then the lines that answer
+        (
+            "ARTICLE 6 - VISITE DES LIEUX\nLes candidats devront obligatoirement visiter le "
+            "site avant de remettre leur offre.\nARTICLE 7 - JUGEMENT DES OFFRES",
+            "mandatory",
+            None,
+        ),
+        (
+            "Une visite du chantier est prévue. Cette visite est facultative. Elle se tiendra "
+            "le 15 décembre à 9h.",
+            "optional",
+            "--12-15 09:00",
+        ),
+        (
+            "Une visite des lieux, facultative, aura lieu le mardi 12/01 à 14h.",
+            "optional",
+            "--01-12 14:00",
+        ),
+        # a list of lots is not a date, nor the offers' date the visit's
+        ("La visite des lieux est obligatoire pour les lots 01-02-04.", "mandatory", None),
+        (
+            "La visite du site est obligatoire. La remise des offres est fixée au 12/02/2027.",
+            "mandatory",
+            None,
+        ),
+        # a day to book by is not the visit's
+        (
+            "La visite des lieux est facultative, sur rendez-vous à prendre avant le 6 janvier "
+            "2027 ; elle aura lieu le 8 janvier 2027 à 14h.",
+            "optional",
+            "2027-01-08 14:00",
+        ),
+        (
+            "La visite du site est obligatoire. Pour cela, les candidats prennent rendez-vous "
+            "avec le maître d'ouvrage afin d'établir leur offre au plus juste ; elle aura lieu le "
+            "jeudi 7 janvier 2027 à 10 h 30.",
+            "mandatory",
+            "2027-01-07 10:30",
+        ),
+    ],
+)
+def test_the_site_visit_in_the_ways_it_is_said(text: str, code: str, day: str | None) -> None:
+    visit = _one(read_terms([(1, text)], "RC.pdf", "rc"), "visit")
+    assert (visit.code, visit.text) == (code, day)
+
+
+def test_one_clause_can_give_each_lot_its_own_visit() -> None:
+    for text in (
+        "La visite des lieux est obligatoire pour les lots 1, 2 et 3 et facultative pour les "
+        "autres lots.",
+        "Pour les lots 1 et 2, la visite du site est obligatoire, pour les autres lots elle "
+        "est facultative.",
+    ):
+        mine = {t.code: t.lot for t in read_terms([(1, text)], "RC.pdf", "rc", {"5"})}
+        assert mine == {"mandatory": "other", "optional": "joinery"}, text
+        theirs = {t.code: t.lot for t in read_terms([(1, text)], "RC.pdf", "rc", {"2"})}
+        assert theirs == {"mandatory": "joinery", "optional": "other"}, text
+    # other trades named in words, not by number
+    text = (
+        "La visite des lieux est obligatoire pour les lots gros œuvre et électricité et "
+        "recommandée pour les autres lots."
+    )
+    mine = {t.code: t.lot for t in read_terms([(1, text)], "RC.pdf", "rc", {"5"})}
+    assert mine == {"mandatory": "other", "optional": "joinery"}
+
+
+def test_a_visit_day_takes_the_offers_year_and_its_dated_telling() -> None:
+    text = (
+        "Une visite des lieux est obligatoire.\n"
+        "ARTICLE 8 - VISITE\nVisite du chantier : obligatoire, le 15 décembre à 10h.\n"
+        "Date limite de réception des offres : 08/01/2027 à 12h00."
+    )
+    terms = read_folder([("RC.pdf", "rc", b"")], lambda data, path: [(1, text)])
+    visit = terms.fields["visit"]
+    assert [(t.code, t.text) for t in visit] == [("mandatory", "2026-12-15 10:00")]

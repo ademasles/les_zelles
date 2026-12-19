@@ -114,6 +114,82 @@ def test_a_tender_from_its_cctp_alone_lacks_nothing_it_was_never_given() -> None
     assert found["asbestos"] is None and found["pending"] == []
 
 
+SPEC = (
+    "# 3 Menuiseries extérieures\n\n"
+    "## 3.1 Généralités\n\n"
+    "Les ouvrages seront conformes au NF DTU 36.5.\n\n"
+    "## 3.2 Fenêtres M1\n\n"
+    "Fenêtres en PVC blanc, ouvrant à la française, Uw ≤ 1,3 W/m².K.\n\n"
+    "## 3.3 Fenêtres M2\n\n"
+    "Fenêtres en PVC blanc, oscillo-battantes, Uw ≤ 1,3 W/m².K.\n\n"
+    "## 3.4 Porte d'entrée P1\n\n"
+    "Porte en aluminium avec serrure 3 points.\n\n"
+    "## 3.5 Portes de service acier P2\n\n"
+    "Porte pleine, serrure 3 points, ferme-porte.\n\n"
+    "## 3.6 Ensembles aluminium\n\n"
+    "### 3.6.1 Ensemble vitré E1 du hall\n\n"
+    "Châssis fixe et porte vitrée, 2400 x 2500.\n\n"
+    "## 3.7 Volets roulants\n\n"
+    "Volets roulants à lames en aluminium, manœuvre électrique.\n\n"
+    "## 3.8 Dépose des menuiseries existantes\n\n"
+    "Les menuiseries existantes en bois seront déposées et évacuées.\n"
+)
+
+
+def test_the_materials_are_those_of_the_joinery_to_supply() -> None:
+    from zeal.domain.spec import SpecSheet
+    from zeal.extraction.rules import extract_with_rules
+    from zeal.ingest.chunking import chunk_document
+    from zeal.ingest.parsers import parse_document
+    from zeal.recap import draft_for
+    from zeal.summary import materials
+
+    document, _ = parse_document(SPEC.encode(), "cctp.md")
+    chunks = chunk_document(document)
+    reqs = extract_with_rules(chunks)
+    sheet = SpecSheet(document_id="d", filename="cctp.md", model="rules", requirements=reqs)
+    recap = draft_for(sheet, chunks)
+    # the old wooden joinery removed is only cited; the shutters' aluminium is not a frame's;
+    # the service doors are steel by their heading
+    found = materials(sheet, recap)
+    assert [(m["material"], m["items"]) for m in found] == [("pvc", 2), ("alu", 2), ("aci", 1)]
+    assert found[0]["page"] is None and "PVC" in found[0]["quote"]
+    # with no item, the materials the CCTP names
+    assert [m["material"] for m in materials(sheet)] == ["pvc", "alu", "boi"]
+
+
+def test_units_count_assemblies_and_not_a_shutter_s_controls() -> None:
+    from zeal.domain.dpgf import DpgfLine
+    from zeal.domain.items import ItemKind
+    from zeal.recap import DEFAULT_TEMPLATE, Recap, RecapColumn
+    from zeal.summary import items
+
+    def line(row: int, designation: str, unit: str, quantity: float) -> DpgfLine:
+        return DpgfLine(
+            sheet="DPGF", row=row, designation=designation, unit=unit, quantity=quantity
+        )
+
+    window = RecapColumn(
+        title="2.1 Ensemble menuisé",
+        kind=ItemKind.WINDOW,
+        lines=[line(4, "Ensemble fenêtre et châssis fixe", "ens", 6)],
+    )
+    shutter = RecapColumn(
+        title="2.4 Volets roulants",
+        kind=ItemKind.SHUTTER,
+        lines=[
+            line(9, "Volet roulant motorisé", "u", 12),
+            line(10, "Commande centralisée des volets", "u", 12),
+            line(11, "Plus-value pour moteur radio", "u", 12),
+        ],
+    )
+    recap = Recap(filename="cctp.pdf", template=DEFAULT_TEMPLATE, columns=[window, shutter])
+    assert items(recap) == [
+        {"kind": "window", "items": 1, "units": 6},
+        {"kind": "shutter", "items": 1, "units": 12},
+    ]
+
+
 def _summary_done(client: TestClient, doc: str) -> dict[str, Any]:
     for _ in range(200):
         got = client.get(f"/api/v1/documents/{doc}/summary")

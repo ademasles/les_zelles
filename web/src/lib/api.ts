@@ -347,6 +347,9 @@ export interface MaterialSaid {
   quote: string;
   page: number | null;
   chunk_id: string | null;
+  /** How many types of windows, doors or glazed walls are made of it; none when no item
+   * gives a material and the CCTP's mentions are shown instead. */
+  items?: number;
 }
 
 /** What a written piece of the folder gives no text for: scans, unreadable fonts. */

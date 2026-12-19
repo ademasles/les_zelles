@@ -1,5 +1,6 @@
 // The consultation rules' and contract's terms, as the steps that show them word them.
 import type { Term } from "./api";
+import { day } from "./deadline";
 import { count, locale, say, t } from "./i18n";
 
 export const FIELDS: [string, string][] = [
@@ -41,9 +42,9 @@ export function shown(term: Term): string {
   if (term.code) {
     const answer = t(CODES[term.code] ?? term.code);
     // a visit told with its day: "mandatory, on Friday 8 January 2027 at 10:00"
-    return term.field === "visit" && term.text ? t("{answer}, on {date}", { answer, date: day(term.text) }) : answer;
+    return term.field === "visit" && term.text ? t("{answer}, on {date}", { answer, date: day(term.text, locale.value) }) : answer;
   }
-  if (term.field === "deadline" && term.text) return day(term.text);
+  if (term.field === "deadline" && term.text) return day(term.text, locale.value);
   const units = term.unit ? UNITS[term.unit] : undefined;
   if (term.amount != null && units) {
     return count(term.amount, units[0], units[1]);
@@ -55,12 +56,3 @@ export function shown(term: Term): string {
   return figure;
 }
 
-/** A day written "2027-01-15 12:00" (the hour may be left out) as a sentence gives it. */
-function day(text: string): string {
-  const [date, hour] = text.split(" ");
-  const when = new Date(`${date}T${hour ?? "00:00"}`);
-  return new Intl.DateTimeFormat(locale.value, {
-    dateStyle: "full",
-    ...(hour ? { timeStyle: "short" } : {}),
-  }).format(when);
-}

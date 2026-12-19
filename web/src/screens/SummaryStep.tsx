@@ -216,7 +216,14 @@ export function SummaryStep({ id }: { id: string }) {
               <div class="term">
                 <dt>{t("Frame materials")}</dt>
                 <dd>
-                  <p class="term-value">{s.materials.map((m) => t(MATERIALS[m.material] ?? m.material)).join(", ")}</p>
+                  <p class="term-value">
+                    {s.materials
+                      .map((m) => {
+                        const name = t(MATERIALS[m.material] ?? m.material);
+                        return m.items ? `${name} (${count(m.items, say("{n} type"), say("{n} types"))})` : name;
+                      })
+                      .join(", ")}
+                  </p>
                   <ul class="term-passages">
                     {s.materials.map((m) => (
                       <li>

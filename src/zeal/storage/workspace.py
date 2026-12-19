@@ -261,9 +261,10 @@ class Workspace:
         """The tender's DPGF, if one was added: what is known of it and its bytes."""
         folder = self.path(document_id)
         book, about = folder / "dpgf.xlsx", folder / "dpgf.json"
-        if not (book.exists() and about.exists()):
+        try:
+            return json.loads(about.read_text()), book.read_bytes()
+        except FileNotFoundError:  # none, or removed while it was being read
             return None
-        return json.loads(about.read_text()), book.read_bytes()
 
     def detach_dpgf(self, document_id: str) -> bool:
         """Remove the tender's DPGF. False if it had none."""
