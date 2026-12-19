@@ -9,6 +9,7 @@ from zeal.agent.loop import (
     NOT_STATED,
     OUT_OF_STEPS,
     REPEATING,
+    UNSUPPORTED,
     Agent,
     _call_key,
 )
@@ -357,7 +358,8 @@ async def test_final_answer_written_as_text(
         return AssistantTurn(written)
 
     result = await Agent(FakeToolLLM(respond), ctx).run("Volets motorisés ?")
-    assert (result.short, result.stopped, result.usage.calls) == ("oui", "answer", 1)
+    # nothing was read, so the answer is asked back once, then taken as it is
+    assert (result.short, result.stopped, result.usage.calls) == ("oui", "answer", 2)
     assert result.answer.startswith("Oui")
 
 
@@ -371,7 +373,53 @@ async def test_prose_then_final_answer(sample_bytes: bytes, settings: Settings) 
         return AssistantTurn("", (ToolCall("f", "final_answer", final),))
 
     result = await Agent(FakeToolLLM(respond), ctx).run("Volets motorisés ?")
-    assert (result.short, result.passages, result.usage.calls) == ("oui", ["c0010"], 2)
+    assert (result.short, result.passages, result.usage.calls) == ("oui", ["c0010"], 3)
+
+
+async def test_an_answer_must_cite_a_passage_it_was_shown(
+    sample_bytes: bytes, settings: Settings
+) -> None:
+    ctx, analysis = await _ctx(sample_bytes, settings)
+    doc = analysis.document_id
+    uw = ToolCall("u", "get_requirements", {"document_id": doc, "field": "uw"})
+    shown = next(
+        r.citation.chunk_id
+        for r in analysis.sheet.requirements
+        if r.field == "uw" and r.citation and r.citation.chunk_id
+    )
+    told: list[str] = []
+
+    def native(system: str, turns: list[Turn], tools: list[ToolSpec]) -> AssistantTurn:
+        if len(turns) == 1:
+            return AssistantTurn("", (uw,))
+        if isinstance(turns[-1], ToolResult) and turns[-1].call.name == "final_answer":
+            told.append(turns[-1].content)
+            final = {"short": "Non précisé.", "answer": "Le CCTP ne le dit pas."}
+        else:  # an answer that cites a passage it never saw
+            final = {"short": "oui", "answer": "Oui [c9999].", "passages": ["c9999"]}
+        return AssistantTurn("", (ToolCall(f"f{len(turns)}", "final_answer", final),))
+
+    result = await Agent(FakeToolLLM(native), ctx).run("Volets motorisés ?", document_id=doc)
+    assert (result.short, result.usage.calls) == ("Non précisé.", 3)
+    assert told == [f"Tool error: {UNSUPPORTED}"]
+    assert [s.error for s in result.steps] == [None, "no passage shown", None]
+
+    def cites(system: str, turns: list[Turn], tools: list[ToolSpec]) -> AssistantTurn:
+        if len(turns) == 1:
+            return AssistantTurn("", (uw,))
+        final = {"short": "1,3", "answer": f"Uw 1,3 [{shown}].", "passages": [shown]}
+        return AssistantTurn("", (ToolCall("f", "final_answer", final),))
+
+    result = await Agent(FakeToolLLM(cites), ctx).run("Quel Uw ?", document_id=doc)
+    assert (result.short, result.usage.calls) == ("1,3", 2)
+
+    def json_action(system: str, messages: list[Message], schema: type[Any] | None) -> Any:
+        if messages[-1].content.endswith(UNSUPPORTED):
+            return {"action": "final_answer", "short": "non précisé", "answer": "Rien."}
+        return {"action": "final_answer", "short": "oui", "answer": "Oui."}
+
+    result = await Agent(FakeLLM(json_action), ctx).run("Volets motorisés ?")
+    assert (result.short, result.usage.calls) == ("non précisé", 2)
 
 
 def test_requirements_tool_tells_what_each_field_holds() -> None:

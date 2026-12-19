@@ -17,6 +17,7 @@ import json
 import logging
 import re
 import time
+import unicodedata
 from typing import Any, ClassVar, Literal
 
 from pydantic import BaseModel, Field, ValidationError
@@ -118,6 +119,17 @@ Answer in the language of the question.
 """
 # The short answer of a question the tool results do not answer, in the tenders' language.
 NOT_STATED = "non précisé"
+# A stated answer must cite a passage the tools showed; one that cites none is asked
+# once to give it, or to say that the documents do not state the answer.
+UNSUPPORTED = (
+    "Your answer cites no passage from the tool results above. Give the final answer "
+    "again with the passage ids that state it. If no passage states it, the answer is "
+    "that it is not stated (non précisé)."
+)
+_NOT_STATED_SHORT = re.compile(
+    r"^\W*(?:non|pas) (?:precise|indique|mentionne|specifie|renseigne)|^\W*not "
+    r"(?:stated|specified|mentioned)|^\W*absent"
+)
 # A call the model already made, with the same arguments, is not run again: a small
 # model that does not find what it wants tends to ask the same thing until the steps
 # run out. After this many repeats only the final answer is offered.
@@ -222,6 +234,18 @@ def _call_key(name: str, arguments: dict[str, Any]) -> str:
     return f"{name} {json.dumps(plain(arguments), sort_keys=True, default=str)}"
 
 
+def _states(short: str) -> bool:
+    """Whether a short answer states something, rather than that the documents do not."""
+    folded = unicodedata.normalize("NFKD", short.casefold())
+    folded = "".join(c for c in folded if not unicodedata.combining(c)).strip()
+    return bool(folded) and not _NOT_STATED_SHORT.match(folded)
+
+
+def _shown(steps: list[TraceStep]) -> set[str]:
+    """The passage ids the tools gave the model."""
+    return {pid for s in steps for pid in _PASSAGE.findall(s.observation or "")}
+
+
 def _final_in_text(text: str) -> FinalAnswer | None:
     """A final answer the model wrote out as text instead of calling the tool."""
     if "answer" not in text:
@@ -318,6 +342,7 @@ class Agent:
         asked_for_tool = False  # a reply in prose gets one request to use final_answer
         made: set[str] = set()  # the calls run so far
         repeats, cornered = 0, False
+        challenged = False  # an answer that cites no passage shown is asked back once
         for n in range(self.max_steps):
             offered = tools
             if asked_for_tool:
@@ -350,26 +375,49 @@ class Agent:
                 passages = await self._sources([], turn.text, steps, document_id)
                 return result(turn.text, "answer", passages=passages)
             if final is not None:
-                steps.append(TraceStep(action="final_answer", arguments={}, thought=turn.text))
                 passages = await self._sources(final.passages, final.answer, steps, document_id)
+                if (
+                    not challenged
+                    and n < self.max_steps - 1
+                    and _states(final.short)
+                    and not set(passages) & _shown(steps)
+                ):
+                    challenged = True
+                    steps.append(
+                        TraceStep(
+                            action="final_answer",
+                            arguments=final.model_dump(),
+                            thought=turn.text,
+                            error="no passage shown",
+                        )
+                    )
+                    if not turn.calls:  # an answer written out as text
+                        turns.append(Message("user", UNSUPPORTED))
+                    for call in turn.calls:  # every call of a turn gets its result
+                        told = UNSUPPORTED if call.name == FINAL_ANSWER.name else "not run"
+                        turns.append(ToolResult(call, f"Tool error: {told}"))
+                    continue
+                steps.append(TraceStep(action="final_answer", arguments={}, thought=turn.text))
                 return result(final.answer, "answer", short=final.short, passages=passages)
             for call in turn.calls:
-                key = _call_key(call.name, call.arguments)
-                if not call.error and key in made:
-                    repeats += 1
-                    step = TraceStep(
-                        action=call.name,
-                        arguments=call.arguments,
-                        thought=turn.text,
-                        error="repeated call",
-                    )
-                    content = f"Tool error: {REPEATED.format(name=call.name)}"
-                else:
-                    made.add(key)
-                    step, content = await self._call(call, turn)
+                step, content = await self._call_once(call, turn, made)
+                repeats += step.error == "repeated call"
                 steps.append(step)
                 turns.append(ToolResult(call, content))
         return await self._out_of_steps(opening, steps, usage, document_id, "native")
+
+    async def _call_once(
+        self, call: ToolCall, turn: AssistantTurn, made: set[str]
+    ) -> tuple[TraceStep, str]:
+        """A call, unless the same call was already made: that one is not run again."""
+        key = _call_key(call.name, call.arguments)
+        if call.error or key not in made:
+            made.add(key)
+            return await self._call(call, turn)
+        step = TraceStep(
+            action=call.name, arguments=call.arguments, thought=turn.text, error="repeated call"
+        )
+        return step, f"Tool error: {REPEATED.format(name=call.name)}"
 
     async def _call(self, call: ToolCall, turn: AssistantTurn) -> tuple[TraceStep, str]:
         started = time.perf_counter()
@@ -433,6 +481,7 @@ class Agent:
 
         made: set[str] = set()  # the calls run so far
         repeats = 0
+        challenged = False  # an answer that cites no passage shown is asked back once
         for n in range(self.max_steps):
             if repeats >= MAX_REPEATS:
                 messages[-1] = Message("user", f"{messages[-1].content}\n\n{REPEATING}")
@@ -452,15 +501,33 @@ class Agent:
             messages.append(Message("assistant", action.model_dump_json()))
 
             if action.action == "final_answer":
-                steps.append(TraceStep(action="final_answer", arguments={}, thought=action.thought))
                 answer = action.answer or ""
+                passages = await self._sources(action.passages or [], answer, steps, document_id)
+                if (
+                    not challenged
+                    and n < self.max_steps - 1
+                    and _states(action.short or "")
+                    and not set(passages) & _shown(steps)
+                ):
+                    challenged = True
+                    steps.append(
+                        TraceStep(
+                            action="final_answer",
+                            arguments={"short": action.short, "answer": answer},
+                            thought=action.thought,
+                            error="no passage shown",
+                        )
+                    )
+                    messages.append(Message("user", f"Tool error: {UNSUPPORTED}"))
+                    continue
+                steps.append(TraceStep(action="final_answer", arguments={}, thought=action.thought))
                 return AgentResult(
                     answer=answer,
                     short=action.short or "",
                     steps=steps,
                     usage=usage,
                     stopped="answer",
-                    passages=await self._sources(action.passages or [], answer, steps, document_id),
+                    passages=passages,
                 )
 
             started = time.perf_counter()
