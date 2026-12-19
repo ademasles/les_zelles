@@ -344,6 +344,23 @@ def test_award_criteria_as_tables_and_lists_give_them() -> None:
         "Critères de jugement des offres :\n- Prix : 50 %\n- Valeur technique : 40 %, dont "
         "méthodologie : 20 % et moyens humains : 20 %\n- Performances environnementales : 10 %"
     ) == [(1, "Prix 50 %; Valeur technique 40 %; Performances environnementales 10 %")]
+    # a table laid flat, each criterion's parts numbered under it
+    assert criteria(
+        "Critères de jugement des offres\nCritères Pondération 1-Prix des prestations 50.0 % "
+        "2-Valeur technique 40.0 % 2.1-Méthodologie 15.0 % 2.2-Planning 15.0 % "
+        "2.3-Moyens humains 10.0 %\n3-Performances environnementales 10.0 %"
+    ) == [
+        (
+            1,
+            "Prix des prestations 50.0 %; Valeur technique 40.0 %; "
+            "Performances environnementales 10.0 %",
+        )
+    ]
+    # the parts in points out of their criterion's weight in %
+    assert criteria(
+        "Critères d'attribution : valeur technique 60 % (méthodologie 30 points, moyens "
+        "humains 30 points) ; prix 40 %."
+    ) == [(1, "valeur technique 60 %; prix 40 %")]
 
 
 @pytest.mark.parametrize(
@@ -356,6 +373,22 @@ def test_award_criteria_as_tables_and_lists_give_them() -> None:
         # a line of the contents says nothing
         ("Article 5 - Prestations supplémentaires éventuelles ........ 12", []),
         # a heading over each lot's options: the lines say whose they are
+        # a heading over lines that say there are none
+        (
+            "Article 4 - Variantes et PSE\n4.1 Variantes\nNon.\n4.2 PSE exigées\nLe marché ne "
+            "comporte pas de prestations supplémentaires éventuelles.",
+            [("none", None)],
+        ),
+        # a line of the contents with its page, then the next line's number
+        ("2.3 Variantes, tranches et PSE 4 2.4 Délais 5", []),
+        # an opening sentence over options each for a lot named by its trade
+        (
+            "Le marché comporte des PSE.\n- PSE n° 01 : bardage - Concerne le lot : couverture\n"
+            "- PSE n° 02 : faux plafonds - Concerne le lot : plâtrerie",
+            [("yes", "other")],
+        ),
+        # another line's options named in passing
+        ("Le cadre comporte une ligne : variante en remplacement de la PSE 3.", []),
         (
             "Article 5 - Prestations supplémentaires éventuelles\nLot 02 : PSE n°1 - ravalement.\n"
             "Lot 03 : PSE n°2 - peinture des façades.",
