@@ -1,0 +1,4 @@
+# Keep built and lock files out of code searches (ripgrep, Claude's Grep).
+**/zeal/web/static/
+uv.lock
+web/package-lock.json
