@@ -26,6 +26,7 @@ import json
 import re
 import secrets
 import shutil
+import threading
 from collections import OrderedDict
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -452,13 +453,18 @@ class Workspace:
         )
 
 
+# Windows refuses to replace a file another thread is replacing at the same moment
+_REPLACING = threading.Lock()
+
+
 def _write_json(path: Path, data: Any) -> None:
     """Write a JSON file whole or not at all. Two requests may write it at once (a summary
     and a terms request both reading a tender for the first time): each writes its own
-    part file, so neither moves away the other's."""
+    part file, so neither moves away the other's, and they take turns to put it in place."""
     part = path.with_name(f"{path.name}.{secrets.token_hex(4)}.part")
     try:
         part.write_text(json.dumps(data, ensure_ascii=False, indent=2))
-        part.replace(path)
+        with _REPLACING:
+            part.replace(path)
     finally:
         part.unlink(missing_ok=True)
