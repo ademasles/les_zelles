@@ -230,6 +230,7 @@ _VISIT_NONE_CELL = re.compile(r"\s*[:\-–]?\s*(?i:sans|n[ée]ant)(?=\s*$|\s*[.;
 _NEXT_HEADING = re.compile(r" (?:article|chapitre) \d| \d+(?:\.\d+)+ [a-z]| [ivx]{1,4} ?[-–.] ")
 _OTHER_LOTS = re.compile(r"(?:les |tous les )?autres(?: lots)?|reste des lots")
 _VISIT_REACH = 400
+_OTHERS_REACH = 1500  # how far above "the other lots" the lots their clause sets apart are
 
 
 # other trades named in words: "obligatoire pour les lots gros œuvre et électricité"
@@ -237,7 +238,8 @@ _OTHER_TRADES = re.compile(
     r"gros[- ](?:oe|œ)uvre|electricit\w*|plomberie|chauffage|\bcvc\b|ventilation|peinture|"
     r"charpente|couverture|etancheite|platrerie|cloisons?|doublages?|carrelage|faience|"
     r"revetements? de sols?|\bvrd\b|terrassements?|demolition|desamiantage|ascenseurs?|"
-    r"menuiseries? interieures?|espaces verts|courants? faibles?|ravalement|isolation"
+    r"menuiseries? interieures?|espaces verts|courants? faibles?|ravalement|isolation|"
+    r"maconnerie|voirie|reseaux divers"
 )
 
 
@@ -264,6 +266,40 @@ def _visit_lots(near: str, said: re.Match[str], before: int, after: int) -> dict
     return {}
 
 
+def _opens(folded: str, start: int, at: int, end: int, after: int) -> bool:
+    """Whether the words that name a visit head what follows, as a title does: they open
+    their clause ("Article 6 - Visite des lieux", "Une visite du site est prévue.") or
+    close it ("… 6.2 Visite des lieux."), rather than sit inside a sentence about
+    something else."""
+    lead = [w for w in folded[start:at].split() if any(c.isalpha() for c in w)]
+    return len(lead) <= 3 or not folded[after:end].strip(" .:;-–")
+
+
+def _the_others(folded: str, at: int, said: re.Match[str]) -> dict[str, Any]:
+    """Whose a visit answer said "for the other lots" is: the lots an earlier visit clause
+    of the same part named with another answer, a few sentences above ("obligatoire pour
+    les lots gros œuvre et VRD. … Pour les autres lots, compte tenu de …, la visite du
+    site est facultative")."""
+    opening = max(0, at - 300, folded.rfind(" ; ", 0, at) + 1, folded.rfind(". ", 0, at) + 2)
+    if not _OTHER_LOTS.search(folded, opening, min(at, said.start())):
+        return {}
+    code = said.lastgroup
+    window = folded[max(0, opening - _OTHERS_REACH) : opening]
+    if heading := list(_NEXT_HEADING.finditer(window)):
+        window = window[heading[-1].end() :]
+    for a in reversed(list(_VISIT.finditer(window))):
+        stops = [i for i in (window.find(". ", a.end()), window.find(" ; ", a.end())) if i >= 0]
+        clause = window[window.rfind(". ", 0, a.start()) + 1 : min([len(window), *stops])]
+        their = _VISIT_ANSWER.search(clause)
+        if not their or their.lastgroup == code or _JOINERY_SAID.search(clause):
+            continue
+        if numbers := _LOT_SAID.search(clause):
+            return {"_others": lots_of(lot_numbers(numbers.group(1)))}
+        if _TRADES_FOR.search(clause):
+            return {"_lot": "joinery"}  # the other trades are named: ours is among the rest
+    return {}
+
+
 def _visit(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]]]:
     for a in _VISIT.finditer(folded):
         if a.group(0).startswith(("pas de", "aucune")):
@@ -286,8 +322,9 @@ def _visit(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]]]:
         cut = [i for i in (folded.find(". ", a.end()), folded.find(" ; ", a.end())) if i >= 0]
         end = min([stop, *cut])
         answers = list(_VISIT_ANSWER.finditer(folded, start, end))
-        if not answers:
-            # a heading, then the lines that answer: read on to the next heading
+        if not answers and _opens(folded, start, a.start(), end, a.end()):
+            # a heading, then the lines that answer: read on to the next heading (not from a
+            # sentence that only names the visit: "l'attestation remise lors de la visite")
             answers = list(_VISIT_ANSWER.finditer(folded, a.end(), stop))[:1]
             end = answers[0].end() if answers else end
         if not answers:
@@ -320,7 +357,7 @@ def _visit(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]]]:
         # the answer closest after the words that name the visit, else the closest before
         later = [m for m in answers if m.start() >= a.start()]
         said = later[0] if later else answers[-1]
-        found = {"code": said.lastgroup}
+        found = {"code": said.lastgroup} | _the_others(folded, a.start(), said)
         stretch = max(a.end(), said.end())
         if said.lastgroup != "none" and (when := _visit_date(folded, a.end())):
             found["text"], stretch = when[0], max(stretch, when[1])
