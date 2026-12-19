@@ -316,3 +316,20 @@ def test_the_example_rules_are_valid() -> None:
     assert {r.kind for r in rules.rules} == {
         "material", "item_kind", "place", "deadline", "lot_size", "asbestos", "penalty"
     }  # fmt: skip
+
+
+def test_two_requests_saving_a_tender_s_terms_at_once_both_succeed(tmp_path: Path) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    workspace = Workspace(Settings(data_dir=tmp_path, llm_model="none"))
+    try:
+        doc = "0123456789abcdef"
+        workspace.register(doc, "c.md", "text/markdown", b"# Lot 05\n")
+        with ThreadPoolExecutor(8) as pool:
+            done = [pool.submit(workspace.save_terms, doc, {"n": n}) for n in range(40)]
+            for d in done:
+                d.result()
+        assert workspace.terms(doc) is not None
+        assert not list(workspace.path(doc).glob("*.part"))
+    finally:
+        workspace.close()

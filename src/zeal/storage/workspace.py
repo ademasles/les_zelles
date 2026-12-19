@@ -24,6 +24,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import secrets
 import shutil
 from collections import OrderedDict
 from dataclasses import dataclass
@@ -323,9 +324,7 @@ class Workspace:
         folder = self.path(document_id)
         if not folder.exists():
             raise DocumentNotFoundError(document_id)
-        part = folder / "terms.json.part"
-        part.write_text(json.dumps(terms, ensure_ascii=False, indent=2))
-        part.replace(folder / "terms.json")
+        _write_json(folder / "terms.json", terms)
 
     def asbestos(self, document_id: str) -> dict[str, Any] | None:
         """The asbestos surveys' pages to read, once found."""
@@ -336,9 +335,7 @@ class Workspace:
         folder = self.path(document_id)
         if not folder.exists():
             raise DocumentNotFoundError(document_id)
-        part = folder / "asbestos.json.part"
-        part.write_text(json.dumps(pages, ensure_ascii=False, indent=2))
-        part.replace(folder / "asbestos.json")
+        _write_json(folder / "asbestos.json", pages)
 
     def scans(self, document_id: str) -> list[dict[str, Any]] | None:
         """The folder's written PDFs with their pages that give no text, once looked at."""
@@ -349,9 +346,7 @@ class Workspace:
         folder = self.path(document_id)
         if not folder.exists():
             raise DocumentNotFoundError(document_id)
-        part = folder / "scans.json.part"
-        part.write_text(json.dumps(scans, ensure_ascii=False, indent=2))
-        part.replace(folder / "scans.json")
+        _write_json(folder / "scans.json", scans)
 
     def folder_file(self, document_id: str, n: int) -> bytes | None:
         found = self.path(document_id) / "dce" / f"{n:04d}.bin"
@@ -455,3 +450,15 @@ class Workspace:
         (self.path(document_id) / name).write_text(
             json.dumps(payload, ensure_ascii=False, indent=2)
         )
+
+
+def _write_json(path: Path, data: Any) -> None:
+    """Write a JSON file whole or not at all. Two requests may write it at once (a summary
+    and a terms request both reading a tender for the first time): each writes its own
+    part file, so neither moves away the other's."""
+    part = path.with_name(f"{path.name}.{secrets.token_hex(4)}.part")
+    try:
+        part.write_text(json.dumps(data, ensure_ascii=False, indent=2))
+        part.replace(path)
+    finally:
+        part.unlink(missing_ok=True)
