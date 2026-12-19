@@ -178,7 +178,8 @@ def test_wordings_from_tables_and_headings() -> None:
     assert _one(terms, "price").code == "revisable"
     penalty = _one(terms, "penalty")
     assert (penalty.amount, penalty.unit) == (300, "€ per day")
-    assert [t.amount for t in terms if t.field == "duration"] == []  # neither is the works'
+    # the works' period is the figure after the preparation it holds, not the documents'
+    assert [t.amount for t in terms if t.field == "duration"] == [10]
     assert _one(terms, "preparation").amount == 2
 
 
@@ -316,6 +317,131 @@ def test_the_delay_penalty_is_the_one_for_finishing_late(
 ) -> None:
     (penalty,) = [t for t in read_terms([(1, text)], "CCAP.pdf", "ccap") if t.field == "penalty"]
     assert (penalty.amount, penalty.text) == value
+
+
+def test_award_criteria_as_tables_and_lists_give_them() -> None:
+    def criteria(*pages: str) -> list[tuple[int | None, str]]:
+        found = read_terms(list(enumerate(pages, 1)), "RC.pdf", "rc")
+        return [(t.page, t.text) for t in found if t.field == "criteria"]
+
+    # the heading at a page's foot, the table at the next one's head
+    assert criteria(
+        "Article 7 - Critères de jugement des offres\nLes offres sont classées selon :",
+        "Prix des prestations 60 %\nValeur technique 40 %\nArticle 8 - Variantes",
+    ) == [(1, "Prix des prestations 60 %; Valeur technique 40 %")]
+    # a price by another name, an environmental criterion
+    assert criteria(
+        "Critères d'attribution : coût global de l'offre : 50 % ; valeur technique : 40 % ; "
+        "critère environnemental : 10 %."
+    ) == [(1, "coût global de l'offre 50 %; valeur technique 40 %; critère environnemental 10 %")]
+    # the unit only in the column's heading
+    assert criteria(
+        "Critères de jugement\nCritère | Pondération (%)\nPrix des prestations | 60\n"
+        "Valeur technique | 40\nArticle 8"
+    ) == [(1, "Prix des prestations 60 %; Valeur technique 40 %")]
+    # a main criterion's parts are not the next criteria
+    assert criteria(
+        "Critères de jugement des offres :\n- Prix : 50 %\n- Valeur technique : 40 %, dont "
+        "méthodologie : 20 % et moyens humains : 20 %\n- Performances environnementales : 10 %"
+    ) == [(1, "Prix 50 %; Valeur technique 40 %; Performances environnementales 10 %")]
+
+
+@pytest.mark.parametrize(
+    ("text", "codes"),
+    [
+        ("Il n'est pas prévu de prestations supplémentaires éventuelles.", [("none", None)]),
+        ("Le marché est traité sans variante ni PSE.", [("none", None)]),
+        # the variants' answer just before is not the options'
+        ("Variantes : aucune.\nP.S.E. : le lot comporte une P.S.E. n°1 (stores).", [("yes", None)]),
+        # a line of the contents says nothing
+        ("Article 5 - Prestations supplémentaires éventuelles ........ 12", []),
+        # a heading over each lot's options: the lines say whose they are
+        (
+            "Article 5 - Prestations supplémentaires éventuelles\nLot 02 : PSE n°1 - ravalement.\n"
+            "Lot 03 : PSE n°2 - peinture des façades.",
+            [("yes", "other")],
+        ),
+    ],
+)
+def test_optional_extras_in_the_ways_they_are_said(
+    text: str, codes: list[tuple[str, str | None]]
+) -> None:
+    terms = read_folder([("RC.pdf", "rc", b"")], lambda data, path: [(1, text)], lots={"5"})
+    assert [(t.code, t.lot) for t in terms.fields.get("options", [])] == codes
+
+
+@pytest.mark.parametrize(
+    ("text", "duration", "preparation"),
+    [
+        # figures in words, a figure in brackets
+        ("Le délai d'exécution est de trois (3) mois.", (3, "months"), None),
+        ("La période de préparation est d'un mois.", None, (1, "months")),
+        ("La durée de préparation est de quinze (15) jours calendaires.", None, (15, "days")),
+        # the preparation said after its figure, in the works' period
+        ("Délai d'exécution : 6 mois dont 1 mois de préparation.", (6, "months"), (1, "months")),
+        # what the period holds or leaves out says nothing of whose its figure is
+        ("Délai d'exécution (période de préparation exclue) : 6 mois.", (6, "months"), None),
+        ("Délai d'exécution hors DOE : 7 mois.", (7, "months"), None),
+        # a threshold or bad weather is not the period, the next one may be
+        (
+            "Lorsque le délai d'exécution excède 3 mois, les prix sont révisables. Le délai "
+            "d'exécution est de 9 mois.",
+            (9, "months"),
+            None,
+        ),
+        ("Le délai d'exécution est prolongé au-delà de 5 jours d'intempéries.", None, None),
+        # other names of the works' period
+        ("Les délais d'exécution des travaux sont de 10 mois.", (10, "months"), None),
+        ("Durée prévisionnelle des travaux : 12 mois.", (12, "months"), None),
+        ("Le délai global prévu pour l'exécution est de 8 mois.", (8, "months"), None),
+        ("Délai global maximum : 14 mois.", (14, "months"), None),
+        ("Les travaux se dérouleront sur une période de 11 mois.", (11, "months"), None),
+    ],
+)
+def test_the_works_and_preparation_periods_in_the_ways_they_are_said(
+    text: str, duration: tuple[int, str] | None, preparation: tuple[int, str] | None
+) -> None:
+    terms = read_terms([(1, text)], "CCAP.pdf", "ccap")
+    for name, want in (("duration", duration), ("preparation", preparation)):
+        found = [(t.amount, t.unit) for t in terms if t.field == name]
+        assert found[:1] == ([want] if want else []), (name, found)
+
+
+def test_what_is_not_a_period_or_a_weight() -> None:
+    def first(text: str, name: str) -> float | str | None:
+        found = [t for t in read_terms([(1, text)], "CCAP.pdf", "ccap") if t.field == name]
+        return (found[0].amount or found[0].text) if found else None
+
+    assert first("Le délai global de paiement est de 30 jours.", "duration") is None
+    assert first("Les offres restent valables cent vingt (120) jours.", "validity") == 120
+    assert (
+        first(
+            "La période de préparation débute à l'ordre de service, dans un délai de quinze jours.",
+            "preparation",
+        )
+        is None
+    )
+    # a mark's scale is not a weight
+    criteria = first(
+        "Critères de jugement : l'offre est notée sur 100 points. Prix : 60 points ; valeur "
+        "technique : 40 points.",
+        "criteria",
+    )
+    assert criteria == "Prix 60 pts; valeur technique 40 pts"
+    noted = first(
+        "Critères de jugement : le prix noté sur 60 points, la valeur technique notée sur 40 "
+        "points.",
+        "criteria",
+    )
+    assert noted == "prix 60 pts; valeur technique 40 pts"
+    assert first("Délai de paiement : délai global maximum de 30 jours.", "duration") is None
+    assert (
+        first(
+            "L'assurance couvre pendant toute la durée d'exécution du marché un délai de 10 jours.",
+            "duration",
+        )
+        is None
+    )
 
 
 def test_a_preparation_said_left_out_and_a_penalty_under_its_heading() -> None:
