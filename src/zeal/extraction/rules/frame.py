@@ -65,6 +65,12 @@ _PART_BEFORE = re.compile(
     rf"|{_PART_CLAUSE.pattern}",
     _I,
 )
+# What a frame is stiffened with or set in, just before the steel it is made of.
+_STIFFENER_BEFORE = re.compile(
+    r"\b(?:renforts?|raidisseurs?|pré-?cadres?|sous-?cadres?|premiers?\s+cadres?)"
+    r"\b[^.;:\n]{0,30}$",
+    _I,
+)
 # An article on sealing products or caulking names the frames it suits, not their material.
 _SEALING_ARTICLE = re.compile(
     r"(?:^|>\s)[^>]*(?:[ée]tanch[ée]it[ée]|calfeutrements?|\bjoints?\b|\bmastics?\b)[^>]*$", _I
@@ -239,6 +245,10 @@ RULES: list[Rule] = [
             r"\b(?:portes?|menuiseries?|châssis|profilés?|blocs?-?portes?)\s+(?:en\s+)?acier\b", _I
         ),
         0.6,
+        # the steel a frame is stiffened with or set in, not its material: "renforts en
+        # profilés acier galvanisé", "pré-cadre en profilés acier" (a glazed wall's
+        # "ossature en profilés acier" is its frame, whatever fills it)
+        before_excludes=_STIFFENER_BEFORE,
         normalize=lambda m: "Acier",
     ),
     Rule(  # a curtain wall's title names its frame: "5.2 MUR-RIDEAU EN ALUMINIUM"

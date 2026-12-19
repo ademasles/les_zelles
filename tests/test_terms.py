@@ -498,6 +498,30 @@ def test_one_clause_can_give_each_lot_its_own_visit() -> None:
     ]
 
 
+def test_the_other_lots_of_a_visit_said_sentences_later_are_ours() -> None:
+    text = (
+        "Article 5 - Visite du site\n"
+        "La visite du site est obligatoire pour les lots Maçonnerie et Voirie - Réseaux divers, "
+        "afin que ces entreprises voient les existants. Pour ces deux lots, les visites ont "
+        "lieu le 12 janvier 2027 à 10h. Les candidats à ces lots y participent. L'attestation "
+        "signée lors de la visite sur site est jointe à l'offre pour chaque lot concerné. Les "
+        "visites obligatoires se font sur rendez-vous auprès de la mairie. Pour les autres "
+        "lots, vu la nature des travaux, la visite du site est facultative. Aucune attestation "
+        "n'est demandée pour ces lots.\n"
+        "Article 6 - Jugement des offres"
+    )
+    terms = read_folder([("RC.pdf", "rc", b"")], lambda data, path: [(1, text)], lots={"5"})
+    # the attestation's sentence answers nothing: it does not borrow the next one's answer
+    assert [(t.code, t.lot) for t in terms.fields["visit"]] == [
+        ("optional", "joinery"),
+        ("mandatory", "other"),
+    ]
+    numbered = text.replace("Maçonnerie et Voirie - Réseaux divers", "1 et 2")
+    terms = read_folder([("RC.pdf", "rc", b"")], lambda data, path: [(1, numbered)], lots={"2"})
+    first = terms.fields["visit"][0]
+    assert (first.code, first.lot) == ("mandatory", "joinery")
+
+
 def test_a_visit_day_takes_the_offers_year_and_its_dated_telling() -> None:
     text = (
         "Une visite des lieux est obligatoire.\n"

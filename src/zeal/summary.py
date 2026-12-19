@@ -104,6 +104,14 @@ def materials(sheet: SpecSheet, recap: Recap | None = None) -> list[dict[str, An
         if column.kind is None or column.kind == ItemKind.SHUTTER:
             continue
         said = [v for cell in column.cells for v in cell if v.field == SpecField.FRAME_MATERIAL]
+        # two materials it is given for the same thing are held from its cell and asked
+        # which holds: both are the tender's (a steel frame with aluminium ones in it)
+        said += [
+            v
+            for cell in column.to_check
+            for v in cell
+            if v.field == SpecField.FRAME_MATERIAL and v.asked
+        ]
         # its own value, else what its heading names ("Portes acier") or the heading above
         # it ("Ensembles aluminium"), else the clause it inherits
         own = [v for v in said if not v.inherited]
