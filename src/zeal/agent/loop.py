@@ -118,6 +118,19 @@ Answer in the language of the question.
 """
 # The short answer of a question the tool results do not answer, in the tenders' language.
 NOT_STATED = "non précisé"
+# A call the model already made, with the same arguments, is not run again: a small
+# model that does not find what it wants tends to ask the same thing until the steps
+# run out. After this many repeats only the final answer is offered.
+MAX_REPEATS = 2
+REPEATED = (
+    "You already called {name} with these arguments; its result is above and has not "
+    "changed. Call another tool or ask something else, or give the final answer."
+)
+REPEATING = (
+    "You are repeating calls that are already answered above. Give the final answer now, "
+    "from what you found. If you found nothing on the subject, say that it is not stated "
+    "(non précisé)."
+)
 
 
 _REQ = re.compile(r"\breq:(\d+)\b")
@@ -191,6 +204,22 @@ class _ToolsRefusedError(Exception):
 def _refuses_tools(exc: LLMError) -> bool:
     text = str(exc).lower()
     return "tool" in text and any(f"http {code}" in text for code in (400, 404, 422, 500, 501))
+
+
+def _call_key(name: str, arguments: dict[str, Any]) -> str:
+    """A call told apart from another by its tool and its arguments, whatever their
+    order, case or the spaces around their words."""
+
+    def plain(value: Any) -> Any:
+        if isinstance(value, str):
+            return " ".join(value.split()).casefold()
+        if isinstance(value, dict):
+            return {k: plain(v) for k, v in value.items() if v not in (None, "", [], {})}
+        if isinstance(value, list):
+            return [plain(v) for v in value]
+        return value
+
+    return f"{name} {json.dumps(plain(arguments), sort_keys=True, default=str)}"
 
 
 def _final_in_text(text: str) -> FinalAnswer | None:
@@ -287,9 +316,16 @@ class Agent:
             )
 
         asked_for_tool = False  # a reply in prose gets one request to use final_answer
+        made: set[str] = set()  # the calls run so far
+        repeats, cornered = 0, False
         for n in range(self.max_steps):
             offered = tools
             if asked_for_tool:
+                offered = [FINAL_ANSWER]
+            elif repeats >= MAX_REPEATS:
+                if not cornered:
+                    turns.append(Message("user", REPEATING))
+                    cornered = True
                 offered = [FINAL_ANSWER]
             elif n and n == self.max_steps - 1:  # only final_answer is left to call
                 turns.append(Message("user", LAST_STEP))
@@ -318,7 +354,19 @@ class Agent:
                 passages = await self._sources(final.passages, final.answer, steps, document_id)
                 return result(final.answer, "answer", short=final.short, passages=passages)
             for call in turn.calls:
-                step, content = await self._call(call, turn)
+                key = _call_key(call.name, call.arguments)
+                if not call.error and key in made:
+                    repeats += 1
+                    step = TraceStep(
+                        action=call.name,
+                        arguments=call.arguments,
+                        thought=turn.text,
+                        error="repeated call",
+                    )
+                    content = f"Tool error: {REPEATED.format(name=call.name)}"
+                else:
+                    made.add(key)
+                    step, content = await self._call(call, turn)
                 steps.append(step)
                 turns.append(ToolResult(call, content))
         return await self._out_of_steps(opening, steps, usage, document_id, "native")
@@ -383,8 +431,12 @@ class Agent:
         steps: list[TraceStep] = []
         usage = Usage()
 
+        made: set[str] = set()  # the calls run so far
+        repeats = 0
         for n in range(self.max_steps):
-            if n and n == self.max_steps - 1:
+            if repeats >= MAX_REPEATS:
+                messages[-1] = Message("user", f"{messages[-1].content}\n\n{REPEATING}")
+            elif n and n == self.max_steps - 1:
                 messages[-1] = Message("user", f"{messages[-1].content}\n\n{LAST_STEP}")
             try:
                 completion = await self.llm.complete(
@@ -415,6 +467,16 @@ class Agent:
             step = TraceStep(
                 action=action.action, arguments=action.arguments, thought=action.thought
             )
+            key = _call_key(action.action, action.arguments)
+            if key in made:
+                repeats += 1
+                step.error = "repeated call"
+                steps.append(step)
+                messages.append(
+                    Message("user", f"Tool error: {REPEATED.format(name=action.action)}")
+                )
+                continue
+            made.add(key)
             try:
                 result = await self.registry.call(self.ctx, action.action, action.arguments)
                 text = self._observation(result)

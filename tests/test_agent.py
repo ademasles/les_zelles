@@ -8,7 +8,9 @@ from zeal.agent.loop import (
     LAST_STEP,
     NOT_STATED,
     OUT_OF_STEPS,
+    REPEATING,
     Agent,
+    _call_key,
 )
 from zeal.agent.tools import ToolContext, ToolError, ToolRegistry
 from zeal.config import Settings
@@ -166,7 +168,7 @@ async def test_native_agent_loop(sample_bytes: bytes, settings: Settings) -> Non
 
 
 async def test_native_plain_reply_and_step_limit(sample_bytes: bytes, settings: Settings) -> None:
-    ctx, _ = await _ctx(sample_bytes, settings)
+    ctx, analysis = await _ctx(sample_bytes, settings)
 
     asked: list[list[str]] = []
 
@@ -190,20 +192,63 @@ async def test_native_plain_reply_and_step_limit(sample_bytes: bytes, settings: 
         offered.append([t.name for t in tools])
         if len(offered) == 3:  # the last step offers final_answer alone, and says so
             assert turns[-1] == Message("user", LAST_STEP)
-        call = ToolCall(f"c{len(turns)}", "list_documents", {})
-        return AssistantTurn("", (call,))
+        search = {"document_id": analysis.document_id, "query": f"volets {len(offered)}"}
+        return AssistantTurn("", (ToolCall(f"c{len(turns)}", "search_passages", search),))
 
     def conclude(system: str, messages: list[Message], schema: type[Any] | None) -> Any:
         assert system == CONCLUDE_SYSTEM and schema is not None
-        assert messages[0].content.count("list_documents {}") == 3  # what each step found
+        assert messages[0].content.count("search_passages {") == 3  # what each step found
         # a small model may word "not stated" as a sentence: the flag decides the short answer
         return {"stated": False, "short": "Le CCTP ne le précise pas.", "answer": "Rien."}
 
     result = await Agent(FakeToolLLM(forever, conclude), ctx, max_steps=3).run("?")
     assert len(offered[0]) == 11 and offered[2] == ["final_answer"]
     assert (result.stopped, result.short, result.answer) == ("max_steps", NOT_STATED, "Rien.")
-    assert [s.action for s in result.steps] == ["list_documents"] * 3 + ["final_answer"]
+    assert [s.action for s in result.steps] == ["search_passages"] * 3 + ["final_answer"]
     assert result.usage.calls == 4
+
+
+async def test_a_repeated_call_is_not_run_again(sample_bytes: bytes, settings: Settings) -> None:
+    ctx, analysis = await _ctx(sample_bytes, settings)
+    doc = analysis.document_id
+    uw = {"document_id": doc, "field": "uw"}
+    offered: list[list[str]] = []
+
+    def native(system: str, turns: list[Turn], tools: list[ToolSpec]) -> AssistantTurn:
+        offered.append([t.name for t in tools])
+        if len(tools) == 1:  # two repeats: only the final answer is left
+            assert turns[-1] == Message("user", REPEATING)
+            final = {"short": "non précisé", "answer": "Le CCTP ne le dit pas."}
+            return AssistantTurn("", (ToolCall("f", "final_answer", final),))
+        # the same call, its arguments in another order and case, is a repeat
+        again = {"field": "uw", "document_id": doc} if len(offered) % 2 else uw
+        return AssistantTurn("", (ToolCall(f"r{len(turns)}", "get_requirements", again),))
+
+    result = await Agent(FakeToolLLM(native), ctx).run("Quel Uw ?", document_id=doc)
+    assert (result.stopped, result.short) == ("answer", "non précisé")
+    assert [s.error for s in result.steps] == [None, "repeated call", "repeated call", None]
+    assert result.steps[0].observation and result.steps[1].observation is None
+    assert len(offered) == 4 and offered[3] == ["final_answer"]
+
+    seen: list[str] = []
+
+    def json_action(system: str, messages: list[Message], schema: type[Any] | None) -> Any:
+        seen.append(messages[-1].content)
+        if messages[-1].content.endswith(REPEATING):
+            return {"action": "final_answer", "short": "non précisé", "answer": "Rien."}
+        return {"action": "search_passages", "arguments": {"document_id": doc, "query": " Uw "}}
+
+    result = await Agent(FakeLLM(json_action), ctx).run("Quel Uw ?", document_id=doc)
+    assert (result.stopped, len(result.steps)) == ("answer", 4)
+    assert seen[2].startswith("Tool error: You already called search_passages")
+    assert [s.error for s in result.steps[:3]] == [None, "repeated call", "repeated call"]
+
+
+def test_a_call_is_told_apart_by_its_tool_and_arguments() -> None:
+    key = _call_key("search_passages", {"query": "Volets  roulants", "k": 5, "lot": None})
+    assert key == _call_key("search_passages", {"k": 5, "query": "volets roulants"})
+    assert key != _call_key("search_passages", {"k": 8, "query": "volets roulants"})
+    assert key != _call_key("read_passage", {"k": 5, "query": "volets roulants"})
 
 
 async def test_out_of_steps_answers_from_the_results(
