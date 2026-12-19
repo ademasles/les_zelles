@@ -372,7 +372,7 @@ export interface DropPassage {
 /** One of the company's drop rules, checked on the summary. */
 export interface DropCheck {
   rule: number;
-  kind: "material" | "item_kind" | "place" | "deadline" | "lot_size" | "asbestos" | "penalty";
+  kind: "material" | "item_kind" | "place" | "deadline" | "lot_size" | "asbestos" | "penalty" | "fire_rated" | "visit" | "qualification";
   /** The company's own words for the reason. */
   label: string;
   status: "drop" | "met" | "unchecked" | "pending";
@@ -393,6 +393,8 @@ export interface DropCheck {
 export interface TenderSummary {
   /** The company's drop rules, broken ones first; empty when none are set. */
   drops?: DropCheck[];
+  /** The drop rules are guesses the company has not confirmed. */
+  drops_assumed?: boolean;
   folder: boolean;
   /** Parts still being read: ask again. */
   pending: ("cctp" | "terms" | "asbestos")[];

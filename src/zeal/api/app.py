@@ -928,6 +928,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         rules, _ = await asyncio.to_thread(state.company.drop_rules)
         found["drops"] = check_drops(rules, found, datetime.date.today())
+        found["drops_assumed"] = rules.assumed
         return found
 
     @app.get("/api/v1/documents/{document_id}/folder/{n}", tags=["documents"], dependencies=[api])

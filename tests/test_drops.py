@@ -215,6 +215,32 @@ def test_a_penalty_above_the_cap_drops_the_tender_in_euros_or_thousandths() -> N
     assert _one(only_euros, _summary(terms={"penalty": share}))["why"] == "penalty_form"
 
 
+def test_fire_rated_items_a_mandatory_visit_and_a_qualification_not_held() -> None:
+    fire = {"title": "Porte local technique", "value": "EI 30", "quote": "porte EI 30", "page": 8}
+    items = [{"kind": "door", "items": 2, "fire": [fire]}, {"kind": "window", "items": 3}]
+    found = _one({"kind": "fire_rated"}, _summary(items=items))
+    assert found["status"] == "drop" and found["found"] == ["EI 30"]
+    assert found["passages"][0] == {
+        "quote": "porte EI 30", "document": "CCTP.pdf", "page": 8, "link": None
+    }  # fmt: skip
+    assert _one({"kind": "fire_rated"}, _summary(items=items[1:]))["status"] == "met"
+
+    visit = _term("visit", "La visite est obligatoire.", code="mandatory")
+    assert _one({"kind": "visit"}, _summary(terms={"visit": visit}))["status"] == "drop"
+    optional = {**visit, "code": "optional"}
+    assert _one({"kind": "visit"}, _summary(terms={"visit": optional}))["status"] == "met"
+    assert _one({"kind": "visit"}, _summary())["why"] == "no_visit"
+
+    asked = _term("qualifications", "Qualibat 3511 et 3521", text="Qualibat 3511, 3521")
+    rule = {"kind": "qualification", "held": ["3511", "RGE"]}
+    found = _one(rule, _summary(terms={"qualifications": asked}))
+    assert found["status"] == "drop" and found["found"] == ["3521"]
+    held = {**asked, "text": "Qualibat 3511"}
+    assert _one(rule, _summary(terms={"qualifications": held}))["status"] == "met"
+    with pytest.raises(ValidationError):
+        _rules({"kind": "qualification", "held": ["Qualibat"]})
+
+
 def test_broken_rules_come_first_and_rules_turned_off_are_not_checked() -> None:
     rules = _rules(
         {"kind": "asbestos"},
@@ -258,7 +284,9 @@ def test_an_administrator_sets_the_rules_and_the_summary_checks_them(tmp_path: P
 
     folder = _zip({"DCE/01 RC.md": RC.encode(), "DCE/CCTP Lot 02 Menuiseries.md": CCTP.encode()})
     with _client(tmp_path) as client:
-        assert client.get("/api/v1/settings/drop-rules").json() == {"rules": [], "version": None}
+        assert client.get("/api/v1/settings/drop-rules").json() == {
+            "rules": [], "assumed": False, "version": None
+        }  # fmt: skip
         bad = client.put("/api/v1/settings/drop-rules", json={"rules": [{"kind": "colour"}]})
         assert bad.status_code == 422
         rules = {
@@ -286,6 +314,11 @@ def test_an_administrator_sets_the_rules_and_the_summary_checks_them(tmp_path: P
         assert by_label["Too far"]["status"] == "drop"
         assert by_label["Too far"]["passages"][0]["link"].endswith("/folder/0")
         assert by_label["No PVC"]["status"] == "drop"
+        summary = _summary_done(client, sent.json()["document_id"])
+        assert summary["drops_assumed"] is False
+        assumed = client.put("/api/v1/settings/drop-rules", json={**rules, "assumed": True})
+        assert assumed.json()["assumed"] is True
+        assert _summary_done(client, sent.json()["document_id"])["drops_assumed"] is True
 
 
 def test_the_console_sets_and_shows_the_rules(tmp_path: Path) -> None:
@@ -314,7 +347,8 @@ def test_the_example_rules_are_valid() -> None:
     example = Path(__file__).parents[1] / "docs/drop-rules.example.toml"
     rules = DropRules.model_validate(tomllib.loads(example.read_text(encoding="utf-8")))
     assert {r.kind for r in rules.rules} == {
-        "material", "item_kind", "place", "deadline", "lot_size", "asbestos", "penalty"
+        "material", "item_kind", "place", "deadline", "lot_size", "asbestos", "penalty",
+        "fire_rated", "visit", "qualification",
     }  # fmt: skip
 
 
