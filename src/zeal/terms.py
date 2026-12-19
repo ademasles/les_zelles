@@ -674,10 +674,14 @@ def _options(text: str, folded: str) -> Iterable[tuple[int, int, dict[str, Any]]
 # "(période de préparation exclue)", "préparation de 2 mois comprise", "hors DOE"
 _LEFT_OUT = re.compile(
     r"(?:hors|y compris|non compris\w*|compris\w*|inclus\w*|exclu\w*|sans)\s+(?:la |le |les |l')?"
-    r"(?:(?:periode|duree|delai) (?:de |d')?)?(?:preparation|doe|documents?|etudes?)|"
-    r"(?:(?:la |le )?(?:periode|duree|delai) (?:de |d')?)?(?:preparation|doe)"
+    r"(?:(?:periode|duree|delai) (?:de |d')?)?(?:preparation|doe(?:-[a-z]{2,6})?|documents?|etudes?)|"
+    r"(?:(?:la |le )?(?:periode|duree|delai) (?:de |d')?)?(?:preparation|doe(?:-[a-z]{2,6})?)"
     r"(?: (?:de |d')[^,;()]{0,20}?)?\s+(?:non )?(?:inclu|exclu|compris)\w*"
 )
+# a period set apart from the CCAG's: "1 mois (CCAG). Par dérogation, la période est de 3
+# semaines" is 3 weeks
+_DEROGATION = re.compile(r"(?:par |en )derogation")
+_DEROGATION_REACH = 300
 
 
 def _said(n: re.Match[str]) -> dict[str, Any]:
@@ -714,11 +718,20 @@ def _figure(
                     break
                 if skipped and skipped.search(_LEFT_OUT.sub(" ", between)):
                     continue
-                yield (
-                    a.start(),
-                    n.end(),
-                    _said(n),
-                )
+                d = _DEROGATION.search(folded, n.end(), n.end() + _DEROGATION_REACH)
+                other = d and _DURATION.search(folded, d.end(), d.end() + 200)
+                # the derogation about this period: said in its sentence or named again
+                if (
+                    other
+                    and not anchor.search(folded, n.end(), d.start())
+                    and (
+                        ". " not in folded[n.end() : d.start()]
+                        or anchor.search(folded, d.start(), other.start())
+                    )
+                ):
+                    yield a.start(), other.end(), _said(other)
+                    break
+                yield a.start(), n.end(), _said(n)
                 break
         for n in ahead.finditer(folded) if ahead else ():
             yield n.start(), n.end(), _said(n)

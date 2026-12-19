@@ -690,3 +690,36 @@ def test_a_visit_day_takes_the_offers_year_and_its_dated_telling() -> None:
     terms = read_folder([("RC.pdf", "rc", b"")], lambda data, path: [(1, text)])
     visit = terms.fields["visit"]
     assert [(t.code, t.text) for t in visit] == [("mandatory", "2026-12-15 10:00")]
+
+
+@pytest.mark.parametrize(
+    ("text", "field", "want"),
+    [
+        # a period set apart from the CCAG's default
+        (
+            "La période de préparation est de 1 mois (article 28.1 du CCAG). Par dérogation, "
+            "la période de préparation est ramenée à 3 semaines.",
+            "preparation",
+            (3, "weeks"),
+        ),
+        (
+            "Le délai d'exécution est de 6 mois. Par dérogation à l'article 19 du CCAG, les "
+            "pénalités sont dues après 5 jours.",
+            "duration",
+            (6, "months"),
+        ),
+        # what the period holds, a document's short name joined to it
+        (
+            "Délai d'exécution des travaux, réserves et DOE-DIUO inclus, fixé à 12 semaines.",
+            "duration",
+            (12, "weeks"),
+        ),
+    ],
+)
+def test_a_period_by_derogation_and_what_it_holds(
+    text: str, field: str, want: tuple[int, str]
+) -> None:
+    found = [
+        (t.amount, t.unit) for t in read_terms([(1, text)], "CCAP.pdf", "ccap") if t.field == field
+    ]
+    assert found[:1] == [want], found
