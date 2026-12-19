@@ -82,6 +82,11 @@ def test_a_material_the_company_does_not_make_drops_the_tender_with_its_passage(
         {"title": "Fenêtres de toit", "quote": "fenêtres de toit en acier", "page": 5},
         {"title": "Châssis A", "quote": "selon NF EN 10025 acier", "page": 6},
     ]
+    made += [
+        {"title": "Exutoire de désenfumage", "quote": "exutoire en acier", "page": 5},
+        {"title": "Châssis B", "quote": "XP P 20-650 acier", "page": 6},
+        {"title": "Châssis C", "quote": "châssis acier ou aluminium", "page": 6},
+    ]
     steel_cited = {**steel, "items": 2, "made": made}
     found = _one(rule, _summary(materials=[steel_cited]))
     assert found["why"] == "material_cited"

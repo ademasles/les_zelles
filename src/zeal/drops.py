@@ -18,6 +18,8 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from zeal.domain.items import materials_in
+
 # the frame materials a rule names, as the summary codes them
 MATERIALS = {"pvc": "pvc", "aluminium": "alu", "wood": "boi", "steel": "aci", "mixed": "mix"}
 Material = Literal["pvc", "aluminium", "wood", "steel", "mixed"]
@@ -172,21 +174,29 @@ def _terms_wait(summary: dict[str, Any]) -> bool:
 
 # a material named in a standard's reference or title says nothing of what is supplied
 _STANDARD = re.compile(
-    r"\b(?:NF\s*)?(?:EN|ISO|DTU|NF\s+[A-Z])\s*[\d.-]{2,}|\bnormes?\b|\bDTU\b|\bfascicule\b",
+    r"\b(?:NF\s*)?(?:EN|ISO|DTU|(?:NF|XP|FD|PR|GA)\s+[A-Z])\s*[\d.-]{2,}|\bnormes?\b|"
+    r"\bDTU\b|\bfascicule\b",
     re.IGNORECASE,
 )
-# roof windows are the roofer's in French tenders: a joinery lot that lists them
-# rarely supplies them
+# roof windows and smoke vents are the roofer's in French tenders: a joinery lot that
+# lists them rarely supplies them
 _ROOF_WINDOW = re.compile(
-    r"fen[êe]tres?\s+(?:de\s+)?toit|ch[âa]ssis\s+(?:de\s+)?toit|tabati[èe]res?|velux",
+    r"fen[êe]tres?\s+(?:de\s+)?toit|ch[âa]ssis\s+(?:de\s+)?toit|tabati[èe]res?|velux|"
+    r"d[ée]senfumage|exutoires?|lanterneaux?",
     re.IGNORECASE,
 )
+
+
+# a choice between materials ("acier ou aluminium") does not impose either
+_EITHER = re.compile(r"\bou\b|/", re.IGNORECASE)
 
 
 def _made_of(item: dict[str, Any]) -> bool:
     """Whether an item is one supplied made of the material: not from a standard's line,
-    not a roof window."""
-    return not _STANDARD.search(item["quote"]) and not _ROOF_WINDOW.search(item["title"])
+    not a roof window or smoke vent, not a choice between materials."""
+    quote = item["quote"]
+    either = len(materials_in(quote)) > 1 and _EITHER.search(quote)
+    return not _STANDARD.search(quote) and not _ROOF_WINDOW.search(item["title"]) and not either
 
 
 def _weighed(material: dict[str, Any]) -> dict[str, Any]:
