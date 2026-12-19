@@ -158,6 +158,35 @@ def test_the_materials_are_those_of_the_joinery_to_supply() -> None:
     assert [m["material"] for m in materials(sheet)] == ["pvc", "alu", "boi"]
 
 
+def test_a_group_s_own_text_gives_its_items_their_material() -> None:
+    from zeal.domain.spec import SpecSheet
+    from zeal.extraction.rules import extract_with_rules
+    from zeal.ingest.chunking import chunk_document
+    from zeal.ingest.parsers import parse_document
+    from zeal.recap import draft_for
+    from zeal.summary import materials
+
+    spec = (
+        "# 5 Menuiseries extérieures\n\n"
+        "## 5.1 Menuiseries métalliques\n\n"
+        "### 5.1.1 Façades vitrées et baies d'accès\n\n"
+        "Ensemble aluminium : toutes les menuiseries de ce chapitre comportent :\n"
+        "- cadre d'ossature galvanisé en profilés acier, scellé au gros œuvre ;\n"
+        "- un double vitrage 4/16/4.\n\n"
+        "#### 5.1.1.1 Ensemble type 1\n\n"
+        "Châssis fixe toute hauteur, 2400 x 2600.\n\n"
+        "#### 5.1.1.2 Ensemble type 2\n\n"
+        "Châssis fixe et ouvrant à la française, 1800 x 2600.\n"
+    )
+    document, _ = parse_document(spec.encode(), "cctp.md")
+    chunks = chunk_document(document)
+    reqs = extract_with_rules(chunks)
+    sheet = SpecSheet(document_id="d", filename="cctp.md", model="rules", requirements=reqs)
+    found = materials(sheet, draft_for(sheet, chunks))
+    # the steel the glazed walls stand on does not make them compete with their aluminium
+    assert [(m["material"], m["items"]) for m in found] == [("alu", 2)]
+
+
 def test_units_count_assemblies_and_not_a_shutter_s_controls() -> None:
     from zeal.domain.dpgf import DpgfLine
     from zeal.domain.items import ItemKind
