@@ -10,6 +10,11 @@ label = "We do not make steel joinery"
 not_made = ["steel"]
 
 [[rules]]
+kind = "item_kind"                    # window, door, facade (glazed walls), shutter
+label = "We do not supply glazed walls"
+not_made = ["facade"]
+
+[[rules]]
 kind = "place"                        # by the postcode of the place of works
 label = "Works outside our area"
 departments = ["54", "55", "57", "88"]

@@ -372,7 +372,7 @@ export interface DropPassage {
 /** One of the company's drop rules, checked on the summary. */
 export interface DropCheck {
   rule: number;
-  kind: "material" | "place" | "deadline" | "lot_size" | "asbestos" | "penalty";
+  kind: "material" | "item_kind" | "place" | "deadline" | "lot_size" | "asbestos" | "penalty";
   /** The company's own words for the reason. */
   label: string;
   status: "drop" | "met" | "unchecked" | "pending";
@@ -381,6 +381,8 @@ export interface DropCheck {
   /** Materials ("aci"…) or the department ("67") read. */
   found?: string[];
   days?: number;
+  /** Item types of each kind the company does not make. */
+  counts?: Record<string, number>;
   types?: number;
   units?: number | null;
   /** Survey pages on the joinery. */

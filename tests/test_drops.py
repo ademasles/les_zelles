@@ -75,6 +75,19 @@ def test_a_material_the_company_does_not_make_drops_the_tender_with_its_passage(
     assert _one(rule, _summary(pending=["cctp"]))["status"] == "pending"
 
 
+def test_a_kind_of_joinery_the_company_does_not_supply_drops_the_tender() -> None:
+    items = [{"kind": "window", "items": 3}, {"kind": "facade", "items": 2}]
+    rule = {"kind": "item_kind", "not_made": ["facade", "shutter"]}
+    found = _one(rule, _summary(items=items))
+    assert (
+        found["status"] == "drop"
+        and found["found"] == ["facade"]
+        and found["counts"] == {"facade": 2}
+    )
+    assert _one(rule, _summary(items=items[:1]))["status"] == "met"
+    assert _one(rule, _summary())["why"] == "no_items"
+
+
 def test_a_place_outside_the_company_s_departments_drops_the_tender() -> None:
     rule = {"kind": "place", "departments": ["54", "57", "2A"]}
     far = _term("place", "Lieu : 3 rue des Lilas, 67000 Strasbourg", text="67000 Strasbourg")
@@ -264,5 +277,5 @@ def test_the_example_rules_are_valid() -> None:
     example = Path(__file__).parents[1] / "docs/drop-rules.example.toml"
     rules = DropRules.model_validate(tomllib.loads(example.read_text(encoding="utf-8")))
     assert {r.kind for r in rules.rules} == {
-        "material", "place", "deadline", "lot_size", "asbestos", "penalty"
+        "material", "item_kind", "place", "deadline", "lot_size", "asbestos", "penalty"
     }  # fmt: skip

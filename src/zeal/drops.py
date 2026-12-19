@@ -1,7 +1,7 @@
 """The company's drop rules: the reasons it gives up a tender at once, checked on what the
 readers already found.
 
-A firm writes its own rules (a material it does not make, a place too far, too few days to
+A firm writes its own rules (a material or a kind of joinery it does not make, a place too far, too few days to
 price, a lot too small or too big, asbestos on the joinery, a delay penalty above what it
 accepts) as server settings, never in the code. Each rule is checked on the go/no-go
 summary and gives one of four answers: the tender breaks it, with the passage that shows
@@ -83,6 +83,14 @@ class AsbestosRule(_Rule):
     kind: Literal["asbestos"]
 
 
+class ItemKindRule(_Rule):
+    """A kind of joinery the company does not supply (glazed walls, shutters…): a tender
+    whose CCTP describes items of that kind."""
+
+    kind: Literal["item_kind"]
+    not_made: list[Literal["window", "door", "facade", "shutter"]] = Field(min_length=1)
+
+
 class PenaltyRule(_Rule):
     """The highest daily delay penalty the company accepts, in euros or in thousandths of
     the price."""
@@ -101,7 +109,13 @@ class PenaltyRule(_Rule):
 
 
 Rule = Annotated[
-    MaterialRule | PlaceRule | DeadlineRule | LotSizeRule | AsbestosRule | PenaltyRule,
+    MaterialRule
+    | ItemKindRule
+    | PlaceRule
+    | DeadlineRule
+    | LotSizeRule
+    | AsbestosRule
+    | PenaltyRule,
     Field(discriminator="kind"),
 ]
 
@@ -143,6 +157,18 @@ def _material(rule: MaterialRule, s: dict[str, Any], today: date) -> dict[str, A
     if not s.get("materials"):
         return {"status": "unchecked", "why": "no_material"}
     return {"status": "met", "found": [m["material"] for m in s["materials"]]}
+
+
+def _item_kind(rule: ItemKindRule, s: dict[str, Any], today: date) -> dict[str, Any]:
+    if "cctp" in s.get("pending", []):
+        return {"status": "pending"}
+    kinds = {i["kind"]: i["items"] for i in s.get("items", [])}
+    if not kinds:
+        return {"status": "unchecked", "why": "no_items"}
+    said = [k for k in rule.not_made if kinds.get(k)]
+    if said:
+        return {"status": "drop", "found": said, "counts": {k: kinds[k] for k in said}}
+    return {"status": "met", "found": sorted(kinds)}
 
 
 def department(place: str) -> str | None:
@@ -272,6 +298,7 @@ def _penalty(rule: PenaltyRule, s: dict[str, Any], today: date) -> dict[str, Any
 
 _CHECKS: dict[str, Callable[[Any, dict[str, Any], date], dict[str, Any]]] = {
     "material": _material,
+    "item_kind": _item_kind,
     "place": _place,
     "deadline": _deadline,
     "lot_size": _lot_size,

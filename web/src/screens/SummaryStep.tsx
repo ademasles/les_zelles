@@ -138,6 +138,10 @@ const STATUS: Record<DropCheck["status"], [string, string]> = {
 /** What was read for the rule, in words. */
 function read(d: DropCheck): string {
   if (d.kind === "material" && d.found?.length) return d.found.map((m) => t(MATERIALS[m] ?? m)).join(", ");
+  if (d.kind === "item_kind" && d.counts)
+    return Object.entries(d.counts)
+      .map(([k, n]) => (ITEMS[k] ? count(n, ITEMS[k]![0], ITEMS[k]![1]) : k))
+      .join(", ");
   if (d.kind === "place" && d.found?.length) return t("department {n}", { n: d.found[0]! });
   if (d.kind === "deadline" && d.days != null)
     return d.days < 0 ? count(-d.days, "closed {n} day ago", "closed {n} days ago") : count(d.days, "{n} day left", "{n} days left");
